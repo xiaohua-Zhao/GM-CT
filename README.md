@@ -8,7 +8,10 @@ Spring Boot + MyBatis-Plus + Vue 3 的前后端分离项目。
 - `web/`：Vue 3 + Vite + Element Plus 前端
 - `logs/`：运行日志目录，按天滚动，保留 30 天
 - `attachments/`：附件存储目录
-- `database/`：数据库初始化脚本
+
+> 改造说明、走查报告等文档已迁出到 `D:\DevelopSoftware\code\coding\GM-CT-docs`，
+> 数据库初始化/迁移 SQL 已迁出到 `D:\DevelopSoftware\code\coding\GM-CT-sql`，
+> 项目目录只保留可运行代码，避免打包体积过大。
 
 ## 后端启动
 

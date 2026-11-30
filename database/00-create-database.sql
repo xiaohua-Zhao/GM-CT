@@ -1,6 +1,0 @@
-CREATE DATABASE IF NOT EXISTS `ct_gm`
-  DEFAULT CHARACTER SET utf8mb4
-  COLLATE utf8mb4_general_ci;
-
-USE `ct_gm`;
-
