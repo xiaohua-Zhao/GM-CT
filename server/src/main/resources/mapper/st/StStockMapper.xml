@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.st.mapper.StStockMapper">
+
+    <!-- 按 仓库+材料+颜色 查询材料库存行，颜色为空时匹配 color 为空的记录；主键 stock_id 须别名为 id。 -->
+    <select id="selectByWarehouseMaterialColor" resultType="com.chengtai.fashionmgmt.module.st.entity.StStock">
+        SELECT s.*, s.stock_id AS id
+        FROM ct_gm.t_st_stock s
+        WHERE s.is_del = 0
+          AND s.item_type = 1
+          AND s.warehouse_id = #{warehouseId}
+          AND s.item_id = #{materialId}
+        <choose>
+            <when test="color != null and color != ''">
+                AND color = #{color}
+            </when>
+            <otherwise>
+                AND (color IS NULL OR color = '')
+            </otherwise>
+        </choose>
+        LIMIT 1
+    </select>
+
+    <!-- 条件扣减现存数量：仅现存足够时才更新，保证并发安全。 -->
+    <update id="deductOnHand">
+        UPDATE ct_gm.t_st_stock
+        SET qty_on_hand   = qty_on_hand - #{qty},
+            last_out_date = CURDATE(),
+            updated_at    = NOW()
+        WHERE stock_id = #{stockId}
+          AND is_del = 0
+          AND qty_on_hand &gt;= #{qty}
+    </update>
+
+    <!-- 按 仓库+物品类型+物品ID+颜色 查询库存行（材料与成品通用）；颜色为空时匹配空颜色行。 -->
+    <select id="selectByWarehouseItem" resultType="com.chengtai.fashionmgmt.module.st.entity.StStock">
+        SELECT s.*, s.stock_id AS id
+        FROM ct_gm.t_st_stock s
+        WHERE s.is_del = 0
+          AND s.warehouse_id = #{warehouseId}
+          AND s.item_type = #{itemType}
+          AND s.item_id = #{itemId}
+        <choose>
+            <when test="color != null and color != ''">
+                AND s.color = #{color}
+            </when>
+            <otherwise>
+                AND (s.color IS NULL OR s.color = '')
+            </otherwise>
+        </choose>
+        LIMIT 1
+    </select>
+
+    <!-- 入库确认：原子增加现存数量并刷新最后入库日。 -->
+    <update id="increaseOnHand">
+        UPDATE ct_gm.t_st_stock
+        SET qty_on_hand = qty_on_hand + #{qty},
+            last_in_date = CURDATE(),
+            updated_at   = NOW()
+        WHERE stock_id = #{stockId}
+          AND is_del = 0
+    </update>
+</mapper>

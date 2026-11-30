@@ -29,4 +29,8 @@ public class SysStyleProcess extends BaseEntity {
     private String effDate; // 生效日期
     private Integer status = 1; // 状态
     private String remark; // 备注
+
+    /** 工序类别，来自 t_sys_process.process_type，仅用于归类到工序阶段，不落库。 */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private Integer processType;
 }

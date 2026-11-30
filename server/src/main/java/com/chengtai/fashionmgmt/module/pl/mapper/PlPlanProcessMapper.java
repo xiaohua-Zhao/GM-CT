@@ -1,0 +1,29 @@
+package com.chengtai.fashionmgmt.module.pl.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.chengtai.fashionmgmt.module.pl.entity.PlPlanProcess;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.math.BigDecimal;
+
+/** 生产计划工序持久层。 */
+@Mapper
+public interface PlPlanProcessMapper extends BaseMapper<PlPlanProcess> {
+
+    /** 新增一条计划工序。 */
+    int insertBusiness(@Param("entity") PlPlanProcess entity, @Param("createdBy") Long createdBy);
+
+    /** 回写工序累计完成件数与状态。 */
+    int updateDone(@Param("planProcessId") Long planProcessId,
+                   @Param("qtyDone") BigDecimal qtyDone,
+                   @Param("status") Integer status);
+
+    /** 物理删除计划下没有报工进度的工序行，用于重建工序清单（有进度的行不动）。 */
+    int deleteWithoutProgress(@Param("prodPlanId") Long prodPlanId);
+
+    /** 驳回某大工序下的计划工序行：状态置 4，记录驳回原因与时间。 */
+    int markRejectedByStage(@Param("prodPlanId") Long prodPlanId,
+                            @Param("processStage") Integer processStage,
+                            @Param("reason") String reason);
+}

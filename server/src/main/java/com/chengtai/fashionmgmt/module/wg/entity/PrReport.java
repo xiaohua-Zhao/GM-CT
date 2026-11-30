@@ -21,6 +21,8 @@ public class PrReport extends LogicEntity {
     private Integer seqNo; // 行号
     private Long prodPlanId; // 生产计划
     private Long taskId; // 工序任务
+    private Long subId; // 小工序任务（历史字段，新报工不再写入）
+    private Long planProcessId; // 计划工序 ID（t_pl_plan_process），新报工写入
     private Long orderId; // 订单
     private Integer processStage; // 工序
     private Long leaderId; // 提交组长

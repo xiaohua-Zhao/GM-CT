@@ -47,6 +47,19 @@
         WHERE task_id=#{entity.id} AND is_del=0
     </update>
 
+    <!-- 驳回某计划某工序的工序任务：状态置 8 已驳回，记录原因与时间。 -->
+    <update id="markRejectedByPlanStage">
+        UPDATE ct_gm.t_pl_task
+        SET status = 8,
+            reject_reason = #{reason},
+            reject_by = #{rejectBy},
+            reject_at = NOW(),
+            updated_at = NOW()
+        WHERE prod_plan_id = #{prodPlanId}
+          AND process_stage = #{processStage}
+          AND is_del = 0
+    </update>
+
     <select id="countByTaskNo" resultType="int">
         SELECT COUNT(*) FROM ct_gm.t_pl_task
         WHERE task_no=#{taskNo} AND is_del=0
@@ -73,5 +86,26 @@
     <update id="logicalDelete">
         UPDATE ct_gm.t_pl_task SET is_del=1, updated_at=NOW()
         WHERE task_id=#{taskId} AND is_del=0
+    </update>
+
+    <select id="selectByPlanStage" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlTask">
+        SELECT task_id, prod_plan_id, task_no, seq_no, process_stage, dept_id, leader_id, status,
+               qty_plan, qty_done, actual_start_at, actual_finish_at, remark,
+               created_at, updated_at, created_by, is_del
+        FROM ct_gm.t_pl_task
+        WHERE prod_plan_id = #{prodPlanId} AND process_stage = #{processStage} AND is_del = 0
+        ORDER BY seq_no ASC, task_id ASC
+        LIMIT 1
+    </select>
+
+    <update id="updateQtyDone">
+        UPDATE ct_gm.t_pl_task
+        SET qty_done = #{qtyDone},
+            status = #{status},
+            updated_at = NOW()
+        <if test="status != null and status == 5">
+            , actual_finish_at = COALESCE(actual_finish_at, NOW())
+        </if>
+        WHERE task_id = #{taskId} AND is_del = 0
     </update>
 </mapper>

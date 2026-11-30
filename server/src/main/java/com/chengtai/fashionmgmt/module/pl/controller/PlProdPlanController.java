@@ -5,15 +5,26 @@ import com.chengtai.fashionmgmt.common.BaseCrudController;
 import com.chengtai.fashionmgmt.common.BaseService;
 import com.chengtai.fashionmgmt.common.Result;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
+import com.chengtai.fashionmgmt.module.pl.dto.PlanProgress;
+import com.chengtai.fashionmgmt.module.pl.dto.PlMatReqTemplateItem;
+import com.chengtai.fashionmgmt.module.pl.dto.PlMaterialReqGroup;
+import com.chengtai.fashionmgmt.module.pl.dto.PlPlanRejectRequest;
+import com.chengtai.fashionmgmt.module.pl.entity.PlPlanProcess;
 import com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan;
+import com.chengtai.fashionmgmt.module.pl.service.PlMaterialReqService;
 import com.chengtai.fashionmgmt.module.pl.service.PlProdPlanService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /** 生产计划接口，调用链：Controller -> Service -> Mapper -> ct_gm.t_pl_prod_plan。 */
 @Tag(name = "生产计划")
@@ -22,34 +33,32 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class PlProdPlanController extends BaseCrudController<PlProdPlan> {
     private final PlProdPlanService service;
+    private final PlMaterialReqService materialReqService;
 
-    /**
-     * 返回生产计划模块的业务 Service。
-     */
     @Override
     protected BaseService<PlProdPlan> service() {
         return service;
     }
 
-    /**
-     * 返回生产计划列表模糊查询使用的字段。
-     */
     @Override
     protected String keywordField() {
         return "prod_plan_no";
     }
 
-    /**
-     * 返回生产计划模块名称，用于接口日志和 Swagger。
-     */
     @Override
     protected String moduleName() {
         return "生产计划";
     }
 
     /**
-     * 分页查询可创建生产计划的订单。
+     * 分页查询支持按生产工序（stage=1~6）筛选，
+     * 让裁剪、缝制、剪线、整烫、包装各自的流程页只看到本工序的计划。
      */
+    @Override
+    protected IPage<PlProdPlan> pageData(long current, long size, String keyword, Integer stage) {
+        return service.page(current, size, keyword, keywordField(), stage);
+    }
+
     @Operation(summary = "查询可排产订单")
     @GetMapping("/eligible-orders")
     public Result<IPage<OdOrder>> eligibleOrders(@RequestParam(defaultValue = "1") long current,
@@ -62,5 +71,96 @@ public class PlProdPlanController extends BaseCrudController<PlProdPlan> {
                                                   @RequestParam(required = false) String deliveryDateEnd) {
         return Result.success(service.pageEligibleOrders(current, size, keyword, unitId,
                 orderDateStart, orderDateEnd, deliveryDateStart, deliveryDateEnd));
+    }
+
+    /** 查询某生产计划的工序清单（t_pl_plan_process）。 */
+    @Operation(summary = "查询计划工序")
+    @GetMapping("/{prodPlanId}/processes")
+    public Result<List<PlPlanProcess>> processes(@PathVariable Long prodPlanId) {
+        return Result.success(service.listProcesses(prodPlanId));
+    }
+
+    /** 保存某生产计划的工序清单：整体覆盖，有报工进度的工序不允许调整。 */
+    @Operation(summary = "保存计划工序")
+    @PostMapping("/{prodPlanId}/processes")
+    public Result<List<PlPlanProcess>> saveProcesses(@PathVariable Long prodPlanId,
+                                                     @RequestBody List<PlPlanProcess> rows) {
+        return Result.success("保存成功", service.saveProcesses(prodPlanId, rows));
+    }
+
+    /** 查询某生产计划下的全部领料单（同一 req_no 的多行明细聚合成一张单）。 */
+    @Operation(summary = "查询计划领料单")
+    @GetMapping("/{prodPlanId}/material-reqs")
+    public Result<List<PlMaterialReqGroup>> materialReqs(@PathVariable Long prodPlanId) {
+        return Result.success(materialReqService.listByPlan(prodPlanId));
+    }
+
+    /** 按订单款式用料生成领料明细模板。 */
+    @Operation(summary = "领料明细模板")
+    @GetMapping("/{prodPlanId}/material-req/template")
+    public Result<List<PlMatReqTemplateItem>> materialReqTemplate(@PathVariable Long prodPlanId) {
+        PlProdPlan plan = service.findById(prodPlanId);
+        if (plan == null) {
+            return Result.success(List.of());
+        }
+        return Result.success(materialReqService.buildTemplate(prodPlanId));
+    }
+
+    /** 保存领料单（新增生成单号，覆盖复用原单号），只登记不扣库存。 */
+    @Operation(summary = "保存领料单")
+    @PostMapping("/{prodPlanId}/material-req")
+    public Result<PlMaterialReqGroup> saveMaterialReq(@PathVariable Long prodPlanId,
+                                                      @RequestBody PlMaterialReqGroup request) {
+        return Result.success(materialReqService.save(prodPlanId, request));
+    }
+
+    /** 组长确认领料：已出库 → 已领料；出库后若库存账面异常（负库存或库存行缺失）不允许确认。 */
+    @Operation(summary = "确认领料")
+    @PostMapping("/{prodPlanId}/material-reqs/confirm-pick")
+    public Result<PlMaterialReqGroup> confirmPick(@PathVariable Long prodPlanId,
+                                                  @RequestParam String reqNo) {
+        return Result.success(materialReqService.confirmPick(prodPlanId, reqNo));
+    }
+
+    /** 作废领料单（已发料/部分发料不可作废）。 */
+    @Operation(summary = "作废领料单")
+    @PostMapping("/{prodPlanId}/material-reqs/void")
+    public Result<PlMaterialReqGroup> voidMaterialReq(@PathVariable Long prodPlanId,
+                                                      @RequestParam String reqNo) {
+        return Result.success(materialReqService.voidReq(prodPlanId, reqNo));
+    }
+
+    /** 工序组长批量确认领料：每张都必须已出库，任一张不合格整批回滚。 */
+    @Operation(summary = "批量确认领料")
+    @PostMapping("/{prodPlanId}/material-reqs/batch-confirm")
+    public Result<List<PlMaterialReqGroup>> confirmPickBatch(@PathVariable Long prodPlanId,
+                                                             @RequestBody List<String> reqNos) {
+        return Result.success("确认成功", materialReqService.confirmPickBatch(prodPlanId, reqNos));
+    }
+
+    /**
+     * 工序组长驳回生产计划：计划置已驳回，该工序的计划工序与工序任务同步置驳回，并记录原因。
+     */
+    @Operation(summary = "驳回生产计划")
+    @PostMapping("/{prodPlanId}/reject")
+    public Result<PlProdPlan> reject(@PathVariable Long prodPlanId,
+                                     @RequestBody PlPlanRejectRequest request) {
+        return Result.success("已驳回", service.reject(prodPlanId,
+                request == null ? null : request.getProcessStage(),
+                request == null ? null : request.getReason()));
+    }
+
+    /** 下发生产：只生成待确认的出库流水并把计划置待生产，不校验、不扣库存。 */
+    @Operation(summary = "下发生产")
+    @PostMapping("/{prodPlanId}/release")
+    public Result<PlProdPlan> release(@PathVariable Long prodPlanId) {
+        return Result.success(service.release(prodPlanId));
+    }
+
+    /** 批量查询计划进度：总完成率与每道工序、每道小工序的累计完成量。 */
+    @Operation(summary = "批量查询计划进度")
+    @PostMapping("/progress-batch")
+    public Result<List<PlanProgress>> progressBatch(@RequestBody List<Long> prodPlanIds) {
+        return Result.success(service.progressBatch(prodPlanIds));
     }
 }

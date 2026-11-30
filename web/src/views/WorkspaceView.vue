@@ -23,6 +23,7 @@
     </div>
 
     <CodeRulePanel v-if="activeKey === 'code-rules'" />
+    <component :is="customView" v-else-if="customView" />
     <CrudPanel v-else-if="activeConfig" :key="activeKey" :config="activeConfig" />
   </section>
 </template>
@@ -36,11 +37,17 @@ import {
 } from '@element-plus/icons-vue'
 import CrudPanel from '../components/CrudPanel.vue'
 import CodeRulePanel from '../components/CodeRulePanel.vue'
+import WageReportEntryView from './WageReportEntryView.vue'
 import { getWorkspaceConfig, workspaceDefinitions } from '../config/workspaceConfigs'
 
 const props = defineProps({
   workspace: { type: String, required: true }
 })
+
+// 工作区内不以通用 CRUD 渲染的自定义页签。
+const customViews = {
+  'wage-report-entry': WageReportEntryView
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -52,6 +59,7 @@ const activeKey = computed(() => {
     : definition.value.tabs[0].key
 })
 const activeConfig = computed(() => getWorkspaceConfig(props.workspace, activeKey.value))
+const customView = computed(() => customViews[activeKey.value] || null)
 const iconMap = {
   Box, Collection, Connection, CreditCard, Document, Files, Goods, Grid, Key,
   List, OfficeBuilding, Postcard, SetUp, Tickets, User, UserFilled

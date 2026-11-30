@@ -10,6 +10,7 @@ import PurchaseDetailView from '../views/PurchaseDetailView.vue'
 import ModuleView from '../views/ModuleView.vue'
 import ProductionPlanView from '../views/ProductionPlanView.vue'
 import SampleView from '../views/SampleView.vue'
+import StyleDetailView from '../views/StyleDetailView.vue'
 import { crudConfigs } from '../config/crudConfigs'
 import { workspacePathForKey } from '../config/workspaceConfigs'
 import { isAuthenticated } from '../utils/auth'
@@ -44,6 +45,8 @@ const routes = [
   { path: '/warehouse', name: 'warehouse', component: WorkspaceView, props: { workspace: 'warehouse' }, meta: { title: '仓库管理' } },
   { path: '/equipment', name: 'equipment', component: WorkspaceView, props: { workspace: 'equipment' }, meta: { title: '设备管理' } },
   { path: '/basic', name: 'basic', component: WorkspaceView, props: { workspace: 'basic' }, meta: { title: '基础信息管理' } },
+  { path: '/styles/new', name: 'style-create', component: StyleDetailView, meta: { title: '新增款式' } },
+  { path: '/styles/:id', name: 'style-detail', component: StyleDetailView, meta: { title: '款式详情' } },
   { path: '/organization', name: 'organization', component: WorkspaceView, props: { workspace: 'organization' }, meta: { title: '员工与组织' } },
   { path: '/base', redirect: '/basic' },
   { path: '/sys', redirect: '/organization' },

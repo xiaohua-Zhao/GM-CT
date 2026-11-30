@@ -129,6 +129,20 @@ button, input, textarea, select { font-family: inherit; }
 .form-hint { margin: -2px 0 14px; color: #8b95a7; font-size: 12px; }
 .dialog-footer { display: flex; justify-content: flex-end; gap: 8px; }
 
+/* 生产计划 / 工序任务被驳回的行：整行标红，便于组长一眼看到要处理的单。 */
+.el-table .row-rejected { background: #fff1f0; }
+.el-table .row-rejected td.el-table__cell { background: #fff1f0; color: #c0392b; }
+.el-table .row-rejected:hover > td.el-table__cell { background: #ffe4e1; }
+
+/* 工序任务页的领料弹框。 */
+.material-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.material-hint { color: #8b95a7; font-size: 12px; line-height: 1.7; }
+.material-items { padding: 8px 12px 12px; background: #fafbfc; }
+.material-selected { margin-right: auto; color: #8b95a7; font-size: 12px; align-self: center; }
+.reject-summary { margin-bottom: 10px; }
+.reject-summary p { margin: 0 0 6px; font-size: 13px; color: #4b5563; }
+.reject-tip { color: #b25f17; line-height: 1.7; }
+
 .el-button--primary { --el-button-bg-color: var(--ct-blue); --el-button-border-color: var(--ct-blue); --el-button-hover-bg-color: #3478bd; --el-button-hover-border-color: #3478bd; }
 .el-button--small, .el-button.is-link { font-size: 12px; }
 .el-table { --el-table-border-color: var(--ct-line-light); --el-table-header-bg-color: #f5f7fa; --el-table-row-hover-bg-color: #f7fbff; font-size: 13px; }

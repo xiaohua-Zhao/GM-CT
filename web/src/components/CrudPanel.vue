@@ -28,7 +28,7 @@
       </div>
     </div>
 
-    <el-table v-loading="loading" :data="rows" row-key="id" border empty-text="暂无数据，点击右上角新增">
+    <el-table v-loading="loading" :data="rows" row-key="id" border empty-text="暂无数据，点击右上角新增" :row-class-name="rowClassName">
       <el-table-column
         v-for="column in config.columns"
         :key="column.prop"
@@ -57,6 +57,12 @@
           <span v-else-if="lookupKeyForColumn(column, row)">
             {{ cellLookupLabel(column, row) }}
           </span>
+          <el-link
+            v-else-if="column.type === 'link' && config.detailPath"
+            type="primary"
+            :underline="false"
+            @click="openDetail(row)"
+          >{{ display(row[column.prop]) }}</el-link>
           <span v-else>{{ display(row[column.prop]) }}</span>
         </template>
       </el-table-column>
@@ -67,6 +73,8 @@
           <el-button v-if="!config.hideEdit" link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button v-if="config.key === 'roles'" link type="warning" @click="openRolePermission(row)">权限</el-button>
           <el-button v-if="config.key === 'staffs'" link type="warning" @click="openStaffRoles(row)">角色</el-button>
+          <el-button v-if="isStageTaskPanel" link type="warning" @click="openMaterialPanel(row)">领料</el-button>
+          <el-button v-if="isStageTaskPanel && Number(row.status) !== 8" link type="danger" @click="openReject(row)">驳回</el-button>
           <el-button link type="danger" @click="remove(row)">删除</el-button>
         </template>
       </el-table-column>
@@ -177,6 +185,99 @@
     </template>
   </el-dialog>
 
+  <el-dialog v-model="materialVisible" :title="materialTitle" width="920px" destroy-on-close>
+    <div class="material-bar">
+      <span class="material-hint">
+        该计划下的全部领料单。只有「已出库」的单可以勾选确认领料，确认后状态变为「已领料」；
+        未出库的请在出入库流水里先确认出库。
+      </span>
+      <el-button size="small" @click="refreshMaterials">刷新</el-button>
+    </div>
+    <el-table
+      v-loading="materialLoading"
+      :data="materialRows"
+      border
+      size="small"
+      empty-text="该计划还没有领料单"
+      @selection-change="onMaterialSelectionChange"
+    >
+      <el-table-column type="selection" width="46" :selectable="materialSelectable" />
+      <el-table-column type="expand">
+        <template #default="{ row }">
+          <div class="material-items">
+            <el-table :data="row.items || []" size="small" border>
+              <el-table-column label="#" type="index" width="42" />
+              <el-table-column label="物料" min-width="170">
+                <template #default="{ row: item }">{{ item.materialCode || '' }} {{ item.materialName || '' }}</template>
+              </el-table-column>
+              <el-table-column label="类型" width="76">
+                <template #default="{ row: item }">{{ itemTypeText(item.itemType || item.reqType) }}</template>
+              </el-table-column>
+              <el-table-column prop="part" label="部位" width="90" />
+              <el-table-column prop="color" label="颜色" width="90" />
+              <el-table-column prop="unit" label="单位" width="70" />
+              <el-table-column prop="qtyReq" label="申请量" width="90" />
+              <el-table-column prop="qtyIssued" label="实发量" width="90" />
+              <el-table-column label="金额" width="96">
+                <template #default="{ row: item }">{{ money(item.amount) }}</template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column prop="reqNo" label="领料单号" min-width="160" />
+      <el-table-column label="类型" width="76">
+        <template #default="{ row }">{{ itemTypeText(row.reqType) }}</template>
+      </el-table-column>
+      <el-table-column label="状态" width="96">
+        <template #default="{ row }">
+          <el-tag :type="reqTagType(row.status)" effect="light">{{ reqStatusText(row.status) }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="明细" width="70" align="center">
+        <template #default="{ row }">{{ (row.items || []).length }} 行</template>
+      </el-table-column>
+      <el-table-column label="申领量" width="96" align="right">
+        <template #default="{ row }">{{ numberText(sumQty(row)) }}</template>
+      </el-table-column>
+      <el-table-column label="金额" width="110" align="right">
+        <template #default="{ row }">{{ money(sumAmount(row)) }}</template>
+      </el-table-column>
+      <el-table-column prop="stockOutNo" label="出库单号" min-width="150" />
+    </el-table>
+    <template #footer>
+      <div class="dialog-footer">
+        <span class="material-selected">已选 {{ materialSelection.length }} 张</span>
+        <el-button @click="materialVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="materialConfirming" @click="confirmMaterials">批量确认已领料</el-button>
+      </div>
+    </template>
+  </el-dialog>
+
+  <el-dialog v-model="rejectVisible" title="驳回生产计划" width="560px" destroy-on-close>
+    <div class="reject-summary">
+      <p>计划：<b>{{ planLabel(rejectTask) }}</b></p>
+      <p>当前工序：<b>{{ stageText(rejectTask?.processStage) }}</b></p>
+      <p class="reject-tip">
+        驳回后该生产计划与本次驳回的工序都会置为「已驳回」，生产计划页与工序页会标红提示，直到计划重新下发。
+      </p>
+    </div>
+    <el-input
+      v-model="rejectForm.reason"
+      type="textarea"
+      :rows="4"
+      maxlength="200"
+      show-word-limit
+      placeholder="请写明驳回原因，例如：领料数量不足、物料与款式不符"
+    />
+    <template #footer>
+      <div class="dialog-footer">
+        <el-button @click="rejectVisible = false">取消</el-button>
+        <el-button type="danger" :loading="rejectSaving" @click="submitReject">确认驳回</el-button>
+      </div>
+    </template>
+  </el-dialog>
+
   <RolePermissionDialog
     v-model="permissionVisible"
     :role="activeRole"
@@ -199,6 +300,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { createOne, deleteOne, getPage, updateOne } from '../api/crud'
+import { confirmPickBatch, getMaterialReqs, rejectPlan } from '../api/productionPlans'
 import { generateCode } from '../api/codeRules'
 import {
   idLookupMap, loadLookupData, lookupLabel, optionLabel as lookupOptionLabel
@@ -229,6 +331,41 @@ const form = reactive({})
 const lookups = reactive({})
 const codeGenerating = ref(false)
 
+// ===== 工序任务页（裁剪/缝制/剪线/整烫/包装/质检）的领料与驳回 =====
+const STAGE_TASK_KEYS = ['cutting-tasks', 'sewing-tasks', 'trimming-tasks', 'ironing-tasks', 'packing-tasks', 'qc-tasks']
+const isStageTaskPanel = computed(() => STAGE_TASK_KEYS.includes(props.config.key))
+const STAGE_TEXT = { 1: '裁剪', 2: '缝制', 3: '剪线', 4: '整烫', 5: '包装', 6: '质检' }
+const REQ_TYPE_TEXT = { 1: '主料', 2: '辅料', 3: '补料' }
+const REQ_STATUS_TEXT = { 1: '新建', 2: '待出库', 3: '已出库', 4: '已领料', 5: '作废' }
+const REQ_STATUS_TAG = { 1: 'info', 2: 'warning', 3: 'success', 4: 'success', 5: 'info' }
+
+const materialVisible = ref(false)
+const materialLoading = ref(false)
+const materialConfirming = ref(false)
+const materialRows = ref([])
+const materialSelection = ref([])
+const materialTask = ref(null)
+
+const rejectVisible = ref(false)
+const rejectSaving = ref(false)
+const rejectTask = ref(null)
+const rejectForm = reactive({ reason: '' })
+
+const materialTitle = computed(() => '领料信息 · ' + (materialTask.value?.taskNo || '工序任务'))
+function stageText(value) { return STAGE_TEXT[Number(value)] || '—' }
+function itemTypeText(value) { return REQ_TYPE_TEXT[Number(value)] || '—' }
+function reqStatusText(value) { return REQ_STATUS_TEXT[Number(value)] || '—' }
+function reqTagType(value) { return REQ_STATUS_TAG[Number(value)] || 'info' }
+function numberText(value) { return Number(value || 0).toFixed(2).replace(/\.?0+$/, '') || '0' }
+function money(value) { return Number(value || 0).toFixed(2) }
+function sumQty(group) { return (group?.items || []).reduce((sum, item) => sum + Number(item.qtyReq || 0), 0) }
+function sumAmount(group) { return (group?.items || []).reduce((sum, item) => sum + Number(item.amount || 0), 0) }
+function materialSelectable(row) { return Number(row.status) === 3 }
+function onMaterialSelectionChange(selection) { materialSelection.value = selection.map(row => row.reqNo) }
+function rowClassName({ row }) {
+  return isStageTaskPanel.value && Number(row.status) === 8 ? 'row-rejected' : ''
+}
+
 const entityNames = {
   depts: '部门', staffs: '员工', roles: '角色', pages: '页面',
   'staff-depts': '人员部门关系', 'staff-roles': '人员角色关系', 'dept-roles': '部门角色关系', permissions: '权限',
@@ -242,7 +379,9 @@ const entityNames = {
 }
 const entityName = computed(() => entityNames[props.config.key] || props.config.title.replace('管理', ''))
 const createButtonLabel = computed(() => props.config.createLabel || '新增' + entityName.value)
-const operationWidth = computed(() => props.config.detailPath ? 165 : (props.config.key === 'roles' || props.config.key === 'staffs' ? 190 : 135))
+const operationWidth = computed(() => props.config.detailPath
+  ? 165
+  : (props.config.key === 'roles' || props.config.key === 'staffs' ? 190 : (isStageTaskPanel.value ? 260 : 135)))
 
 const fieldLabelMap = {
   deptId: '部门', parentId: '上级部门', leaderStaffId: '负责人', staffId: '人员',
@@ -553,6 +692,101 @@ async function remove(row) {
     if (error !== 'cancel' && error !== 'close') {
       ElMessage.error(error?.response?.data?.message || '删除失败')
     }
+  }
+}
+
+// ===== 领料：工序组长查看该计划全部领料单，批量确认已领料 =====
+async function openMaterialPanel(row) {
+  if (!row?.prodPlanId) {
+    ElMessage.warning('该任务未关联生产计划，无法查看领料信息')
+    return
+  }
+  materialTask.value = row
+  materialSelection.value = []
+  materialRows.value = []
+  materialVisible.value = true
+  await refreshMaterials()
+}
+
+async function refreshMaterials() {
+  const planId = materialTask.value?.prodPlanId
+  if (!planId) return
+  materialLoading.value = true
+  try {
+    const response = await getMaterialReqs(planId)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '查询领料单失败')
+    materialRows.value = response.data?.data || []
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '查询领料单失败')
+  } finally {
+    materialLoading.value = false
+  }
+}
+
+async function confirmMaterials() {
+  if (!materialSelection.value.length) {
+    ElMessage.warning('请先勾选要确认领料的领料单（只有已出库的单可勾选）')
+    return
+  }
+  const planId = materialTask.value?.prodPlanId
+  materialConfirming.value = true
+  try {
+    const response = await confirmPickBatch(planId, materialSelection.value)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '确认领料失败')
+    ElMessage.success('已确认领料 ' + materialSelection.value.length + ' 张领料单')
+    materialSelection.value = []
+    await refreshMaterials()
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '确认领料失败')
+  } finally {
+    materialConfirming.value = false
+  }
+}
+
+// ===== 驳回：工序组长驳回生产计划，计划与该工序同步置驳回 =====
+function planLabel(row) {
+  const id = row?.prodPlanId
+  if (!id) return '—'
+  const records = lookupRecords('prodPlans') || []
+  const hit = (records || []).find(item => Number(item.id) === Number(id))
+  return hit ? (hit.prodPlanNo || ('#' + id)) : ('#' + id)
+}
+
+function openReject(row) {
+  if (!row?.prodPlanId) {
+    ElMessage.warning('该任务未关联生产计划，无法驳回')
+    return
+  }
+  rejectTask.value = row
+  rejectForm.reason = ''
+  rejectVisible.value = true
+}
+
+async function submitReject() {
+  const reason = String(rejectForm.reason || '').trim()
+  if (!reason) {
+    ElMessage.warning('请填写驳回原因')
+    return
+  }
+  if (reason.length > 200) {
+    ElMessage.warning('驳回原因最多 200 字')
+    return
+  }
+  rejectSaving.value = true
+  try {
+    const response = await rejectPlan(rejectTask.value.prodPlanId, {
+      processStage: rejectTask.value.processStage,
+      reason
+    })
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '驳回失败')
+    ElMessage.success('已驳回：生产计划与「' + stageText(rejectTask.value.processStage) + '」工序均置为已驳回')
+    rejectVisible.value = false
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '驳回失败')
+  } finally {
+    rejectSaving.value = false
   }
 }
 

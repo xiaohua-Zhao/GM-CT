@@ -202,14 +202,18 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Transactional
     public PlProdPlan createProductionPlan(Long orderId, OrderCreateProductionPlanRequest request) {
         OdOrder order = requireOrder(orderId);
-        if (!Objects.equals(order.getStatus(), STATUS_WAIT_PRODUCING)) {
-            throw new BusinessValidationException("只有待生产订单可以创建生产计划");
+        if (!Objects.equals(order.getStatus(), STATUS_WAIT_PRODUCING)
+                && !Objects.equals(order.getStatus(), STATUS_PRODUCING)) {
+            throw new BusinessValidationException("只有待生产或生产中的订单可以创建生产计划");
         }
-        if (prodPlanMapper.countByOrderId(orderId, null) > 0) throw new BusinessValidationException("该订单已经存在生产计划");
         SysProcess process = processMapper.selectById(request.getProcessId());
         if (process == null) throw new BusinessValidationException("工序不存在");
         int stage = process.getProcessType() == null ? 0 : process.getProcessType();
         if (stage < 1 || stage > 6) throw new BusinessValidationException("生产计划只能选择裁剪、缝制、剪线、整烫、包装或质检工序");
+        // 一个计划只走一道工序：同一订单同一工序不允许重复建计划，不同工序可以各建一个。
+        if (prodPlanMapper.countByOrderProcess(orderId, stage, null) > 0) {
+            throw new BusinessValidationException("该订单的" + process.getProcessName() + "工序已经存在生产计划");
+        }
         BigDecimal planQty = request.getPlanQty() == null ? order.getQtyTotal() : request.getPlanQty();
         if (planQty == null || planQty.signum() < 0) throw new BusinessValidationException("计划数量不能小于0");
         String today = LocalDate.now().toString();
@@ -222,6 +226,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         plan.setProdPlanNo(codeGeneratorService.generate("PROD_PLAN").getPreviewCode());
         plan.setOrderId(orderId);
         plan.setProdQty(planQty);
+        plan.setProdProcess(stage);
         plan.setStartDate(start);
         plan.setEndDate(end);
         plan.setStatus(2);
@@ -248,8 +253,11 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         task.setQcQtyPass(BigDecimal.ZERO);
         task.setQcQtyReject(BigDecimal.ZERO);
         taskMapper.insertBusiness(task, userId);
-        orderMapper.updateStatus(orderId, STATUS_PRODUCING);
-        orderMapper.insertStatusLog(orderId, order.getDeptId(), STATUS_WAIT_PRODUCING, STATUS_PRODUCING, userId, "生产计划已创建：" + plan.getProdPlanNo());
+        // 同一订单可能先建裁剪计划、再建缝制计划，只有首次排产才推进订单状态。
+        if (Objects.equals(order.getStatus(), STATUS_WAIT_PRODUCING)) {
+            orderMapper.updateStatus(orderId, STATUS_PRODUCING);
+            orderMapper.insertStatusLog(orderId, order.getDeptId(), STATUS_WAIT_PRODUCING, STATUS_PRODUCING, userId, "生产计划已创建：" + plan.getProdPlanNo());
+        }
         return plan;
     }
 
@@ -439,8 +447,9 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         if (!Integer.valueOf(1).equals(order.getIsProducible())) {
             throw new BusinessValidationException("样衣尚未确认，订单未放行，不能排产");
         }
-        if (!Objects.equals(order.getStatus(), STATUS_WAIT_PRODUCING)) {
-            throw new BusinessValidationException("只有待生产状态订单可以创建生产计划");
+        if (!Objects.equals(order.getStatus(), STATUS_WAIT_PRODUCING)
+                && !Objects.equals(order.getStatus(), STATUS_PRODUCING)) {
+            throw new BusinessValidationException("只有待生产或生产中的订单可以创建生产计划");
         }
     }
 

@@ -48,4 +48,24 @@ public interface PlTaskMapper extends BaseMapper<PlTask> {
      * 逻辑删除工序任务。
      */
     int logicalDelete(@Param("taskId") Long taskId);
+
+    /**
+     * 按计划与工序阶段查询一条工序任务（取拆分序号最小的一条），报工累计用。
+     */
+    PlTask selectByPlanStage(@Param("prodPlanId") Long prodPlanId, @Param("processStage") Integer processStage);
+
+    /**
+     * 回写工序任务累计完成件数与状态。
+     */
+    int updateQtyDone(@Param("taskId") Long taskId,
+                      @Param("qtyDone") java.math.BigDecimal qtyDone,
+                      @Param("status") Integer status);
+
+    /**
+     * 驳回某计划某工序下的工序任务：状态置 8，记录驳回原因、驳回人与时间。
+     */
+    int markRejectedByPlanStage(@Param("prodPlanId") Long prodPlanId,
+                                @Param("processStage") Integer processStage,
+                                @Param("reason") String reason,
+                                @Param("rejectBy") Long rejectBy);
 }
