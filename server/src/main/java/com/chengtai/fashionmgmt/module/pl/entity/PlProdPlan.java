@@ -31,6 +31,10 @@ public class PlProdPlan extends BaseEntity {
     private Long releaseBy; // 下达人
     private String releaseTime; // 下达时间
     private String remark; // 备注
+    private Integer rejectStage; // 驳回工序：1裁剪 2缝制 3剪线 4整烫 5包装 6质检
+    private String rejectReason; // 驳回原因
+    private Long rejectBy; // 驳回人
+    private String rejectAt; // 驳回时间
 
     /**
      * 新增计划时选择的工序阶段（1裁剪 2缝制 3剪线 4整烫 5包装 6质检）。

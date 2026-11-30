@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.pl.mapper.PlTaskSubMapper">
+    <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
+        INSERT INTO ct_gm.t_pl_task_sub(task_id, prod_plan_id, style_process_id, sub_seq, sub_name,
+                                        process_stage, qty_plan, qty_done, price, status, remark,
+                                        created_at, updated_at, created_by, is_del)
+        VALUES (#{entity.taskId}, #{entity.prodPlanId}, #{entity.styleProcessId}, #{entity.subSeq},
+                #{entity.subName}, #{entity.processStage}, #{entity.qtyPlan}, #{entity.qtyDone},
+                #{entity.price}, #{entity.status}, #{entity.remark}, NOW(), NOW(), #{createdBy}, 0)
+    </insert>
+
+    <update id="updateDone">
+        UPDATE ct_gm.t_pl_task_sub
+        SET qty_done = #{qtyDone},
+            status = #{status},
+            updated_at = NOW()
+        WHERE sub_id = #{subId} AND is_del = 0
+    </update>
+</mapper>

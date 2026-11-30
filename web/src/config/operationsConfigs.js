@@ -2117,6 +2117,10 @@ export const operationsConfigs = [
         "type": "option",
         "options": [
           {
+            "label": "待确认",
+            "value": 0
+          },
+          {
             "label": "已记账",
             "value": 1
           },
@@ -2125,6 +2129,19 @@ export const operationsConfigs = [
             "value": 2
           }
         ]
+      }
+    ],
+    "rowActions": [
+      {
+        "key": "confirm-flow",
+        "label": "确认出入库",
+        "type": "success",
+        "visibleWhen": {
+          "prop": "status",
+          "value": 0
+        },
+        "confirmText": "确认后按单据方向过账：出库将校验库存并扣减（不足整单拦截），入库将增加库存。是否继续？",
+        "apiTemplate": "/st/flows/{flowNo}/confirm"
       }
     ],
     "fields": [

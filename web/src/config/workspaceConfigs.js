@@ -28,12 +28,13 @@ const miscStatusOptions = [
 ]
 const prodPlanStatusOptions = [
   { label: '待下达', value: 1 }, { label: '已下达', value: 2 }, { label: '生产中', value: 3 },
-  { label: '已完工', value: 4 }, { label: '暂停', value: 5 }, { label: '取消', value: 6 }
+  { label: '已完工', value: 4 }, { label: '暂停', value: 5 }, { label: '取消', value: 6 },
+  { label: '已驳回', value: 7 }
 ]
 const taskStatusOptions = [
   { label: '待下发', value: 1 }, { label: '已下发', value: 2 }, { label: '组长已领取', value: 3 },
   { label: '生产中', value: 4 }, { label: '已完成', value: 5 }, { label: '暂停', value: 6 },
-  { label: '取消', value: 7 }
+  { label: '取消', value: 7 }, { label: '已驳回', value: 8 }
 ]
 const processStageOptions = [
   { label: '裁剪', value: 1 }, { label: '缝制', value: 2 }, { label: '剪线', value: 3 },
@@ -60,6 +61,7 @@ const taskColumns = [
   { prop: 'startDatePlan', label: '计划开始', width: 110 },
   { prop: 'endDatePlan', label: '计划结束', width: 110 },
   { prop: 'qcStatus', label: '质检状态', width: 100, type: 'option', options: qcStatusOptions },
+  { prop: 'rejectReason', label: '驳回原因', minWidth: 180 },
   { prop: 'updatedAt', label: '更新时间', width: 160, type: 'datetime' }
 ]
 
@@ -183,6 +185,7 @@ const extraBusinessConfigs = [
       { prop: 'orderId', label: '订单', width: 150, type: 'lookup', lookup: 'orders' },
       { prop: 'deptId', label: '归属部门', width: 130, type: 'lookup', lookup: 'depts' },
       { prop: 'prodQty', label: '生产数量', width: 95 },
+      { prop: 'prodProcess', label: '生产工序', width: 100, type: 'option', options: processStageOptions },
       { prop: 'startDate', label: '计划开工', width: 110 }, { prop: 'endDate', label: '计划完工', width: 110 },
       { prop: 'status', label: '计划状态', width: 100, type: 'option', options: prodPlanStatusOptions },
       { prop: 'plannerId', label: '计划人', width: 120, type: 'lookup', lookup: 'staffs' },
@@ -194,6 +197,7 @@ const extraBusinessConfigs = [
       { prop: 'orderId', label: '订单', type: 'number', required: true },
       { prop: 'deptId', label: '归属部门', type: 'number' },
       { prop: 'prodQty', label: '生产数量', type: 'number', default: 0, precision: 2 },
+      { prop: 'prodProcess', label: '生产工序', type: 'select', options: processStageOptions, required: true, default: 1 },
       { prop: 'startDate', label: '计划开工日期', type: 'date', required: true },
       { prop: 'endDate', label: '计划完工日期', type: 'date', required: true },
       { prop: 'status', label: '计划状态', type: 'select', options: prodPlanStatusOptions, default: 1 },
@@ -482,7 +486,7 @@ const columnOverrides = {
     updatedColumn
   ],
   styles: [
-    { prop: 'styleCode', label: '款号', width: 105 },
+    { prop: 'styleCode', label: '款号', width: 105, type: 'link' },
     { prop: 'styleName', label: '款式名称', minWidth: 150 },
     { prop: 'category', label: '品类', width: 100 },
     { prop: 'season', label: '季节', width: 90 },
@@ -668,8 +672,9 @@ export const workspaceDefinitions = {
   },
   wage: {
     title: '计件工资',
-    description: '统一维护报工流水、工资单、发放批次和发放明细',
+    description: '统一维护每日报工录入、报工流水、工资单、发放批次和发放明细',
     tabs: [
+      { key: 'wage-report-entry', label: '每日报工录入', icon: 'SetUp' },
       { key: 'wage-reports', label: '报工流水', icon: 'List' },
       { key: 'wage-bills', label: '工资单', icon: 'Document' },
       { key: 'wage-batches', label: '发放批次', icon: 'Tickets' },

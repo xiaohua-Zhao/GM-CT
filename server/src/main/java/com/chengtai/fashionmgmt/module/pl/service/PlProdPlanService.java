@@ -3,7 +3,11 @@ package com.chengtai.fashionmgmt.module.pl.service;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.chengtai.fashionmgmt.common.BaseService;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
+import com.chengtai.fashionmgmt.module.pl.dto.PlanProgress;
+import com.chengtai.fashionmgmt.module.pl.entity.PlPlanProcess;
 import com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan;
+
+import java.util.List;
 
 /** 生产计划服务接口。 */
 public interface PlProdPlanService extends BaseService<PlProdPlan> {
@@ -11,4 +15,49 @@ public interface PlProdPlanService extends BaseService<PlProdPlan> {
     IPage<OdOrder> pageEligibleOrders(long current, long size, String keyword, Long unitId,
                                       String orderDateStart, String orderDateEnd,
                                       String deliveryDateStart, String deliveryDateEnd);
+
+    /**
+     * 按关键字与生产工序分页查询生产计划。
+     *
+     * @param prodProcess 生产工序（1 裁剪 2 缝制 3 剪线 4 整烫 5 包装 6 质检），为空表示不限
+     */
+    IPage<PlProdPlan> page(long current, long size, String keyword, String keywordColumn, Integer prodProcess);
+
+    /**
+     * 查询生产计划的工序清单（t_pl_plan_process）。
+     *
+     * @param prodPlanId 生产计划 ID
+     */
+    List<PlPlanProcess> listProcesses(Long prodPlanId);
+
+    /**
+     * 保存生产计划的工序清单：整体覆盖，已有报工进度的工序不允许调整。
+     *
+     * @param prodPlanId 生产计划 ID
+     * @param rows       工序行（名称、数量、单价），大工序取自计划 prod_process
+     */
+    List<PlPlanProcess> saveProcesses(Long prodPlanId, List<PlPlanProcess> rows);
+
+    /**
+     * 下发生产：校验领料单已选仓库、生成待确认出库流水、生成计划所选工序的工序任务，
+     * 并把计划置为待生产、写入下达人与下达时间。整体一个事务。
+     */
+    PlProdPlan release(Long prodPlanId);
+
+    /**
+     * 批量查询生产计划的工序进度：按件数折算完成率，小工序进度一并返回。
+     *
+     * @param prodPlanIds 生产计划 ID 集合
+     */
+    List<PlanProgress> progressBatch(List<Long> prodPlanIds);
+
+    /**
+     * 驳回生产计划：工序组长在工序页发起，计划置 7 已驳回，
+     * 该工序的计划工序行（4）与该工序的工序任务（8）同步置驳回，并记录原因、驳回人和时间。
+     *
+     * @param prodPlanId   生产计划 ID
+     * @param processStage 驳回的工序（1~6），为空时取计划自身的生产工序
+     * @param reason       驳回原因，必填，最多 200 字
+     */
+    PlProdPlan reject(Long prodPlanId, Integer processStage, String reason);
 }

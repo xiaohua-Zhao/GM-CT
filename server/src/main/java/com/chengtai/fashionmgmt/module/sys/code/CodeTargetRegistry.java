@@ -22,6 +22,7 @@ public class CodeTargetRegistry {
             Map.entry("MISC", new Target("ct_gm.t_ms_order", "misc_no")),
             Map.entry("PROD_PLAN", new Target("ct_gm.t_pl_prod_plan", "prod_plan_no")),
             Map.entry("PROD_TASK", new Target("ct_gm.t_pl_task", "task_no")),
+            Map.entry("MAT_REQUISITION", new Target("ct_gm.t_pl_material_req", "req_no")),
             Map.entry("FIN_SETTLE", new Target("ct_gm.t_fin_settle", "settle_no")),
             Map.entry("FIN_FLOW", new Target("ct_gm.t_fin_flow", "flow_no")),
             Map.entry("PIECE_REPORT", new Target("ct_gm.t_pr_report", "report_no")),

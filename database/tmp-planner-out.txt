@@ -1,0 +1,83 @@
+mysql: [Warning] Using a password on the command line interface can be insecure.
+ERROR 1054 (42S22) at line 5: Unknown column 'staff_no' in 'field list'
+k	COLUMN_NAME	DATA_TYPE	COLUMN_COMMENT
+dept_cols	dept_id	bigint	主键 部门唯一标识
+dept_cols	dept_code	varchar	部门编码 如 d1、d4，全表唯一，数据范围计算用
+dept_cols	dept_name	varchar	部门名称 厂部 / 生产部 / 车缝一组
+dept_cols	short_name	varchar	简称 列表与打印用，省宽度
+dept_cols	parent_id	bigint	上级部门 根部门为空，支持多级
+dept_cols	dept_path	varchar	部门路径 如 /d1/d4/d5，子树查询与可见范围用
+dept_cols	dept_level	tinyint	层级 1 一级，2 二级，便于报表分组
+dept_cols	leader_staff_id	bigint	负责人 负责人自动继承部门角色
+dept_cols	status	tinyint	部门状态 1 启用 0 停用 2 待生效 3 已撤销
+dept_cols	effective_date	date	生效日期 到期生效的部门先建后启用
+dept_cols	expire_date	date	失效日期 到期自动置为停用
+dept_cols	sort_no	int	排序 同层部门排序
+dept_cols	remark	varchar	备注
+dept_cols	created_at	datetime	创建时间 审计字段，全表统一
+dept_cols	updated_at	datetime	更新时间 变更时自动刷新
+dept_cols	created_by	bigint	创建人 关联 t_ct_staff.id（跨模块）
+dept_cols	is_del	tinyint	逻辑删除 0 正常 1 已删
+k	COLUMN_NAME	DATA_TYPE	COLUMN_COMMENT
+staff_cols	staff_id	bigint	主键
+staff_cols	dept_id	bigint	主部门 关联 t_ct_dept；主部门冗余，列表按部门筛人不用连关系表
+staff_cols	staff_code	varchar	工号 扫码报工、工牌都用它
+staff_cols	staff_name	varchar	姓名
+staff_cols	login_name	varchar	登录名 手机号或工号；无账号时为空
+staff_cols	password_hash	varchar	密码 BCrypt 密文，禁止明文
+staff_cols	gender	tinyint	性别 1 男 2 女
+staff_cols	phone	varchar	手机号 找回密码、短信通知
+staff_cols	post	varchar	岗位 业务员/质检员/车缝工/财务
+staff_cols	status	tinyint	人员状态 1 试用 2 在职 3 离职 4 停用
+staff_cols	hire_date	date	入职日期
+staff_cols	leave_date	date	离职日期 离职后自动停用账号与派工
+staff_cols	last_login_at	datetime	最后登录
+staff_cols	remark	varchar	备注
+staff_cols	created_at	datetime	创建时间 审计字段，全表统一
+staff_cols	updated_at	datetime	更新时间 变更时自动刷新
+staff_cols	created_by	bigint	创建人 关联 t_ct_staff.id（跨模块）
+staff_cols	is_del	tinyint	逻辑删除 0 正常 1 已删
+k	COLUMN_NAME	DATA_TYPE
+order_cols	order_id	bigint
+order_cols	dept_id	bigint
+order_cols	order_no	varchar
+order_cols	order_type	tinyint
+order_cols	unit_id	bigint
+order_cols	contract_no	varchar
+order_cols	salesman_id	bigint
+order_cols	order_date	date
+order_cols	start_date	date
+order_cols	delivery_date_plan	date
+order_cols	delivery_date_act	date
+order_cols	currency	char
+order_cols	qty_total	decimal
+order_cols	amount_total	decimal
+order_cols	tax_rate	decimal
+order_cols	amount_tax	decimal
+order_cols	cost_plan	decimal
+order_cols	cost_act	decimal
+order_cols	deposit_amount	decimal
+order_cols	pay_date_plan	date
+order_cols	is_producible	tinyint
+order_cols	release_time	datetime
+order_cols	status	tinyint
+order_cols	review_result	tinyint
+order_cols	review_by	bigint
+order_cols	review_time	datetime
+order_cols	close_reason_type	tinyint
+order_cols	close_reason	varchar
+order_cols	close_by	bigint
+order_cols	close_time	datetime
+order_cols	audit_remark	varchar
+order_cols	delay_days	int
+order_cols	remark	varchar
+order_cols	created_at	datetime
+order_cols	updated_at	datetime
+order_cols	created_by	bigint
+order_cols	is_del	tinyint
+k	dept_id	dept_name	dept_code
+dept_data	1	生产部	D1
+dept_data	2	业务部	D2
+dept_data	3	财务部	D3
+dept_data	5	1111	D5
+dept_data	6	3333	2222

@@ -43,4 +43,7 @@ public class PlTask extends BaseEntity {
     private Long qcInspectorId; // 责任质检员
     private String qcLastDate; // 最近检验日期
     private String remark; // 备注
+    private String rejectReason; // 驳回原因
+    private Long rejectBy; // 驳回人
+    private String rejectAt; // 驳回时间
 }

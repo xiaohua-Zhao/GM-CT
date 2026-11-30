@@ -49,8 +49,15 @@
             <span v-else>{{ display(row[column.prop]) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" fixed="right" width="150" align="center">
+        <el-table-column label="操作" fixed="right" :width="actionColumnWidth()" align="center">
           <template #default="{ row }">
+            <el-button
+              v-for="action in visibleActions(row)"
+              :key="action.key"
+              link
+              :type="action.type || 'primary'"
+              @click="runRowAction(action, row)"
+            >{{ action.label }}</el-button>
             <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
             <el-button link type="danger" @click="remove(row)">删除</el-button>
           </template>
@@ -101,6 +108,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { createOne, deleteOne, getPage, updateOne } from '../api/crud'
+import http from '../api/http'
 
 const props = defineProps({
   config: { type: Object, required: true }
@@ -145,6 +153,32 @@ function inputStep(field) {
 // 把后端日期时间格式化为页面展示格式。
 function formatDateTime(value) {
   return value ? String(value).replace('T', ' ').slice(0, 19) : '—'
+}
+
+// 按当前行数据筛选出需要显示的自定义行操作（例如出入库流水的"确认出入库"）。
+function visibleActions(row) {
+  const actions = props.config.rowActions || []
+  return actions.filter(action => !action.visibleWhen || row[action.visibleWhen.prop] === action.visibleWhen.value)
+}
+// 操作列宽度：有自定义操作时加宽，避免按钮被裁切。
+function actionColumnWidth() {
+  return (props.config.rowActions || []).length ? 260 : 150
+}
+// 执行自定义行操作：支持二次确认、路径模板变量替换与执行后刷新列表。
+async function runRowAction(action, row) {
+  try {
+    if (action.confirmText) {
+      await ElMessageBox.confirm(action.confirmText, '操作确认', { type: 'warning' })
+    }
+    const url = String(action.apiTemplate).replace(/\{(\w+)\}/g, (_, key) => encodeURIComponent(row[key] ?? ''))
+    const response = await http.post(url)
+    ElMessage.success(response.data?.message || action.successText || '操作成功')
+    await load()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error(error?.response?.data?.message || error?.message || '操作失败')
+    }
+  }
 }
 
 // 按当前分页和关键字加载模块列表数据。

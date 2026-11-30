@@ -53,7 +53,28 @@ public interface PlProdPlanMapper extends BaseMapper<PlProdPlan> {
     int countByOrderId(@Param("orderId") Long orderId, @Param("excludeId") Long excludeId);
 
     /**
+     * 检查同一订单的同一工序是否已经存在有效生产计划（一个计划只走一道工序）。
+     */
+    int countByOrderProcess(@Param("orderId") Long orderId,
+                            @Param("prodProcess") Integer prodProcess,
+                            @Param("excludeId") Long excludeId);
+
+    /**
      * 逻辑删除生产计划。
      */
     int logicalDelete(@Param("prodPlanId") Long prodPlanId);
+
+    /**
+     * 驳回生产计划：状态置 7，并记录驳回工序、原因、驳回人与时间。
+     */
+    int markRejected(@Param("prodPlanId") Long prodPlanId,
+                     @Param("rejectStage") Integer rejectStage,
+                     @Param("reason") String reason,
+                     @Param("rejectBy") Long rejectBy);
+
+    /**
+     * 查询同一订单下已下发（待生产/生产中）的生产计划，按创建先后排序。
+     * 报工累计按此顺序先填满先创建的计划。
+     */
+    java.util.List<PlProdPlan> selectReleasedByOrderId(@Param("orderId") Long orderId);
 }
