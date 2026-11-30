@@ -1,5 +1,0 @@
-mysql: [Warning] Using a password on the command line interface can be insecure.
-staff_id	staff_name	staff_code	dept_name
-8	钱志强	CT0008	生产部
-3	林晓雯	CT0003	业务部
-2	周敏	CT0002	财务部
