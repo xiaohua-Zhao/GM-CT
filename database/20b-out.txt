@@ -1,0 +1,28 @@
+mysql: [Warning] Using a password on the command line interface can be insecure.
+table_name	column_name	column_default	is_nullable
+t_sys_style	status	1	NO
+t_sys_style	created_at	CURRENT_TIMESTAMP	NO
+t_sys_style	updated_at	CURRENT_TIMESTAMP	NO
+t_sys_style	is_del	0	NO
+t_sys_style_material	part	整件	NO
+t_sys_style_material	unit	米	NO
+t_sys_style_material	unit_consume	0.0000	NO
+t_sys_style_material	loss_rate	0.05	NO
+t_sys_style_material	is_main	0	NO
+t_sys_style_material	seq_no	0	NO
+t_sys_style_material	created_at	CURRENT_TIMESTAMP	NO
+t_sys_style_material	updated_at	CURRENT_TIMESTAMP	NO
+t_sys_style_material	is_del	0	NO
+t_sys_style_process	seq_no	1	NO
+t_sys_style_process	piece_price	0.0000	NO
+t_sys_style_process	difficulty_rate	1.00	NO
+t_sys_style_process	is_outsource	0	NO
+t_sys_style_process	eff_date	NULL	NO
+t_sys_style_process	status	1	NO
+t_sys_style_process	created_at	CURRENT_TIMESTAMP	NO
+t_sys_style_process	updated_at	CURRENT_TIMESTAMP	NO
+t_sys_style_process	is_del	0	NO
+tag	style_process_id	style_id	process_id	process_name	seq_no	piece_price	difficulty_rate	is_outsource	eff_date	status	is_del	created_at
+SAMPLE_PROC	1	1	1	裁剪	1	1.2000	1.00	0	2026-01-01	1	0	2026-11-30 01:15:50
+SAMPLE_PROC	2	1	6	上领缝合	2	0.9000	1.00	0	2026-01-01	1	0	2026-11-30 01:15:50
+SAMPLE_PROC	3	1	7	上袖缝合	3	0.8000	1.00	0	2026-01-01	1	0	2026-11-30 01:15:50

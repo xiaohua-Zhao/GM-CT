@@ -77,13 +77,15 @@
             close_reason_type=#{closeReasonType},close_reason=#{closeReason},close_by=#{reviewBy},close_time=#{reviewTime},updated_at=NOW()
         WHERE order_id=#{orderId} AND is_del=0
     </update>
+    <!-- 审核只改商务审核结论与状态，不写 review_result / review_by / review_time：
+         可做性评审是独立环节，审核若把 review_result 写死为 1，评审入口就永远失效。 -->
     <update id="updateAuditPassed">
-        UPDATE ct_gm.t_od_order SET review_result=1,review_by=#{reviewBy},review_time=#{reviewTime},audit_remark=#{auditRemark},status=2,
+        UPDATE ct_gm.t_od_order SET audit_remark=#{auditRemark},status=2,
             close_reason_type=NULL,close_reason=NULL,close_by=NULL,close_time=NULL,updated_at=NOW()
         WHERE order_id=#{orderId} AND is_del=0
     </update>
     <update id="updateAuditRejected">
-        UPDATE ct_gm.t_od_order SET review_result=2,review_by=#{reviewBy},review_time=#{reviewTime},audit_remark=#{auditRemark},status=9,
+        UPDATE ct_gm.t_od_order SET audit_remark=#{auditRemark},status=9,
             close_reason_type=NULL,close_reason=NULL,close_by=NULL,close_time=NULL,updated_at=NOW()
         WHERE order_id=#{orderId} AND is_del=0
     </update>

@@ -11,6 +11,7 @@
         <el-button v-if="mode === 'detail' && form.editable" type="primary" @click="router.push('/orders/' + orderId + '/edit')">编辑订单</el-button>
         <el-button v-if="formEditable && mode !== 'detail'" type="primary" :loading="saving" @click="save">保存草稿</el-button>
         <el-button v-if="canAudit" type="warning" @click="openAudit">{{ form.status === 9 ? '重新审核' : '订单审核' }}</el-button>
+        <el-button v-if="canReview" type="primary" plain @click="openReview">可做性评审</el-button>
         <el-button v-if="canMakeSamples" type="primary" @click="openCreateSamples">制作样衣</el-button>
         <el-button v-if="canCreatePlan" type="primary" @click="openPlanManage">操作生产计划</el-button>
         <el-button v-if="canPause" @click="pause">暂停</el-button>
@@ -32,7 +33,7 @@
       <section class="content-panel detail-section">
         <div class="detail-section-title"><span>01</span><div><strong>订单基础信息</strong><small>客户、业务归属和交期信息</small></div></div>
         <div class="detail-grid-3">
-          <el-form-item label="订单号"><el-input :model-value="form.orderNo || (mode === 'create' ? '保存后生成' : '')" readonly /></el-form-item>
+          <el-form-item label="订单号"><el-input :model-value="form.orderNo || (mode === 'create' ? '由系统自动生成' : '')" disabled /></el-form-item>
           <el-form-item label="客户单位" required>
             <el-select v-model="form.unitId" filterable clearable style="width:100%">
               <el-option v-for="item in unitOptions" :key="item.id" :label="item.unitName || item.unitCode" :value="item.id" />
@@ -214,6 +215,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { auditOrder, closeOrderFlow, createOrderFlow, createOrderProductionPlan, createOrderSamples, getOrderFlow, pauseOrderFlow, previewOrderCost, resumeOrderFlow, reviewOrderFlow, updateOrderFlow } from '../api/orderDetail'
 import { confirmSample } from '../api/samples'
 import { loadLookupData } from '../api/lookups'
+import { dictOptions, enumOptions } from '../utils/options'
 
 const props = defineProps({
   mode: { type: String, default: 'detail' },
@@ -252,17 +254,18 @@ const closeForm = reactive({ closeReasonType: 3, closeReason: '' })
 const form = reactive({})
 let keySeed = 1
 
-const orderTypeOptions = [{ label: '内销订单', value: 1 }, { label: '加工单', value: 2 }, { label: '返单', value: 3 }]
-const statusOptions = [{ label: '初始', value: 1 }, { label: '已审核', value: 2 }, { label: '生产中', value: 3 }, { label: '部分交付', value: 4 }, { label: '已完成', value: 5 }, { label: '延期', value: 6 }, { label: '暂停', value: 7 }, { label: '已关闭', value: 8 }, { label: '待复议', value: 9 }, { label: '样衣生成中', value: 10 }, { label: '待生产', value: 11 }]
-const reviewOptions = [{ label: '未评审', value: 0 }, { label: '可做', value: 1 }, { label: '不可做', value: 2 }]
-const closeTypeOptions = [{ label: '预计成本高于订单价值', value: 1 }, { label: '交期无法满足', value: 2 }, { label: '客户取消', value: 3 }, { label: '其他', value: 4 }]
-const nodeTypeOptions = [{ label: '定金', value: 1 }, { label: '进度款', value: 2 }, { label: '尾款', value: 3 }, { label: '全额', value: 4 }]
-const planStatusOptions = [{ label: '待执行', value: 0 }, { label: '部分完成', value: 1 }, { label: '已完成', value: 2 }, { label: '逾期', value: 3 }]
+// 下拉选项统一来自业务枚举与公共信息管理字典。
+const orderTypeOptions = computed(() => dictOptions('ORDER_TYPE'))
+const statusOptions = computed(() => enumOptions('ORDER_STATUS'))
+const reviewOptions = computed(() => enumOptions('ORDER_REVIEW'))
+const closeTypeOptions = computed(() => dictOptions('ORDER_CLOSE_REASON'))
+const nodeTypeOptions = computed(() => dictOptions('FIN_PLAN_NODE'))
+const planStatusOptions = computed(() => enumOptions('FIN_PLAN_STATUS'))
 
 const isCreate = computed(() => props.mode === 'create')
 const pageTitle = computed(() => isCreate.value ? '新增订单' : props.mode === 'edit' ? '编辑订单' : '订单详情')
 const formEditable = computed(() => isCreate.value || (props.mode === 'edit' && form.editable === true))
-const canReview = computed(() => !isCreate.value && form.status === 1)
+const canReview = computed(() => !isCreate.value && [1, 2].includes(form.status))
 const canAudit = computed(() => !isCreate.value && [1, 9].includes(form.status))
 const canMakeSamples = computed(() => !isCreate.value && form.status === 2)
 const canCreatePlan = computed(() => !isCreate.value && form.status === 11)

@@ -150,6 +150,13 @@ public class PlProdPlanController extends BaseCrudController<PlProdPlan> {
                 request == null ? null : request.getReason()));
     }
 
+    /** 撤销驳回：计划回到待下发/待生产，工序行与任务按实际进度还原。 */
+    @Operation(summary = "撤销驳回")
+    @PostMapping("/{prodPlanId}/reopen")
+    public Result<PlProdPlan> reopen(@PathVariable Long prodPlanId) {
+        return Result.success("已撤销驳回", service.reopen(prodPlanId));
+    }
+
     /** 下发生产：只生成待确认的出库流水并把计划置待生产，不校验、不扣库存。 */
     @Operation(summary = "下发生产")
     @PostMapping("/{prodPlanId}/release")

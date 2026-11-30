@@ -2,11 +2,15 @@ package com.chengtai.fashionmgmt.module.wg.controller;
 
 import com.chengtai.fashionmgmt.common.BaseService;
 import com.chengtai.fashionmgmt.common.CodeAwareCrudController;
+import com.chengtai.fashionmgmt.common.Result;
 import com.chengtai.fashionmgmt.module.wg.entity.WgBill;
 import com.chengtai.fashionmgmt.module.wg.service.WgBillService;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 工资单接口。 */
@@ -52,4 +56,12 @@ public class WgBillController extends CodeAwareCrudController<WgBill> {
      */
     @Override
     protected void setBusinessCode(WgBill entity, String code) { entity.setBillNo(code); }
+
+    /** 按工资月份把报工流水汇总成工资单（计件口径，已发放的工资单跳过）。 */
+    @Operation(summary = "按月汇总生成工资单")
+    @PostMapping("/generate")
+    public Result<Integer> generateByPeriod(@RequestParam String period,
+                                            @RequestParam(required = false) Long deptId) {
+        return Result.success("已汇总", service.generateByPeriod(period, deptId));
+    }
 }

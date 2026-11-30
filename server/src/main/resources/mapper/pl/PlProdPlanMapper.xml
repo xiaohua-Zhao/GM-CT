@@ -112,6 +112,28 @@
           AND is_del = 0
     </update>
 
+    <!-- 撤销驳回：已下达过的计划回"待生产 2"，从未下达过的回"待下发 1"，并清空驳回留痕。 -->
+    <update id="markReopened">
+        UPDATE ct_gm.t_pl_prod_plan
+        SET status = CASE WHEN release_time IS NULL THEN 1 ELSE 2 END,
+            reject_stage = NULL,
+            reject_reason = NULL,
+            reject_by = NULL,
+            reject_at = NULL,
+            updated_at = NOW()
+        WHERE prod_plan_id = #{prodPlanId}
+          AND is_del = 0
+    </update>
+
+    <!-- 计划完工：全部工序达到计划量后置 4 已完工（表无完工时间列，以 updated_at 为准）。 -->
+    <update id="markFinished">
+        UPDATE ct_gm.t_pl_prod_plan
+        SET status = 4, updated_at = NOW()
+        WHERE prod_plan_id = #{prodPlanId}
+          AND is_del = 0
+          AND status &lt;&gt; 4
+    </update>
+
     <update id="logicalDelete">
         UPDATE ct_gm.t_pl_prod_plan
         SET is_del=1,
@@ -121,8 +143,9 @@
     </update>
 
     <!-- 报工累计用：同一订单下已下发（待生产/生产中）的计划，按创建先后排序，先建的先累计。 -->
+    <!-- 主键必须别名为 id，否则 resultType 自动映射拿不到实体 id（报工会误判为"没有计划工序"）。 -->
     <select id="selectReleasedByOrderId" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan">
-        SELECT prod_plan_id, dept_id, prod_plan_no, order_id, prod_qty, prod_process, start_date, end_date,
+        SELECT prod_plan_id AS id, dept_id, prod_plan_no, order_id, prod_qty, prod_process, start_date, end_date,
                status, planner_id, release_by, release_time, remark, created_at, updated_at
         FROM ct_gm.t_pl_prod_plan
         WHERE order_id = #{orderId} AND is_del = 0 AND status IN (2, 3)

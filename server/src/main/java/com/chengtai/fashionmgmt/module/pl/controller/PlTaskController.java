@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -63,5 +64,26 @@ public class PlTaskController extends BaseCrudController<PlTask> {
     @GetMapping("/by-plan/{prodPlanId}")
     public Result<List<PlTask>> byPlan(@PathVariable Long prodPlanId) {
         return Result.success(service.listByPlanId(prodPlanId));
+    }
+
+    /** 组长领取任务：待下发 → 组长已领取。 */
+    @Operation(summary = "组长领取任务")
+    @PostMapping("/{taskId}/pickup")
+    public Result<PlTask> pickup(@PathVariable Long taskId) {
+        return Result.success("已领取", service.pickup(taskId));
+    }
+
+    /** 开工：待下发/已领取 → 生产中。 */
+    @Operation(summary = "开工")
+    @PostMapping("/{taskId}/start")
+    public Result<PlTask> start(@PathVariable Long taskId) {
+        return Result.success("已开工", service.start(taskId));
+    }
+
+    /** 完工：生产中 → 已完成。 */
+    @Operation(summary = "完工")
+    @PostMapping("/{taskId}/finish")
+    public Result<PlTask> finish(@PathVariable Long taskId) {
+        return Result.success("已完工", service.finish(taskId));
     }
 }

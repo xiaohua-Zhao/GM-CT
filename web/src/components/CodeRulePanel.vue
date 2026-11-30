@@ -66,15 +66,18 @@
         <el-form-item label="递增步长"><el-input-number v-model="form.sequenceStep" :min="1" style="width:100%" /></el-form-item>
         <el-form-item label="重置周期">
           <el-select v-model="form.resetCycle" style="width:100%">
-            <el-option label="不重置" value="NONE" /><el-option label="按年" value="YEAR" />
-            <el-option label="按月" value="MONTH" /><el-option label="按日" value="DAY" />
+            <el-option v-for="item in resetCycleOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
         </el-form-item>
         <el-form-item label="允许手工编码">
-          <el-select v-model="form.allowManual" style="width:100%"><el-option label="允许" :value="1" /><el-option label="禁止" :value="0" /></el-select>
+          <el-select v-model="form.allowManual" style="width:100%">
+            <el-option v-for="item in allowManualOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
         </el-form-item>
         <el-form-item label="是否启用">
-          <el-select v-model="form.enabled" style="width:100%"><el-option label="启用" :value="1" /><el-option label="停用" :value="0" /></el-select>
+          <el-select v-model="form.enabled" style="width:100%">
+            <el-option v-for="item in enabledOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
         </el-form-item>
         <el-form-item label="备注" class="rule-wide"><el-input v-model="form.remark" type="textarea" :rows="3" /></el-form-item>
       </div>
@@ -86,10 +89,16 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { createOne, deleteOne, updateOne } from '../api/crud'
 import { getCodeRulesPage, previewCode, resetCodeSequence } from '../api/codeRules'
+import { dictOptions, enumOptions } from '../utils/options'
+
+// 编码规则下拉统一取字典与枚举，不再写死。
+const resetCycleOptions = computed(() => dictOptions('CODE_RESET_CYCLE'))
+const allowManualOptions = computed(() => dictOptions('ALLOW_MANUAL'))
+const enabledOptions = computed(() => enumOptions('ENABLE_STATUS'))
 
 const rows=ref([])
 const total=ref(0)

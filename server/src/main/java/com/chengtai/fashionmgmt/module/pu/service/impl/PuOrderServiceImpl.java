@@ -33,7 +33,8 @@ public class PuOrderServiceImpl extends AbstractBaseService<PuOrderMapper, PuOrd
         log.info("[PU_ORDER][CREATE][IN] class={} method={} request={}", "PuOrderServiceImpl", "create", logJson.toJson(request));
         request.setId(null);
         normalize(request);
-        if (!StringUtils.hasText(request.getPoNo())) request.setPoNo(codeGeneratorService.generate("PURCHASE").getPreviewCode());
+        // 采购单号一律后台生成，忽略客户端传入值。
+        request.setPoNo(codeGeneratorService.generate("PURCHASE").getPreviewCode());
         validate(request, true);
         if (mapper.countByPoNo(request.getPoNo(), null) > 0) throw new BusinessValidationException("采购单号已存在：" + request.getPoNo());
         int affected = mapper.insertBusiness(request, currentUserId());

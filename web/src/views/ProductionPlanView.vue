@@ -4,7 +4,6 @@
       <div>
         <p class="order-breadcrumb">生产管理 / 生产计划</p>
         <h1 class="page-title">生产计划</h1>
-        <p class="page-desc">从评审通过且样衣已放行的订单中创建生产计划。一个计划只走一道工序，同一订单的裁剪、缝制、剪线、整烫、包装各建一张计划；先登记领料单，再下发生产生成出库单。</p>
       </div>
       <el-button type="primary" @click="openCreate">新增生产计划</el-button>
     </div>
@@ -50,7 +49,8 @@
             <el-button link type="primary" :disabled="row.status !== 1" @click="openEdit(row)">编辑</el-button>
             <el-button link type="warning" @click="openRequisition(row)">领料</el-button>
             <el-button v-if="row.status === 1" link type="success" @click="releaseProduction(row)">下发生产</el-button>
-            <el-button link type="danger" @click="removePlan(row)">删除</el-button>
+            <el-button v-if="row.status === 7" link type="warning" @click="reopenProduction(row)">撤销驳回</el-button>
+            <el-button v-if="row.status !== 4" link type="danger" @click="removePlan(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -61,7 +61,7 @@
     <el-dialog v-model="planVisible" :title="editingId ? '编辑生产计划' : '新增生产计划'" width="720px" destroy-on-close>
       <el-form :model="form" label-position="left" label-width="110px">
         <div class="plan-form-grid">
-          <el-form-item label="生产计划号"><el-input v-model="form.prodPlanNo" disabled :placeholder="editingId ? '' : '保存后自动生成'" /></el-form-item>
+          <el-form-item label="生产计划号"><el-input v-model="form.prodPlanNo" disabled :placeholder="editingId ? '' : '由系统自动生成，无需填写'" /></el-form-item>
           <el-form-item label="订单" required>
             <el-input :model-value="selectedOrderLabel" readonly placeholder="请从弹框选择订单">
               <template #append><el-button :disabled="!!editingId" @click="openOrderPicker">选择订单</el-button></template>
@@ -90,10 +90,8 @@
             <el-button size="small" type="primary" :loading="processSaving" @click="saveProcesses">保存工序</el-button>
           </div>
         </div>
-        <el-alert v-if="!editingId" type="info" :closable="false" show-icon
-                  title="计划还没保存：点「保存工序」会先保存生产计划，再把工序清单一起写进数据库" style="margin-bottom:8px" />
         <el-table :data="processRows" size="small" border
-                  empty-text="暂无工序：下发生产时会按款式工艺自动带出，也可手工添加">
+                  empty-text="暂无工序：可手动添加">
           <el-table-column label="#" type="index" width="46" />
           <el-table-column label="工序名称" min-width="170">
             <template #default="{ row }"><el-input v-model="row.processName" maxlength="60" placeholder="如上领缝合" /></template>
@@ -113,7 +111,6 @@
             </template>
           </el-table-column>
         </el-table>
-        <div class="plan-process-tip">计划的大工序取自上面的「生产工序」；这里维护它下面的具体工序，例如缝制下的上领缝合、上袖缝合、侧缝合缝。</div>
       </div>
       <template #footer><el-button @click="planVisible=false">取消</el-button><el-button type="primary" :loading="saving" @click="savePlan">保存</el-button></template>
     </el-dialog>
@@ -282,9 +279,10 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { getPlanPage, getEligibleOrders, createPlan, updatePlan, deletePlan, releasePlan,
   getPlanProcesses, savePlanProcesses,
   getMaterialReqs, getMaterialReqTemplate, saveMaterialReq, confirmPickMaterialReq, voidMaterialReq,
-  getPlanProgressBatch } from '../api/productionPlans'
+  getPlanProgressBatch, reopenPlan } from '../api/productionPlans'
 import { getOrderFlow } from '../api/orderDetail'
 import { loadLookupData } from '../api/lookups'
+import { dictOptions, enumOptions } from '../utils/options'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -320,10 +318,10 @@ const plannerLabel = computed(() => {
 })
 const filters = reactive({ keyword: '', stage: null })
 const orderFilters = reactive({ keyword: '', unitId: null, orderDateStart: '', orderDateEnd: '', deliveryDateStart: '', deliveryDateEnd: '' })
-// 计划状态文案：1初始 2待生产 3生产中 4已完工 5暂停 6取消（码值不动）。
-const planStatusOptions = [{ label: '初始', value: 1 }, { label: '待生产', value: 2 }, { label: '生产中', value: 3 }, { label: '已完工', value: 4 }, { label: '暂停', value: 5 }, { label: '取消', value: 6 }, { label: '已驳回', value: 7 }]
-const processStageOptions = [{ label: '裁剪', value: 1 }, { label: '缝制', value: 2 }, { label: '剪线', value: 3 }, { label: '整烫', value: 4 }, { label: '包装', value: 5 }, { label: '质检', value: 6 }]
-const orderStatusOptions = [{ label: '初始', value: 1 }, { label: '已审核', value: 2 }, { label: '生产中', value: 3 }, { label: '部分交付', value: 4 }, { label: '已完成', value: 5 }, { label: '延期', value: 6 }, { label: '暂停', value: 7 }, { label: '已关闭', value: 8 }, { label: '待复议', value: 9 }, { label: '样衣生成中', value: 10 }, { label: '待生产', value: 11 }]
+// 下拉选项统一来自业务枚举与公共信息管理字典。
+const planStatusOptions = computed(() => enumOptions('PROD_PLAN_STATUS'))
+const processStageOptions = computed(() => enumOptions('PROCESS_STAGE'))
+const orderStatusOptions = computed(() => enumOptions('ORDER_STATUS'))
 const orderNoMap = ref({})
 const orderMap = ref({})
 
@@ -340,8 +338,8 @@ const currentPlanRow = ref(null)
 const reqDraft = reactive({ reqNo: null, reqType: 1, remark: '', items: [] })
 // 领料单查询：手输单号模糊匹配，不做下拉选择。
 const reqSearchNo = ref('')
-const reqTypeOptions = [{ label: '主料', value: 1 }, { label: '辅料', value: 2 }, { label: '补料', value: 3 }]
-const reqStatusOptions = [{ label: '新建', value: 1 }, { label: '待出库', value: 2 }, { label: '已出库', value: 3 }, { label: '已领料', value: 4 }, { label: '已作废', value: 5 }]
+const reqTypeOptions = computed(() => dictOptions('REQ_TYPE'))
+const reqStatusOptions = computed(() => enumOptions('MATERIAL_REQ_STATUS'))
 const isDraft = computed(() => reqActive.value === null)
 // 仅初始状态的计划可新增/修改/作废领料单；已下发的只能查看与确认领料。
 const planEditable = computed(() => currentPlanRow.value?.status === 1)
@@ -540,9 +538,8 @@ async function removePlan(row) {
   try { await ElMessageBox.confirm('确认取消该生产计划吗？', '删除确认', { type: 'warning' }); const r = await deletePlan(row.id); if (r.data?.code !== 0) throw new Error(r.data?.message); ElMessage.success('取消成功'); await load() }
   catch (error) { if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.message || error.message || '删除失败') }
 }
-async function releaseProduction(row) {
-  try {
-    await ElMessageBox.confirm(`将按领料单生成出库单（此时不校验库存、不扣库存），并只生成「${optionText(processStageOptions, row.prodProcess)}」工序的任务，确认继续？`, '下发生产确认', { type: 'warning' })
+async function releaseProduction(row) {  try {
+    await ElMessageBox.confirm(`将按领料单生成出库单（此时不校验库存、不扣库存），并只生成「${optionText(processStageOptions.value, row.prodProcess)}」工序的任务，确认继续？`, '下发生产确认', { type: 'warning' })
   } catch { return }
   saving.value = true
   try {
@@ -550,6 +547,19 @@ async function releaseProduction(row) {
     if (r.data?.code !== 0) throw new Error(r.data?.message || '下发生产失败')
     ElMessage.success('下发成功，已生成出库记录与工序任务'); await load()
   } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '下发生产失败') }
+  finally { saving.value = false }
+}
+// 撤销驳回：计划恢复驳回前状态，被驳回的工序与任务一并恢复，之后可继续下发或报工。
+async function reopenProduction(row) {
+  try {
+    await ElMessageBox.confirm(`撤销计划 ${row.prodPlanNo || row.id} 的驳回，恢复被驳回的工序与任务？已报工的件数不会回退。`, '撤销驳回', { type: 'info' })
+  } catch { return }
+  saving.value = true
+  try {
+    const r = await reopenPlan(row.id)
+    if (r.data?.code !== 0) throw new Error(r.data?.message || '撤销驳回失败')
+    ElMessage.success('已撤销驳回，计划可继续执行'); await load()
+  } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '撤销驳回失败') }
   finally { saving.value = false }
 }
 
@@ -753,8 +763,8 @@ function staffName(id) { const item = staffOptions.value.find(x => Number(x.id) 
 function customerName(orderId) { const order = orderMap.value[orderId]; return order ? unitName(order.unitId) : '—' }
 function warehouseName(id) { const w = warehouseOptions.value.find(x => Number(x.id) === Number(id)); return w ? [w.whCode, w.whName].filter(Boolean).join(' ') : '—' }
 function optionText(options, value) { return options.find(x => x.value === value)?.label || '—' }
-function reqTypeText(v) { return optionText(reqTypeOptions, v) }
-function reqStatusText(v) { return optionText(reqStatusOptions, v) }
+function reqTypeText(v) { return optionText(reqTypeOptions.value, v) }
+function reqStatusText(v) { return optionText(reqStatusOptions.value, v) }
 function reqStatusTagType(v) { return ({ 1: 'info', 2: 'warning', 3: 'primary', 4: 'success', 5: 'danger' })[v] || 'info' }
 function numText(value) { const n = Number(value || 0); return Number.isFinite(n) ? (Number.isInteger(n) ? n : n.toFixed(2)) : 0 }
 function money(value) { return '¥' + Number(value || 0).toFixed(2) }

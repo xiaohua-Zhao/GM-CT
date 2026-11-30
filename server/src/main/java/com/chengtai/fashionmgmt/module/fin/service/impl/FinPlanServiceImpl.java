@@ -24,6 +24,7 @@ import java.util.List;
 public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPlan> implements FinPlanService {
     private final FinPlanMapper mapper;
     private final BusinessLogJson logJson;
+    private final com.chengtai.fashionmgmt.module.sys.service.CodeGeneratorService codeGeneratorService;
 
     /** 新增业务数据：记录入参日志、校验规则、计算业务字段并执行自定义新增SQL。 */
     @Override
@@ -31,6 +32,8 @@ public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPl
     public boolean create(FinPlan request) {
         log.info("[FIN_PLAN][CREATE][IN] class={} method={} request={}", "FinPlanServiceImpl", "create", logJson.toJson(request));
         request.setId(null);
+        // 计划单号一律后台生成，忽略客户端传入值。
+        request.setPlanNo(codeGeneratorService.generate("FIN_PLAN").getPreviewCode());
         normalize(request, true);
         validate(request, true);
         checkUnique(request, null);

@@ -1,0 +1,21 @@
+mysql: [Warning] Using a password on the command line interface can be insecure.
+k	prod_plan_id	status	reject_stage	reject_reason
+plan	5	7	2	演示驳回-事务试跑
+k	plan_process_id	process_stage	status	reject_reason
+pp	1	2	4	演示驳回-事务试跑
+pp	2	2	4	演示驳回-事务试跑
+pp	3	2	4	演示驳回-事务试跑
+k	task_id	task_no	process_stage	status	reject_reason
+task	13	PT20261130011	1	5	NULL
+task	14	PT20261130012	2	8	演示驳回-事务试跑
+task	15	PT20261130013	3	4	NULL
+task	16	PT20261130014	4	4	NULL
+task	17	PT20261130015	5	4	NULL
+k	prod_plan_id	status	reject_stage	reject_reason
+after_rollback	5	3	NULL	NULL
+k	task_id	status	reject_reason
+task_after	13	5	NULL
+task_after	14	4	NULL
+task_after	15	4	NULL
+task_after	16	4	NULL
+task_after	17	4	NULL

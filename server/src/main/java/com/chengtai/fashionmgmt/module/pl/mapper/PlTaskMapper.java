@@ -68,4 +68,12 @@ public interface PlTaskMapper extends BaseMapper<PlTask> {
                                 @Param("processStage") Integer processStage,
                                 @Param("reason") String reason,
                                 @Param("rejectBy") Long rejectBy);
+
+    /** 撤销驳回：把该计划下被驳回的任务按实际进度恢复（完工 5 / 生产中 4 / 待下发 1）。 */
+    int restoreByPlan(@Param("prodPlanId") Long prodPlanId);
+
+    /** 任务状态流转：领取 3 / 开工 4 / 完工 5，完工时写实际完成时间。 */
+    int updateStatus(@Param("taskId") Long taskId,
+                     @Param("status") Integer status,
+                     @Param("finishTime") String finishTime);
 }

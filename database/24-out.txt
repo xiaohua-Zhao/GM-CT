@@ -1,0 +1,11 @@
+mysql: [Warning] Using a password on the command line interface can be insecure.
+dept_id	dept_code	dept_name	parent_id	dept_path	dept_level	leader_staff_id	status	sort_no
+1	D1	生产部	NULL	/	1	8	1	0
+2	D2	业务部	NULL	/	1	3	1	0
+3	D3	财务部	NULL	/	1	2	1	0
+5	D5	1111	NULL	/5	1	11	1	0
+6	2222	3333	NULL	/	1	NULL	1	0
+7	D1-01	裁剪整烫组	1	/D1/D1-01	2	NULL	1	1
+8	D1-02	缝制车缝组	1	/D1/D1-02	2	NULL	1	2
+9	D1-03	剪线包装组	1	/D1/D1-03	2	NULL	1	3
+10	D1-04	质检组	1	/D1/D1-04	2	NULL	1	4

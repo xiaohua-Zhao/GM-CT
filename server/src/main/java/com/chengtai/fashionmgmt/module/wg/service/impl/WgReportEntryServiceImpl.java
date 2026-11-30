@@ -21,7 +21,9 @@ import com.chengtai.fashionmgmt.module.wg.dto.WgReportBatchResult;
 import com.chengtai.fashionmgmt.module.wg.dto.WgReportEntryContext;
 import com.chengtai.fashionmgmt.module.wg.dto.WgReportLine;
 import com.chengtai.fashionmgmt.module.wg.entity.PrReport;
+import com.chengtai.fashionmgmt.module.wg.entity.WgBill;
 import com.chengtai.fashionmgmt.module.wg.mapper.PrReportMapper;
+import com.chengtai.fashionmgmt.module.wg.mapper.WgBillMapper;
 import com.chengtai.fashionmgmt.module.wg.service.WgReportEntryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -54,8 +56,11 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
 
     private static final int PLAN_STATUS_WAIT_PRODUCE = 2;
     private static final int PLAN_STATUS_PRODUCING = 3;
+    private static final int TASK_STATUS_PICKED = 3;
     private static final int TASK_STATUS_PRODUCING = 4;
     private static final int TASK_STATUS_DONE = 5;
+    /** 任务状态：已驳回。 */
+    private static final int TASK_STATUS_REJECTED = 8;
     private static final int PROCESS_STATUS_PRODUCING = 2;
     private static final int PROCESS_STATUS_DONE = 3;
     /** 报工状态：录入即生效，直接计入工资与进度。 */
@@ -67,6 +72,7 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
     private final PlTaskMapper taskMapper;
     private final PlPlanProcessMapper planProcessMapper;
     private final PrReportMapper reportMapper;
+    private final WgBillMapper billMapper;
     private final OdOrderMapper orderMapper;
     private final SysStyleProcessMapper styleProcessMapper;
     private final SysProcessMapper processMapper;
@@ -247,6 +253,19 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
                 continue;
             }
             PlTask task = taskMapper.selectByPlanStage(plan.getId(), stage);
+            // 任务状态与报工联动：已驳回/已完工的任务不允许再报工；待下发任务在报工时自动视为组长已领取。
+            if (task != null) {
+                if (Integer.valueOf(TASK_STATUS_REJECTED).equals(task.getStatus())) {
+                    throw new BusinessValidationException("任务 " + task.getTaskNo()
+                            + " 已被驳回，请先在计划页撤销驳回后再报工");
+                }
+                if (Integer.valueOf(TASK_STATUS_DONE).equals(task.getStatus())) {
+                    throw new BusinessValidationException("任务 " + task.getTaskNo() + " 已完成，不能再报工");
+                }
+                if (Integer.valueOf(1).equals(task.getStatus())) {
+                    taskMapper.updateStatus(task.getId(), 3, null);
+                }
+            }
             Slot slot = new Slot(plan, task, processes);
             slots.add(slot);
             for (PlPlanProcess process : processes) {
@@ -404,6 +423,23 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
             }
         }
 
+        // 5. 计件工资：按「员工 + 工资月份」把本次报工累计到工资单，报工即产生工资单草稿。
+        Map<Long, BigDecimal[]> wages = new LinkedHashMap<>();
+        for (WgReportBatchResult.Item item : items) {
+            BigDecimal[] acc = wages.computeIfAbsent(item.getStaffId(),
+                    key -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+            acc[0] = acc[0].add(zero(item.getQty()));
+            acc[1] = acc[1].add(zero(item.getAmount()));
+        }
+        for (Map.Entry<Long, BigDecimal[]> entry : wages.entrySet()) {
+            accumulateWageBill(entry.getKey(), workDate, entry.getValue()[0], entry.getValue()[1]);
+        }
+
+        // 6. 完工判定：计划下全部工序达到计划量即计划完工；订单下已建计划全部完工即订单完成。
+        for (Slot slot : slots) {
+            finishPlanIfCompleted(slot.plan);
+        }
+
         WgReportBatchResult result = new WgReportBatchResult();
         result.setReportNo(reportNo);
         result.setTotalQty(totalQty);
@@ -412,6 +448,99 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
         log.info("[WG_REPORT][BATCH][OUT] reportNo={} lines={} qty={} amount={}",
                 reportNo, items.size(), totalQty, result.getTotalAmount());
         return result;
+    }
+
+    /**
+     * 把本次计件量累计到「员工 + 工资月份」的工资单：
+     * 没有工资单就建一张草稿，已有则累加计件数量与计件工资并重算应发；
+     * 已发放（有实发金额或发放日期）的工资单不再叠加工资，避免覆盖已结算数据。
+     */
+    private void accumulateWageBill(Long staffId, LocalDate workDate, BigDecimal qty, BigDecimal amount) {
+        if (staffId == null) {
+            return;
+        }
+        String period = workDate.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM"));
+        WgBill bill = billMapper.selectOne(new QueryWrapper<WgBill>()
+                .eq("staff_id", staffId).eq("period", period).eq("is_del", 0).last("LIMIT 1"));
+        BigDecimal piece = amount.setScale(2, RoundingMode.HALF_UP);
+        if (bill == null) {
+            WgBill created = new WgBill();
+            created.setBillNo(codeGeneratorService.generate("WAGE_BILL").getPreviewCode());
+            created.setPeriod(period);
+            created.setStaffId(staffId);
+            created.setQtyTotal(qty);
+            created.setAmountPiece(piece);
+            created.setAmountTime(BigDecimal.ZERO);
+            created.setAttendDays(BigDecimal.ZERO);
+            created.setBonus(BigDecimal.ZERO);
+            created.setDeduct(BigDecimal.ZERO);
+            created.setAmountPayable(piece);
+            created.setStatus(1);
+            created.setRemark("由每日报工自动汇总");
+            billMapper.insert(created);
+            log.info("[WG_BILL][AUTO][CREATE] staffId={} period={} qty={} piece={}",
+                    staffId, period, qty, piece);
+            return;
+        }
+        if (zero(bill.getPaidAmount()).signum() > 0 || StringUtils.hasText(bill.getPayDate())) {
+            log.warn("[WG_BILL][AUTO][SKIP] 工资单已发放 staffId={} period={}", staffId, period);
+            return;
+        }
+        BigDecimal qtyTotal = zero(bill.getQtyTotal()).add(qty);
+        BigDecimal pieceTotal = zero(bill.getAmountPiece()).add(piece).setScale(2, RoundingMode.HALF_UP);
+        bill.setQtyTotal(qtyTotal);
+        bill.setAmountPiece(pieceTotal);
+        bill.setAmountPayable(pieceTotal.add(zero(bill.getAmountTime()))
+                .add(zero(bill.getBonus())).subtract(zero(bill.getDeduct()))
+                .setScale(2, RoundingMode.HALF_UP));
+        billMapper.updateById(bill);
+        log.info("[WG_BILL][AUTO][ACC] staffId={} period={} qtyTotal={} pieceTotal={}",
+                staffId, period, qtyTotal, pieceTotal);
+    }
+
+    /**
+     * 计划完工判定：该计划下所有工序行的完成量都达到计划量，则计划置 4 已完工；
+     * 订单下所有已建计划都完工，则订单置 5 已完成并写状态日志。
+     */
+    private void finishPlanIfCompleted(PlProdPlan plan) {
+        List<PlPlanProcess> rows = loadProcesses(plan.getId());
+        if (rows.isEmpty()) {
+            return;
+        }
+        for (PlPlanProcess row : rows) {
+            BigDecimal planQty = zero(row.getQtyPlan());
+            if (planQty.signum() <= 0) {
+                continue;
+            }
+            if (zero(row.getQtyDone()).compareTo(planQty) < 0) {
+                return;
+            }
+        }
+        if (!Integer.valueOf(4).equals(plan.getStatus())) {
+            planMapper.markFinished(plan.getId());
+            log.info("[PL_PROD_PLAN][FINISH] planId={} planNo={} 全部工序完成，计划置完工",
+                    plan.getId(), plan.getProdPlanNo());
+        }
+        List<PlProdPlan> orderPlans = planMapper.selectList(new QueryWrapper<PlProdPlan>()
+                .eq("order_id", plan.getOrderId()).eq("is_del", 0));
+        if (orderPlans.isEmpty()) {
+            return;
+        }
+        for (PlProdPlan item : orderPlans) {
+            boolean thisPlan = item.getId().equals(plan.getId());
+            if (!thisPlan && !Integer.valueOf(4).equals(item.getStatus())) {
+                return;
+            }
+        }
+        OdOrder order = orderMapper.selectActiveById(plan.getOrderId());
+        if (order == null || Integer.valueOf(5).equals(order.getStatus())) {
+            return;
+        }
+        orderMapper.updateStatus(order.getId(), 5);
+        orderMapper.insertStatusLog(order.getId(), order.getDeptId(), order.getStatus(), 5,
+                currentUserId(), "生产计划全部完工：" + plan.getProdPlanNo());
+        log.info("[OD_ORDER][FINISH] orderId={} orderNo={} 计划全部完工，订单置完成",
+                order.getId(), order.getOrderNo());
     }
 
     /** 计划走哪道大工序：优先取计划上的 prod_process，历史数据回落到工序任务。 */

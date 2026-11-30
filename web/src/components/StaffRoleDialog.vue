@@ -23,9 +23,10 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, watch, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { createOne, deleteOne } from '../api/crud'
+import { dictOptions } from '../utils/options'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -37,9 +38,13 @@ const emit = defineEmits(['update:modelValue', 'saved'])
 const selectedRoleIds = ref([])
 const saving = ref(false)
 
-const scopeLabels = { 1: '全部数据', 2: '本部门及下级', 3: '仅本人', 4: '指定部门' }
-// 把角色数据范围代码转换为中文说明。
-const dataScopeText = value => scopeLabels[value] || '未设置'
+// 数据范围文案取自公共信息字典 DATA_SCOPE，页面不再写死。
+const scopeOptions = computed(() => dictOptions('DATA_SCOPE'))
+// 把角色数据范围代码转换为字典中的中文说明。
+const dataScopeText = value => {
+  const hit = scopeOptions.value.find(item => String(item.value) === String(value))
+  return hit ? hit.label : '未设置'
+}
 
 // 读取当前员工已经关联的角色 ID 列表。
 function currentRelations() {

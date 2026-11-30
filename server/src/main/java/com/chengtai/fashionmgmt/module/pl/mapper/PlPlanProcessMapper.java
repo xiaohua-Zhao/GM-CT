@@ -26,4 +26,7 @@ public interface PlPlanProcessMapper extends BaseMapper<PlPlanProcess> {
     int markRejectedByStage(@Param("prodPlanId") Long prodPlanId,
                             @Param("processStage") Integer processStage,
                             @Param("reason") String reason);
+
+    /** 撤销驳回：把该计划下被驳回的工序行按实际进度恢复（完工 3 / 生产中 2 / 待生产 1）。 */
+    int restoreByPlan(@Param("prodPlanId") Long prodPlanId);
 }

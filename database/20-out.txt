@@ -1,0 +1,13 @@
+mysql: [Warning] Using a password on the command line interface can be insecure.
+tag	cols
+STYLE_COLS	style_id,dept_id,style_code,style_name,cust_style_code,unit_id,category,season,year,gender,tech_desc,quote_price,sample_fee,img_url,status,remark,created_at,updated_at,created_by,is_del
+tag	cols
+PROC_COLS	style_process_id(NO),style_id(NO),process_id(NO),process_name(YES),seq_no(NO),std_minute(YES),piece_price(NO),difficulty_rate(NO),is_outsource(NO),eff_date(NO),status(NO),remark(YES),created_at(NO),updated_at(NO),created_by(YES),is_del(NO)
+tag	cols
+MAT_COLS	style_material_id(NO),style_id(NO),material_id(NO),part(NO),unit(NO),unit_consume(NO),loss_rate(NO),is_main(NO),seq_no(NO),remark(YES),created_at(NO),updated_at(NO),created_by(YES),is_del(NO)
+tag	cnt
+STYLE_ROWS	3
+tag	cnt
+PROC_ROWS	7
+tag	cnt
+MAT_ROWS	0

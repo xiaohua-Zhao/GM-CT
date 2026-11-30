@@ -38,9 +38,8 @@ public class OdOrderServiceImpl extends AbstractBaseService<OdOrderMapper, OdOrd
         request.setDepositAmount(java.math.BigDecimal.ZERO);
         request.setCostAct(java.math.BigDecimal.ZERO);
         normalize(request);
-        if (!StringUtils.hasText(request.getOrderNo())) {
-            request.setOrderNo(codeGeneratorService.generate("ORDER").getPreviewCode());
-        }
+        // 订单号一律后台生成，忽略客户端传入值。
+        request.setOrderNo(codeGeneratorService.generate("ORDER").getPreviewCode());
         validate(request, true);
         if (mapper.countByOrderNo(request.getOrderNo(), null) > 0) {
             throw new BusinessValidationException("订单号已存在：" + request.getOrderNo());

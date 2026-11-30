@@ -72,7 +72,7 @@
       <el-form :model="form" label-position="left" label-width="110px">
         <div class="sample-form-grid">
           <el-form-item label="样衣编号">
-            <el-input v-model="form.sampleNo" readonly :placeholder="editingId ? '' : '保存后自动生成'"/>
+            <el-input v-model="form.sampleNo" disabled placeholder="由系统自动生成，无需填写"/>
           </el-form-item>
           <el-form-item label="订单" required>
             <el-select v-model="form.orderId" filterable clearable style="width:100%" @change="loadOrderStyles">
@@ -190,6 +190,7 @@ import {
 import {uploadAttachment} from '../api/system'
 import {getOrderFlow} from '../api/orderDetail'
 import {loadLookupData} from '../api/lookups'
+import {dictOptions, enumOptions} from '../utils/options'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -220,15 +221,9 @@ const styleOptionsList = ref([])
 const staffOptions = ref([])
 const unitOptions = ref([])
 const orderNoMap = ref({})
-const statusOptions = [{label: '待制作', value: 1}, {label: '待确认', value: 2}, {
-  label: '客户确认中',
-  value: 3
-}, {label: '客户已确认', value: 4}, {label: '待修正', value: 5}, {label: '作废', value: 6}]
-const sampleTypeOptions = [{label: '初样', value: 1}, {label: '改样', value: 2}, {
-  label: '产前样',
-  value: 3
-}, {label: '船样', value: 4}]
-const confirmOptions = [{label: '待确认', value: 0}, {label: '通过', value: 1}, {label: '不通过', value: 2}]
+const statusOptions = computed(() => enumOptions('SAMPLE_STATUS'))
+const sampleTypeOptions = computed(() => dictOptions('SAMPLE_TYPE'))
+const confirmOptions = computed(() => enumOptions('SAMPLE_CONFIRM_RESULT'))
 const availableStyles = computed(() => orderItems.value.length ? styleOptionsList.value.filter(style => orderItems.value.some(item => Number(item.styleId) === Number(style.id))) : styleOptionsList.value)
 
 // 分页加载样衣列表。

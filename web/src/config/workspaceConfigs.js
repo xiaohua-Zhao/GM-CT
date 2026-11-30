@@ -1,66 +1,19 @@
 import { crudConfigs } from './crudConfigs'
 import { operationsConfigs } from './operationsConfigs'
 
-const yesNoOptions = [{ label: '是', value: 1 }, { label: '否', value: 0 }]
-const orderTypeOptions = [{ label: '内销订单', value: 1 }, { label: '加工单', value: 2 }, { label: '返单', value: 3 }]
-const orderStatusOptions = [
-  { label: '初始', value: 1 }, { label: '待生产', value: 2 }, { label: '生产中', value: 3 },
-  { label: '部分交付', value: 4 }, { label: '已完成', value: 5 }, { label: '延期', value: 6 },
-  { label: '暂停', value: 7 }, { label: '取消', value: 8 }
-]
-const purchaseTypeOptions = [
-  { label: '面料', value: 1 }, { label: '辅料', value: 2 }, { label: '包装', value: 3 }, { label: '外协', value: 4 }
-]
-const purchaseStatusOptions = [
-  { label: '待审', value: 1 }, { label: '已审', value: 2 }, { label: '部分到货', value: 3 },
-  { label: '已到货', value: 4 }, { label: '已入库', value: 5 }, { label: '取消', value: 6 }
-]
-const miscOrderTypeOptions = [
-  { label: '设备采购', value: 1 }, { label: '固定资产', value: 2 }, { label: '装修工程', value: 3 },
-  { label: '消防检查', value: 4 }, { label: '年检认证', value: 5 }, { label: '其他费用', value: 6 }
-]
-const miscRefTypeOptions = [
-  { label: '不关联', value: 0 }, { label: '订单', value: 1 }, { label: '采购单', value: 2 }
-]
-const miscStatusOptions = [
-  { label: '草稿', value: 1 }, { label: '审批中', value: 2 }, { label: '执行中', value: 3 },
-  { label: '已完成', value: 4 }, { label: '取消', value: 5 }
-]
-const prodPlanStatusOptions = [
-  { label: '待下达', value: 1 }, { label: '已下达', value: 2 }, { label: '生产中', value: 3 },
-  { label: '已完工', value: 4 }, { label: '暂停', value: 5 }, { label: '取消', value: 6 },
-  { label: '已驳回', value: 7 }
-]
-const taskStatusOptions = [
-  { label: '待下发', value: 1 }, { label: '已下发', value: 2 }, { label: '组长已领取', value: 3 },
-  { label: '生产中', value: 4 }, { label: '已完成', value: 5 }, { label: '暂停', value: 6 },
-  { label: '取消', value: 7 }, { label: '已驳回', value: 8 }
-]
-const processStageOptions = [
-  { label: '裁剪', value: 1 }, { label: '缝制', value: 2 }, { label: '剪线', value: 3 },
-  { label: '整烫', value: 4 }, { label: '包装', value: 5 }, { label: '质检', value: 6 }
-]
-const qcStatusOptions = [
-  { label: '未检', value: 0 }, { label: '待检', value: 1 }, { label: '已检合格', value: 2 },
-  { label: '已检不合格', value: 3 }, { label: '返修中', value: 4 }
-]
-const qcTypeOptions = [
-  { label: '首件', value: 1 }, { label: '巡检', value: 2 }, { label: '终检', value: 3 },
-  { label: '出货抽检', value: 4 }, { label: '客户验货', value: 5 }
-]
 
 const taskColumns = [
   { prop: 'taskNo', label: '工序任务号', width: 155 },
   { prop: 'prodPlanId', label: '生产计划', width: 155, type: 'lookup', lookup: 'prodPlans' },
-  { prop: 'processStage', label: '工序', width: 85, type: 'option', options: processStageOptions },
+  { prop: 'processStage', label: '工序', width: 85, type: 'option', options: 'ENUM:PROCESS_STAGE' },
   { prop: 'deptId', label: '执行组', width: 130, type: 'lookup', lookup: 'depts' },
   { prop: 'leaderId', label: '组长', width: 120, type: 'lookup', lookup: 'staffs' },
-  { prop: 'status', label: '任务状态', width: 105, type: 'option', options: taskStatusOptions },
+  { prop: 'status', label: '任务状态', width: 105, type: 'option', options: 'ENUM:PROD_TASK_STATUS' },
   { prop: 'qtyPlan', label: '计划数量', width: 95 },
   { prop: 'qtyDone', label: '完成数量', width: 95 },
   { prop: 'startDatePlan', label: '计划开始', width: 110 },
   { prop: 'endDatePlan', label: '计划结束', width: 110 },
-  { prop: 'qcStatus', label: '质检状态', width: 100, type: 'option', options: qcStatusOptions },
+  { prop: 'qcStatus', label: '质检状态', width: 100, type: 'option', options: 'ENUM:QC_STATUS' },
   { prop: 'rejectReason', label: '驳回原因', minWidth: 180 },
   { prop: 'updatedAt', label: '更新时间', width: 160, type: 'datetime' }
 ]
@@ -69,17 +22,17 @@ const taskFields = [
   { prop: 'taskNo', label: '工序任务号', type: 'input' },
   { prop: 'prodPlanId', label: '生产计划', type: 'number', required: true },
   { prop: 'seqNo', label: '拆分序号', type: 'number', default: 1 },
-  { prop: 'processStage', label: '工序阶段', type: 'select', options: processStageOptions, default: 1 },
+  { prop: 'processStage', label: '工序阶段', type: 'select', options: 'ENUM:PROCESS_STAGE', default: 1 },
   { prop: 'deptId', label: '执行组', type: 'number' },
   { prop: 'leaderId', label: '组长', type: 'number' },
-  { prop: 'status', label: '任务状态', type: 'select', options: taskStatusOptions, default: 1 },
+  { prop: 'status', label: '任务状态', type: 'select', options: 'ENUM:PROD_TASK_STATUS', default: 1 },
   { prop: 'qtyPlan', label: '计划数量', type: 'number', default: 0, precision: 2 },
   { prop: 'qtyDone', label: '完成数量', type: 'number', default: 0, precision: 2 },
   { prop: 'startDatePlan', label: '计划开始日期', type: 'date' },
   { prop: 'endDatePlan', label: '计划结束日期', type: 'date' },
-  { prop: 'qcNeed', label: '需要质检', type: 'select', options: yesNoOptions, default: 1 },
-  { prop: 'qcStatus', label: '质检状态', type: 'select', options: qcStatusOptions, default: 0 },
-  { prop: 'qcType', label: '质检类型', type: 'select', options: qcTypeOptions, default: 2 },
+  { prop: 'qcNeed', label: '需要质检', type: 'select', options: 'DICT:YES_NO', default: 1 },
+  { prop: 'qcStatus', label: '质检状态', type: 'select', options: 'ENUM:QC_STATUS', default: 0 },
+  { prop: 'qcType', label: '质检类型', type: 'select', options: 'DICT:QC_TYPE', default: 2 },
   { prop: 'qcQtyCheck', label: '累计抽检量', type: 'number', default: 0, precision: 2 },
   { prop: 'qcQtyPass', label: '累计合格量', type: 'number', default: 0, precision: 2 },
   { prop: 'qcQtyReject', label: '累计不合格量', type: 'number', default: 0, precision: 2 },
@@ -111,7 +64,7 @@ const extraBusinessConfigs = [
     lookupKeys: ['units', 'suppliers', 'staffs', 'depts'],
     columns: [
       { prop: 'miscNo', label: '其他单号', width: 150 }, { prop: 'title', label: '事由', minWidth: 180 },
-      { prop: 'orderType', label: '单据类型', width: 110, type: 'option', options: miscOrderTypeOptions },
+      { prop: 'orderType', label: '单据类型', width: 110, type: 'option', options: 'DICT:MISC_ORDER_TYPE' },
       { prop: 'refNo', label: '关联单号', width: 140 },
       { prop: 'supplierId', label: '供应商', width: 145, type: 'lookup', lookup: 'suppliers' },
       { prop: 'applicantId', label: '申请人', width: 120, type: 'lookup', lookup: 'staffs' },
@@ -119,14 +72,14 @@ const extraBusinessConfigs = [
       { prop: 'applyDate', label: '申请日期', width: 110 },
       { prop: 'amount', label: '金额', width: 110, type: 'money' },
       { prop: 'amountTax', label: '价税合计', width: 110, type: 'money' },
-      { prop: 'status', label: '状态', width: 100, type: 'option', options: miscStatusOptions },
+      { prop: 'status', label: '状态', width: 100, type: 'option', options: 'ENUM:MS_ORDER_STATUS' },
       { prop: 'updatedAt', label: '更新时间', width: 160, type: 'datetime' }
     ],
     fields: [
       { prop: 'miscNo', label: '其他单号', type: 'input' },
       { prop: 'title', label: '事由', type: 'input', required: true },
-      { prop: 'orderType', label: '单据类型', type: 'select', options: miscOrderTypeOptions, default: 1 },
-      { prop: 'refType', label: '关联类型', type: 'select', options: miscRefTypeOptions, default: 0 },
+      { prop: 'orderType', label: '单据类型', type: 'select', options: 'DICT:MISC_ORDER_TYPE', default: 1 },
+      { prop: 'refType', label: '关联类型', type: 'select', options: 'DICT:MISC_REF_TYPE', default: 0 },
       { prop: 'refNo', label: '关联单号', type: 'input' },
       { prop: 'unitId', label: '往来单位', type: 'number' },
       { prop: 'supplierId', label: '供应商', type: 'number' },
@@ -142,7 +95,7 @@ const extraBusinessConfigs = [
       { prop: 'finishDate', label: '实际完成日期', type: 'date' },
       { prop: 'nextDueDate', label: '下次到期日期', type: 'date' },
       { prop: 'certNo', label: '证书或验收单号', type: 'input' },
-      { prop: 'status', label: '单据状态', type: 'select', options: miscStatusOptions, default: 1 },
+      { prop: 'status', label: '单据状态', type: 'select', options: 'ENUM:MS_ORDER_STATUS', default: 1 },
       { prop: 'attachCount', label: '附件数量', type: 'number', default: 0 },
       { prop: 'remark', label: '备注', type: 'textarea' }
     ]
@@ -170,7 +123,7 @@ const extraBusinessConfigs = [
       { prop: 'qty', label: '数量', type: 'number', default: 1, precision: 2 },
       { prop: 'price', label: '单价', type: 'number', default: 0, precision: 4 },
       { prop: 'amount', label: '金额', type: 'number', default: 0, precision: 2 },
-      { prop: 'assetFlag', label: '是否计入固定资产', type: 'select', options: yesNoOptions, default: 0 },
+      { prop: 'assetFlag', label: '是否计入固定资产', type: 'select', options: 'DICT:YES_NO', default: 0 },
       { prop: 'useDeptId', label: '使用部门', type: 'number' },
       { prop: 'remark', label: '备注', type: 'textarea' }
     ]
@@ -185,9 +138,9 @@ const extraBusinessConfigs = [
       { prop: 'orderId', label: '订单', width: 150, type: 'lookup', lookup: 'orders' },
       { prop: 'deptId', label: '归属部门', width: 130, type: 'lookup', lookup: 'depts' },
       { prop: 'prodQty', label: '生产数量', width: 95 },
-      { prop: 'prodProcess', label: '生产工序', width: 100, type: 'option', options: processStageOptions },
+      { prop: 'prodProcess', label: '生产工序', width: 100, type: 'option', options: 'ENUM:PROCESS_STAGE' },
       { prop: 'startDate', label: '计划开工', width: 110 }, { prop: 'endDate', label: '计划完工', width: 110 },
-      { prop: 'status', label: '计划状态', width: 100, type: 'option', options: prodPlanStatusOptions },
+      { prop: 'status', label: '计划状态', width: 100, type: 'option', options: 'ENUM:PROD_PLAN_STATUS' },
       { prop: 'plannerId', label: '计划人', width: 120, type: 'lookup', lookup: 'staffs' },
       { prop: 'releaseBy', label: '下达人', width: 120, type: 'lookup', lookup: 'staffs' },
       { prop: 'releaseTime', label: '下达时间', width: 165, type: 'datetime' }
@@ -197,10 +150,10 @@ const extraBusinessConfigs = [
       { prop: 'orderId', label: '订单', type: 'number', required: true },
       { prop: 'deptId', label: '归属部门', type: 'number' },
       { prop: 'prodQty', label: '生产数量', type: 'number', default: 0, precision: 2 },
-      { prop: 'prodProcess', label: '生产工序', type: 'select', options: processStageOptions, required: true, default: 1 },
+      { prop: 'prodProcess', label: '生产工序', type: 'select', options: 'ENUM:PROCESS_STAGE', required: true, default: 1 },
       { prop: 'startDate', label: '计划开工日期', type: 'date', required: true },
       { prop: 'endDate', label: '计划完工日期', type: 'date', required: true },
-      { prop: 'status', label: '计划状态', type: 'select', options: prodPlanStatusOptions, default: 1 },
+      { prop: 'status', label: '计划状态', type: 'select', options: 'ENUM:PROD_PLAN_STATUS', default: 1 },
       { prop: 'plannerId', label: '计划人或生产主管', type: 'number' },
       { prop: 'releaseBy', label: '下达人', type: 'number' },
       { prop: 'releaseTime', label: '下达时间', type: 'datetime' },
@@ -240,19 +193,19 @@ const businessConfigs = [
     lookupKeys: ['units', 'staffs', 'depts'],
     columns: [
       { prop: 'orderNo', label: '订单号', width: 150 }, { prop: 'unitId', label: '客户单位', width: 150, type: 'lookup', lookup: 'units' },
-      { prop: 'orderType', label: '订单类型', width: 95, type: 'option', options: orderTypeOptions },
+      { prop: 'orderType', label: '订单类型', width: 95, type: 'option', options: 'DICT:ORDER_TYPE' },
       { prop: 'salesmanId', label: '业务员', width: 120, type: 'lookup', lookup: 'staffs' },
       { prop: 'orderDate', label: '下单日期', width: 110 }, { prop: 'deliveryDatePlan', label: '预计交期', width: 110 },
       { prop: 'qtyTotal', label: '总数量', width: 90 }, { prop: 'amountTotal', label: '订单金额', width: 110, type: 'money' },
       { prop: 'amountTax', label: '价税合计', width: 110, type: 'money' },
       { prop: 'isProducible', label: '可生产', width: 85, type: 'yesNo' },
-      { prop: 'status', label: '状态', width: 100, type: 'option', options: orderStatusOptions },
+      { prop: 'status', label: '状态', width: 100, type: 'option', options: 'ENUM:ORDER_STATUS' },
       { prop: 'updatedAt', label: '更新时间', width: 160, type: 'datetime' }
     ],
     fields: [
       { prop: 'orderNo', label: '订单号', type: 'input', required: true },
       { prop: 'unitId', label: '客户单位', type: 'number', required: true },
-      { prop: 'orderType', label: '订单类型', type: 'select', options: orderTypeOptions, default: 1 },
+      { prop: 'orderType', label: '订单类型', type: 'select', options: 'DICT:ORDER_TYPE', default: 1 },
       { prop: 'deptId', label: '归属部门', type: 'number' },
       { prop: 'salesmanId', label: '业务员', type: 'number' },
       { prop: 'contractNo', label: '合同号', type: 'input' },
@@ -269,9 +222,9 @@ const businessConfigs = [
       { prop: 'costAct', label: '实际成本', type: 'number', default: 0, precision: 2 },
       { prop: 'depositAmount', label: '已收定金', type: 'number', default: 0, precision: 2 },
       { prop: 'payDatePlan', label: '预计首款日期', type: 'input' },
-      { prop: 'isProducible', label: '允许生产', type: 'select', options: yesNoOptions, default: 0 },
+      { prop: 'isProducible', label: '允许生产', type: 'select', options: 'DICT:YES_NO', default: 0 },
       { prop: 'releaseTime', label: '放行时间', type: 'input' },
-      { prop: 'status', label: '订单状态', type: 'select', options: orderStatusOptions, default: 1 },
+      { prop: 'status', label: '订单状态', type: 'select', options: 'ENUM:ORDER_STATUS', default: 1 },
       { prop: 'delayDays', label: '逾期天数', type: 'number', default: 0 },
       { prop: 'remark', label: '备注', type: 'textarea' }
     ]
@@ -312,11 +265,11 @@ const businessConfigs = [
     columns: [
       { prop: 'poNo', label: '采购单号', width: 150 }, { prop: 'supplierId', label: '供应商', width: 160, type: 'lookup', lookup: 'suppliers' },
       { prop: 'orderId', label: '关联订单', width: 145, type: 'lookup', lookup: 'orders' },
-      { prop: 'poType', label: '采购类型', width: 95, type: 'option', options: purchaseTypeOptions },
+      { prop: 'poType', label: '采购类型', width: 95, type: 'option', options: 'DICT:PURCHASE_TYPE' },
       { prop: 'poDate', label: '采购日期', width: 110 }, { prop: 'expectArriveDate', label: '预计到货', width: 110 },
       { prop: 'qtyTotal', label: '采购数量', width: 95 }, { prop: 'amount', label: '采购金额', width: 110, type: 'money' },
       { prop: 'qtyReceived', label: '已到货', width: 90 },
-      { prop: 'status', label: '状态', width: 100, type: 'option', options: purchaseStatusOptions },
+      { prop: 'status', label: '状态', width: 100, type: 'option', options: 'ENUM:PURCHASE_STATUS' },
       { prop: 'buyerId', label: '采购员', width: 120, type: 'lookup', lookup: 'staffs' },
       { prop: 'updatedAt', label: '更新时间', width: 160, type: 'datetime' }
     ],
@@ -326,7 +279,7 @@ const businessConfigs = [
       { prop: 'orderId', label: '关联订单', type: 'number' },
       { prop: 'prodPlanId', label: '关联生产计划', type: 'number' },
       { prop: 'deptId', label: '归属部门', type: 'number' },
-      { prop: 'poType', label: '采购类型', type: 'select', options: purchaseTypeOptions, default: 1 },
+      { prop: 'poType', label: '采购类型', type: 'select', options: 'DICT:PURCHASE_TYPE', default: 1 },
       { prop: 'poDate', label: '采购日期', type: 'input', required: true },
       { prop: 'expectArriveDate', label: '预计到货日期', type: 'input' },
       { prop: 'qtyTotal', label: '采购总数量', type: 'number', default: 0, precision: 2 },
@@ -334,7 +287,7 @@ const businessConfigs = [
       { prop: 'taxRate', label: '税率', type: 'number', default: 0.13, precision: 4 },
       { prop: 'amountTax', label: '价税合计', type: 'number', default: 0, precision: 2 },
       { prop: 'qtyReceived', label: '已到货数量', type: 'number', default: 0, precision: 2 },
-      { prop: 'status', label: '采购状态', type: 'select', options: purchaseStatusOptions, default: 1 },
+      { prop: 'status', label: '采购状态', type: 'select', options: 'ENUM:PURCHASE_STATUS', default: 1 },
       { prop: 'stockInNo', label: '汇总入库单号', type: 'input' },
       { prop: 'buyerId', label: '采购员', type: 'number' },
       { prop: 'remark', label: '备注', type: 'textarea' }
@@ -388,7 +341,7 @@ const columnOverrides = {
     { prop: 'staffCode', label: '工号', width: 105 },
     { prop: 'staffName', label: '姓名', width: 105 },
     { prop: 'loginName', label: '登录名', width: 115 },
-    { prop: 'gender', label: '性别', width: 75, type: 'option', options: [{ label: '男', value: 1 }, { label: '女', value: 2 }] },
+    { prop: 'gender', label: '性别', width: 75, type: 'option', options: 'DICT:GENDER' },
     { prop: 'phone', label: '电话', width: 130 },
     { prop: 'deptId', label: '所属部门', width: 130, type: 'lookup', lookup: 'depts' },
     { prop: 'post', label: '岗位', width: 120 },
@@ -398,8 +351,8 @@ const columnOverrides = {
   roles: [
     { prop: 'roleCode', label: '角色编码', width: 130 },
     { prop: 'roleName', label: '角色名称', width: 135 },
-    { prop: 'roleType', label: '角色类型', width: 105, type: 'option', options: [{ label: '系统内置', value: 1 }, { label: '业务角色', value: 2 }] },
-    { prop: 'dataScope', label: '数据范围', width: 120, type: 'option', options: [{ label: '全部数据', value: 1 }, { label: '本部门及下级', value: 2 }, { label: '仅本人', value: 3 }, { label: '指定部门', value: 4 }] },
+    { prop: 'roleType', label: '角色类型', width: 105, type: 'option', options: 'DICT:ROLE_TYPE' },
+    { prop: 'dataScope', label: '数据范围', width: 120, type: 'option', options: 'DICT:DATA_SCOPE' },
     { prop: 'inheritDept', label: '部门继承', width: 90, type: 'yesNo' },
     { prop: 'pageCount', label: '授权页面', width: 90, type: 'compute', compute: 'rolePageCount' },
     { prop: 'staffCount', label: '关联员工', width: 90, type: 'compute', compute: 'roleStaffCount' },
@@ -426,7 +379,7 @@ const columnOverrides = {
   'staff-roles': [
     { prop: 'staffId', label: '人员', width: 160, type: 'lookup', lookup: 'staffs' },
     { prop: 'roleId', label: '角色', width: 150, type: 'lookup', lookup: 'roles' },
-    { prop: 'grantType', label: '授予方式', width: 120, type: 'option', options: [{ label: '手工授予', value: 1 }, { label: '随部门继承', value: 2 }] },
+    { prop: 'grantType', label: '授予方式', width: 120, type: 'option', options: 'DICT:GRANT_TYPE' },
     statusColumn,
     updatedColumn
   ],
@@ -438,12 +391,12 @@ const columnOverrides = {
     updatedColumn
   ],
   permissions: [
-    { prop: 'subjectType', label: '主体类型', width: 100, type: 'option', options: [{ label: '角色', value: 1 }, { label: '部门', value: 2 }, { label: '人员', value: 3 }] },
+    { prop: 'subjectType', label: '主体类型', width: 100, type: 'option', options: 'DICT:SUBJECT_TYPE' },
     { prop: 'subjectId', label: '授权对象', minWidth: 150, type: 'lookup' },
     { prop: 'pageId', label: '授权页面', minWidth: 150, type: 'lookup', lookup: 'pages' },
-    { prop: 'actionCode', label: '操作权限', width: 100, type: 'option', options: [{ label: '查看', value: 'view' }, { label: '新增', value: 'add' }, { label: '编辑', value: 'edit' }, { label: '删除', value: 'delete' }, { label: '审核', value: 'approve' }, { label: '导出', value: 'export' }, { label: '打印', value: 'print' }] },
-    { prop: 'operState', label: '状态', width: 90, type: 'option', options: [{ label: '授予', value: 1 }, { label: '收回', value: 0 }, { label: '待审核', value: 2 }] },
-    { prop: 'grantSource', label: '授权来源', width: 105, type: 'option', options: [{ label: '手工配置', value: 1 }, { label: '部门继承', value: 2 }, { label: '默认开通', value: 3 }] },
+    { prop: 'actionCode', label: '操作权限', width: 100, type: 'option', options: 'DICT:ACTION_CODE' },
+    { prop: 'operState', label: '状态', width: 90, type: 'option', options: 'DICT:OPER_STATE' },
+    { prop: 'grantSource', label: '授权来源', width: 105, type: 'option', options: 'DICT:GRANT_SOURCE' },
     { prop: 'effTime', label: '生效时间', width: 160, type: 'datetime' },
     { prop: 'expireTime', label: '失效时间', width: 160, type: 'datetime' }
   ],
@@ -471,7 +424,7 @@ const columnOverrides = {
     { prop: 'accountName', label: '账户名称', minWidth: 160 },
     { prop: 'bankName', label: '开户行', minWidth: 160 },
     { prop: 'accountNo', label: '银行账号', width: 180 },
-    { prop: 'ownerType', label: '所属类型', width: 100, type: 'option', options: [{ label: '单位', value: 1 }, { label: '供应商', value: 2 }, { label: '本厂主体', value: 3 }, { label: '员工', value: 4 }] },
+    { prop: 'ownerType', label: '所属类型', width: 100, type: 'option', options: 'DICT:OWNER_TYPE' },
     { prop: 'ownerId', label: '所属对象', minWidth: 150, type: 'lookup' },
     { prop: 'isDefault', label: '默认账户', width: 90, type: 'yesNo' },
     statusColumn
@@ -498,7 +451,7 @@ const columnOverrides = {
   processes: [
     { prop: 'processCode', label: '工序编码', width: 110 },
     { prop: 'processName', label: '工序名称', minWidth: 150 },
-    { prop: 'processType', label: '工序类型', width: 100, type: 'option', options: [{ label: '裁剪', value: 1 }, { label: '缝制', value: 2 }, { label: '剪线', value: 3 }, { label: '整烫', value: 4 }, { label: '包装', value: 5 }, { label: '质检', value: 6 }] },
+    { prop: 'processType', label: '工序类型', width: 100, type: 'option', options: 'ENUM:PROCESS_STAGE' },
     { prop: 'stdMinute', label: '标准工时', width: 100 },
     { prop: 'basePrice', label: '基础工价', width: 100, type: 'money' },
     { prop: 'isKey', label: '关键工序', width: 90, type: 'yesNo' },
@@ -507,7 +460,7 @@ const columnOverrides = {
   materials: [
     { prop: 'matCode', label: '物料编码', width: 110 },
     { prop: 'matName', label: '物料名称', minWidth: 170 },
-    { prop: 'category', label: '类别', width: 90, type: 'option', options: [{ label: '面料', value: 1 }, { label: '辅料', value: 2 }, { label: '包装', value: 3 }, { label: '其他', value: 4 }] },
+    { prop: 'category', label: '类别', width: 90, type: 'option', options: 'DICT:MATERIAL_CATEGORY' },
     { prop: 'spec', label: '规格', width: 130 },
     { prop: 'unit', label: '单位', width: 70 },
     { prop: 'safetyQty', label: '安全库存', width: 100 },
@@ -535,7 +488,7 @@ const columnOverrides = {
   ],
   attachments: [
     { prop: 'fileName', label: '文件名', minWidth: 180 },
-    { prop: 'bizType', label: '业务类型', width: 105, type: 'option', options: [{ label: '单位', value: 'unit' }, { label: '供应商', value: 'supplier' }, { label: '款式', value: 'style' }, { label: '物料', value: 'material' }, { label: '合同', value: 'contract' }] },
+    { prop: 'bizType', label: '业务类型', width: 105, type: 'option', options: 'DICT:ATTACH_BIZ_TYPE' },
     { prop: 'category', label: '附件分类', width: 110 },
     { prop: 'fileSize', label: '文件大小', width: 100, type: 'fileSize' },
     { prop: 'versionNo', label: '版本', width: 70 },
@@ -548,15 +501,15 @@ const columnOverrides = {
 const fieldOptionOverrides = {
   roleType: {
     type: 'select',
-    options: [{ label: '系统内置', value: 1 }, { label: '业务角色', value: 2 }]
+    options: 'DICT:ROLE_TYPE'
   },
   accountType: {
     type: 'select',
-    options: [{ label: '银行账户', value: 1 }, { label: '现金账户', value: 2 }, { label: '微信/支付宝', value: 3 }]
+    options: 'DICT:ACCOUNT_TYPE'
   },
   ownerType: {
     type: 'select',
-    options: [{ label: '单位', value: 1 }, { label: '供应商', value: 2 }, { label: '本厂主体', value: 3 }, { label: '员工', value: 4 }]
+    options: 'DICT:OWNER_TYPE'
   }
 }
 

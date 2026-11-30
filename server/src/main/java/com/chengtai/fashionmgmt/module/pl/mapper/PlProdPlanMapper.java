@@ -73,6 +73,16 @@ public interface PlProdPlanMapper extends BaseMapper<PlProdPlan> {
                      @Param("rejectBy") Long rejectBy);
 
     /**
+     * 撤销驳回：已下达计划回"待生产"，未下达计划回"待下发"，并清空驳回留痕。
+     */
+    int markReopened(@Param("prodPlanId") Long prodPlanId);
+
+    /**
+     * 计划完工：全部工序达到计划量后置"已完工"。
+     */
+    int markFinished(@Param("prodPlanId") Long prodPlanId);
+
+    /**
      * 查询同一订单下已下发（待生产/生产中）的生产计划，按创建先后排序。
      * 报工累计按此顺序先填满先创建的计划。
      */

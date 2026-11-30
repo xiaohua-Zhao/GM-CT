@@ -8,6 +8,8 @@ import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
+import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
 import com.chengtai.fashionmgmt.module.fin.entity.FinPlan;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinPlanMapper;
@@ -80,6 +82,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     private final FinPlanMapper planMapper;
     private final SysCommonMapper commonMapper;
     private final CtStaffMapper staffMapper;
+    private final CtDeptMapper deptMapper;
     private final CodeGeneratorService codeGeneratorService;
     private final BusinessLogJson logJson;
     private final SmSampleMapper sampleMapper;
@@ -162,7 +165,9 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
             orderMapper.updateAuditRejected(orderId, userId, now, request.getAuditRemark());
             orderMapper.insertStatusLog(orderId, order.getDeptId(), order.getStatus(), STATUS_REAUDIT, userId, "订单审核不通过，待复议");
         }
-        return requireOrder(orderId);
+        // 审核只改商务结论：可做性评审（review_result / review_by / review_time）留给评审环节单独留痕。
+        // 返回前重算并回填成本与毛利，避免审核响应里 costPlan 有值、materialCost/grossProfit 为空。
+        return refreshCostAndMetrics(orderId);
     }
 
     /** 从勾选的订单明细批量生成样衣，并将订单推进到样衣生成中。 */
@@ -185,7 +190,10 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
             sample.setOrderId(orderId);
             sample.setStyleId(item.getStyleId());
             sample.setSampleType(1);
-            sample.setRoundNo(1);
+            // 同一款式再次打样时轮次自动递增，便于样衣列表区分第几轮。
+            Long exists = sampleMapper.selectCount(new QueryWrapper<SmSample>()
+                    .eq("order_id", orderId).eq("style_id", item.getStyleId()).eq("is_del", 0));
+            sample.setRoundNo(exists == null || exists == 0 ? 1 : exists.intValue() + 1);
             sample.setQty(1);
             sample.setConfirmResult(0);
             sample.setStatus(1);
@@ -197,15 +205,18 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         return sampleMapper.selectList(new QueryWrapper<SmSample>().eq("order_id", orderId).eq("is_del", 0).orderByAsc("created_at"));
     }
 
-    /** 为待生产订单创建生产计划及对应工序任务。 */
+    /**
+     * 为待生产订单创建生产计划（只建档，不下发）。
+     * <p>
+     * 与计划页新建同口径：必须评审通过、样衣已放行、订单处于待生产/生产中；
+     * 计划落在生产部、状态为待下发，不下达时间、不生成任务、不推进订单状态——
+     * 出库流水与工序任务统一在"下发生产"时生成，杜绝无领料单也能排产的旁路。
+     */
     @Override
     @Transactional
     public PlProdPlan createProductionPlan(Long orderId, OrderCreateProductionPlanRequest request) {
         OdOrder order = requireOrder(orderId);
-        if (!Objects.equals(order.getStatus(), STATUS_WAIT_PRODUCING)
-                && !Objects.equals(order.getStatus(), STATUS_PRODUCING)) {
-            throw new BusinessValidationException("只有待生产或生产中的订单可以创建生产计划");
-        }
+        assertCanCreatePlan(orderId);
         SysProcess process = processMapper.selectById(request.getProcessId());
         if (process == null) throw new BusinessValidationException("工序不存在");
         int stage = process.getProcessType() == null ? 0 : process.getProcessType();
@@ -215,49 +226,34 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
             throw new BusinessValidationException("该订单的" + process.getProcessName() + "工序已经存在生产计划");
         }
         BigDecimal planQty = request.getPlanQty() == null ? order.getQtyTotal() : request.getPlanQty();
-        if (planQty == null || planQty.signum() < 0) throw new BusinessValidationException("计划数量不能小于0");
+        if (planQty == null || planQty.signum() <= 0) throw new BusinessValidationException("计划数量必须大于0");
+        if (order.getQtyTotal() != null && planQty.compareTo(order.getQtyTotal()) > 0) {
+            throw new BusinessValidationException("生产数量不能大于订单数量 " + order.getQtyTotal());
+        }
         String today = LocalDate.now().toString();
         String start = StringUtils.hasText(order.getStartDate()) ? order.getStartDate() : today;
         String end = order.getDeliveryDatePlan();
+        if (StringUtils.hasText(start) && StringUtils.hasText(end) && end.compareTo(start) < 0) {
+            throw new BusinessValidationException("预计交期不能早于计划开工日，请先修正订单交期");
+        }
         Long userId = currentUserId();
-        String now = LocalDateTime.now().format(DATE_TIME_FORMATTER);
         PlProdPlan plan = new PlProdPlan();
-        plan.setDeptId(order.getDeptId());
+        // 计划归属生产部；执行组在生产任务下发时按工序落到具体车间组。
+        plan.setDeptId(resolveProductionDept(order.getDeptId()));
         plan.setProdPlanNo(codeGeneratorService.generate("PROD_PLAN").getPreviewCode());
         plan.setOrderId(orderId);
         plan.setProdQty(planQty);
         plan.setProdProcess(stage);
         plan.setStartDate(start);
         plan.setEndDate(end);
-        plan.setStatus(2);
+        // 待下发：下达人/下达时间由下发动作写入，状态不在这里跳到已下发。
+        plan.setStatus(1);
         plan.setPlannerId(userId);
-        plan.setReleaseBy(userId);
-        plan.setReleaseTime(now);
         plan.setRemark("由订单 " + order.getOrderNo() + " 创建");
         prodPlanMapper.insertBusiness(plan, userId);
-        PlTask task = new PlTask();
-        task.setProdPlanId(plan.getId());
-        task.setTaskNo(codeGeneratorService.generate("PROD_TASK").getPreviewCode());
-        task.setSeqNo(1);
-        task.setProcessStage(stage);
-        task.setDeptId(order.getDeptId());
-        task.setStatus(1);
-        task.setQtyPlan(planQty);
-        task.setQtyDone(BigDecimal.ZERO);
-        task.setStartDatePlan(start);
-        task.setEndDatePlan(end);
-        task.setQcNeed(1);
-        task.setQcStatus(0);
-        task.setQcType(2);
-        task.setQcQtyCheck(BigDecimal.ZERO);
-        task.setQcQtyPass(BigDecimal.ZERO);
-        task.setQcQtyReject(BigDecimal.ZERO);
-        taskMapper.insertBusiness(task, userId);
-        // 同一订单可能先建裁剪计划、再建缝制计划，只有首次排产才推进订单状态。
-        if (Objects.equals(order.getStatus(), STATUS_WAIT_PRODUCING)) {
-            orderMapper.updateStatus(orderId, STATUS_PRODUCING);
-            orderMapper.insertStatusLog(orderId, order.getDeptId(), STATUS_WAIT_PRODUCING, STATUS_PRODUCING, userId, "生产计划已创建：" + plan.getProdPlanNo());
-        }
+        // 工序任务与计划工序由下发生产时生成，此处不预生成，避免出现"已下达但无领料单"的空计划。
+        log.info("[OD_ORDER_FLOW][CREATE_PLAN] orderId={} planId={} planNo={} stage={}",
+                orderId, plan.getId(), plan.getProdPlanNo(), stage);
         return plan;
     }
 
@@ -298,9 +294,8 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         copyEditableFields(request, order);
         normalizeHeader(order);
         if (existing == null) {
-            if (!StringUtils.hasText(order.getOrderNo())) {
-                order.setOrderNo(codeGeneratorService.generate("ORDER").getPreviewCode());
-            }
+            // 订单号一律后台生成，忽略客户端传入值。
+            order.setOrderNo(codeGeneratorService.generate("ORDER").getPreviewCode());
             order.setStatus(STATUS_INITIAL);
             order.setReviewResult(0);
             order.setIsProducible(0);
@@ -362,8 +357,9 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Transactional
     public OdOrder review(Long orderId, OdOrderReviewRequest request) {
         OdOrder order = requireOrder(orderId);
-        if (!Objects.equals(order.getStatus(), STATUS_INITIAL)) {
-            throw new BusinessValidationException("只有初始状态订单可以提交评审");
+        // 评审是独立环节：允许在审批前（初始）或审批后（已审核、待样衣）提交，不再与审核互斥。
+        if (!Objects.equals(order.getStatus(), STATUS_INITIAL) && !Objects.equals(order.getStatus(), STATUS_WAIT_SAMPLE)) {
+            throw new BusinessValidationException("只有初始或已审核状态的订单可以提交可做性评审");
         }
         validateOrderItems(orderId);
         CostBreakdown calculatedCost = calculateCost(orderId);
@@ -377,18 +373,22 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         }
         String now = LocalDateTime.now().format(DATE_TIME_FORMATTER);
         Long userId = currentUserId();
+        int fromStatus = order.getStatus();
         if (Integer.valueOf(1).equals(request.getReviewResult())) {
             if (!metrics.isViable()) {
                 throw new BusinessValidationException("当前毛利不满足可做条件：" + viabilityMessage(metrics));
             }
             orderMapper.updateReviewPassed(orderId, userId, now);
-            orderMapper.insertStatusLog(orderId, order.getDeptId(), STATUS_INITIAL, STATUS_WAIT_SAMPLE, userId, "可做性评审通过");
+            // 审批前评审会顺带推进到已审核；审批后评审只落结论，状态不回退、不重复推进。
+            if (Objects.equals(fromStatus, STATUS_INITIAL)) {
+                orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, STATUS_WAIT_SAMPLE, userId, "可做性评审通过");
+            }
         } else {
             CloseReason reason = normalizeCloseReason(request.getCloseReasonType(), request.getCloseReason(), metrics, true);
             orderMapper.updateReviewRejected(orderId, userId, now, reason.type, reason.text);
-            orderMapper.insertStatusLog(orderId, order.getDeptId(), STATUS_INITIAL, STATUS_CLOSED, userId, "可做性评审不通过：" + reason.text);
+            orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, STATUS_CLOSED, userId, "可做性评审不通过：" + reason.text);
         }
-        return requireOrder(orderId);
+        return refreshCostAndMetrics(orderId);
     }
 
     /** 暂停订单并记录状态历史。 */
@@ -572,6 +572,52 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         order.setEditable(isOrderEditable(order));
     }
 
+    /** 重算订单成本并写回，同时补齐响应里的成本、毛利与可编辑标记。 */
+    private OdOrder refreshCostAndMetrics(Long orderId) {
+        OdOrder order = requireOrder(orderId);
+        CostBreakdown cost = calculateCost(orderId);
+        order.setCostPlan(cost.total());
+        order.setMaterialCost(cost.material());
+        order.setLaborCost(cost.labor());
+        orderMapper.updateBusiness(order);
+        OdOrder refreshed = requireOrder(orderId);
+        refreshed.setMaterialCost(cost.material());
+        refreshed.setLaborCost(cost.labor());
+        fillMetrics(refreshed);
+        return refreshed;
+    }
+
+    /**
+     * 生产计划的归属部门：优先生产部，其次订单部门。
+     * 车间组只作为工序任务的执行组，计划本身挂在生产部便于统一排产。
+     */
+    private Long resolveProductionDept(Long fallbackDeptId) {
+        CtDept dept = deptMapper.selectOne(new QueryWrapper<CtDept>()
+                .eq("dept_code", "D1").eq("is_del", 0).last("LIMIT 1"));
+        if (dept == null) {
+            dept = deptMapper.selectOne(new QueryWrapper<CtDept>()
+                    .eq("dept_name", "生产部").eq("is_del", 0).last("LIMIT 1"));
+        }
+        return dept == null || dept.getId() == null ? fallbackDeptId : dept.getId();
+    }
+
+    /** 工序对应的车间组编码：裁剪/整烫→裁剪整烫组，缝制→缝制车缝组，剪线/包装→剪线包装组，质检→质检组。 */
+    private Long resolveStageDept(Integer stage, Long fallbackDeptId) {
+        String code = switch (stage == null ? 0 : stage) {
+            case 1, 4 -> "D1-01";
+            case 2 -> "D1-02";
+            case 3, 5 -> "D1-03";
+            case 6 -> "D1-04";
+            default -> null;
+        };
+        if (code == null) {
+            return fallbackDeptId;
+        }
+        CtDept dept = deptMapper.selectOne(new QueryWrapper<CtDept>()
+                .eq("dept_code", code).eq("is_del", 0).last("LIMIT 1"));
+        return dept == null || dept.getId() == null ? fallbackDeptId : dept.getId();
+    }
+
     /** 计算订单正式保存后的成本构成。 */
     private CostBreakdown calculateCost(Long orderId) {
         BigDecimal material = BusinessValueUtils.money(itemMapper.selectMaterialCostByOrderId(orderId));
@@ -648,7 +694,10 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
             nodes.add(new OdOrderProgressNode("生产与交付", "pending"));
             return nodes;
         }
-        nodes.add(new OdOrderProgressNode("订单审核", status == STATUS_REAUDIT ? "closed" : Integer.valueOf(1).equals(order.getReviewResult()) ? "done" : "current"));
+        nodes.add(new OdOrderProgressNode("订单审核", status == STATUS_REAUDIT ? "closed"
+                : status > STATUS_INITIAL ? "done" : "current"));
+        nodes.add(new OdOrderProgressNode("可做性评审", Integer.valueOf(2).equals(order.getReviewResult()) ? "closed"
+                : Integer.valueOf(1).equals(order.getReviewResult()) ? "done" : "current"));
         nodes.add(new OdOrderProgressNode("样衣确认 / 放行", Integer.valueOf(1).equals(order.getIsProducible()) ? "done" : (List.of(STATUS_SAMPLE_GENERATING, STATUS_WAIT_PRODUCING).contains(status) ? "current" : "pending")));
         nodes.add(new OdOrderProgressNode("生产与交付", status == STATUS_DONE ? "done" : (status >= STATUS_PRODUCING && status <= STATUS_PART_DELIVERED ? "current" : "pending")));
         nodes.add(new OdOrderProgressNode("订单完成", status == STATUS_DONE ? "done" : "pending"));

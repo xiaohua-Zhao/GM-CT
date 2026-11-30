@@ -61,9 +61,8 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         request.setId(null);
         normalize(request);
         validate(request);
-        if (!StringUtils.hasText(request.getSampleNo())) {
-            request.setSampleNo(codeGeneratorService.generate("SAMPLE").getPreviewCode());
-        }
+        // 样衣编号一律后台生成，忽略客户端传入值。
+        request.setSampleNo(codeGeneratorService.generate("SAMPLE").getPreviewCode());
         if (count(new QueryWrapper<SmSample>().eq("sample_no", request.getSampleNo()).eq("is_del", 0)) > 0) {
             throw new BusinessValidationException("样衣编号已存在：" + request.getSampleNo());
         }
@@ -229,13 +228,22 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         mapper.updateById(sample);
         if (Integer.valueOf(1).equals(request.getConfirmResult())) {
             orderMapper.releaseForProduction(sample.getOrderId(), LocalDateTime.now().format(DATE_TIME_FORMATTER));
-            Long total = mapper.selectCount(new QueryWrapper<SmSample>().eq("order_id", sample.getOrderId()).eq("is_del", 0));
-            Long confirmed = mapper.selectCount(new QueryWrapper<SmSample>().eq("order_id", sample.getOrderId()).eq("is_del", 0).eq("confirm_result", 1));
-            if (total != null && total > 0 && total.equals(confirmed)) {
+            // 只要有一件样衣确认通过即放行订单；原「全部样衣都通过」在多轮打样下永远不成立，订单会卡在 10。
+            OdOrder order = orderMapper.selectActiveById(sample.getOrderId());
+            if (order != null && Integer.valueOf(10).equals(order.getStatus())) {
                 orderMapper.updateStatus(sample.getOrderId(), 11);
+                orderMapper.insertStatusLog(sample.getOrderId(), order.getDeptId(), 10, 11, currentUserId(),
+                        "样衣客户确认通过，订单放行转入待生产");
             }
             writeLog(sample, 4, StringUtils.hasText(request.getRemark()) ? request.getRemark() : "客户确认通过，订单已放行");
         } else {
+            // 不通过不能把订单卡在"样衣生成中"：退回已审核(2)，允许重新打样，避免变成死单。
+            OdOrder order = orderMapper.selectActiveById(sample.getOrderId());
+            if (order != null && Integer.valueOf(10).equals(order.getStatus())) {
+                orderMapper.updateStatus(sample.getOrderId(), 2);
+                orderMapper.insertStatusLog(sample.getOrderId(), order.getDeptId(), 10, 2, currentUserId(),
+                        "样衣客户确认不通过，订单退回已审核，待重新打样");
+            }
             writeLog(sample, 2, StringUtils.hasText(request.getRemark()) ? request.getRemark() : "客户确认不通过，需要返修或重新打样");
         }
         return getById(sampleId);

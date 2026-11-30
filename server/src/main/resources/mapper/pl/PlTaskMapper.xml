@@ -60,6 +60,32 @@
           AND is_del = 0
     </update>
 
+    <!-- 撤销驳回：按 qty_done / qty_plan 还原任务状态，清空驳回留痕。 -->
+    <update id="restoreByPlan">
+        UPDATE ct_gm.t_pl_task
+        SET status = CASE
+                WHEN qty_plan &gt; 0 AND qty_done &gt;= qty_plan THEN 5
+                WHEN qty_done &gt; 0 THEN 4
+                ELSE 1 END,
+            reject_reason = NULL,
+            reject_by = NULL,
+            reject_at = NULL,
+            updated_at = NOW()
+        WHERE prod_plan_id = #{prodPlanId}
+          AND is_del = 0
+          AND status = 8
+    </update>
+
+    <!-- 任务状态流转：3 组长已领取 / 4 生产中 / 5 已完成；完工时写实际完成时间。 -->
+    <update id="updateStatus">
+        UPDATE ct_gm.t_pl_task
+        SET status = #{status},
+            actual_finish_at = CASE WHEN #{status} = 5 THEN #{finishTime} ELSE actual_finish_at END,
+            updated_at = NOW()
+        WHERE task_id = #{taskId}
+          AND is_del = 0
+    </update>
+
     <select id="countByTaskNo" resultType="int">
         SELECT COUNT(*) FROM ct_gm.t_pl_task
         WHERE task_no=#{taskNo} AND is_del=0
@@ -88,8 +114,9 @@
         WHERE task_id=#{taskId} AND is_del=0
     </update>
 
+    <!-- 主键别名为 id，保证 resultType 自动映射能拿到实体 id。 -->
     <select id="selectByPlanStage" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlTask">
-        SELECT task_id, prod_plan_id, task_no, seq_no, process_stage, dept_id, leader_id, status,
+        SELECT task_id AS id, prod_plan_id, task_no, seq_no, process_stage, dept_id, leader_id, status,
                qty_plan, qty_done, actual_start_at, actual_finish_at, remark,
                created_at, updated_at, created_by, is_del
         FROM ct_gm.t_pl_task

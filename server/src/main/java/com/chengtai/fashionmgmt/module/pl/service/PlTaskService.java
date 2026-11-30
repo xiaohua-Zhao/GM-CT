@@ -17,4 +17,13 @@ public interface PlTaskService extends BaseService<PlTask> {
      * 按生产计划 ID 查询全部有效工序任务。
      */
     List<PlTask> listByPlanId(Long prodPlanId);
+
+    /** 组长领取任务：待下发(1) → 组长已领取(3)。 */
+    PlTask pickup(Long taskId);
+
+    /** 开工：待下发/已领取(1/3) → 生产中(4)。 */
+    PlTask start(Long taskId);
+
+    /** 完工：生产中(4) → 已完成(5)，写实际完成时间。 */
+    PlTask finish(Long taskId);
 }
