@@ -20,24 +20,7 @@ export const operationsConfigs = [
         "label": "结算类型",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "客户结算",
-            "value": 1
-          },
-          {
-            "label": "供应商结算",
-            "value": 2
-          },
-          {
-            "label": "委外结算",
-            "value": 3
-          },
-          {
-            "label": "员工工资结算",
-            "value": 4
-          }
-        ]
+        "options": "DICT:SETTLE_TYPE"
       },
       {
         "prop": "partnerName",
@@ -76,28 +59,7 @@ export const operationsConfigs = [
         "label": "状态",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "待确认",
-            "value": 1
-          },
-          {
-            "label": "已确认",
-            "value": 2
-          },
-          {
-            "label": "部分收付",
-            "value": 3
-          },
-          {
-            "label": "已结清",
-            "value": 4
-          },
-          {
-            "label": "作废",
-            "value": 5
-          }
-        ]
+        "options": "ENUM:FIN_SETTLE_STATUS"
       }
     ],
     "fields": [
@@ -116,47 +78,13 @@ export const operationsConfigs = [
         "prop": "settleType",
         "label": "结算类型",
         "type": "select",
-        "options": [
-          {
-            "label": "客户结算",
-            "value": 1
-          },
-          {
-            "label": "供应商结算",
-            "value": 2
-          },
-          {
-            "label": "委外结算",
-            "value": 3
-          },
-          {
-            "label": "员工工资结算",
-            "value": 4
-          }
-        ]
+        "options": "DICT:SETTLE_TYPE"
       },
       {
         "prop": "partnerType",
         "label": "往来类型",
         "type": "select",
-        "options": [
-          {
-            "label": "客户单位",
-            "value": 1
-          },
-          {
-            "label": "供应商",
-            "value": 2
-          },
-          {
-            "label": "员工",
-            "value": 3
-          },
-          {
-            "label": "其他",
-            "value": 4
-          }
-        ]
+        "options": "DICT:PARTNER_TYPE"
       },
       {
         "prop": "partnerId",
@@ -217,28 +145,7 @@ export const operationsConfigs = [
         "prop": "status",
         "label": "状态",
         "type": "select",
-        "options": [
-          {
-            "label": "待确认",
-            "value": 1
-          },
-          {
-            "label": "已确认",
-            "value": 2
-          },
-          {
-            "label": "部分收付",
-            "value": 3
-          },
-          {
-            "label": "已结清",
-            "value": 4
-          },
-          {
-            "label": "作废",
-            "value": 5
-          }
-        ]
+        "options": "ENUM:FIN_SETTLE_STATUS"
       },
       {
         "prop": "confirmBy",
@@ -278,32 +185,7 @@ export const operationsConfigs = [
         "label": "流水类型",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "应收",
-            "value": 1
-          },
-          {
-            "label": "应付",
-            "value": 2
-          },
-          {
-            "label": "收款",
-            "value": 3
-          },
-          {
-            "label": "付款",
-            "value": 4
-          },
-          {
-            "label": "费用支出",
-            "value": 5
-          },
-          {
-            "label": "其他收入",
-            "value": 6
-          }
-        ]
+        "options": "DICT:FIN_FLOW_TYPE"
       },
       {
         "prop": "partnerName",
@@ -337,44 +219,14 @@ export const operationsConfigs = [
         "label": "结清状态",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "未结",
-            "value": 0
-          },
-          {
-            "label": "部分结清",
-            "value": 1
-          },
-          {
-            "label": "已结清",
-            "value": 2
-          },
-          {
-            "label": "逾期",
-            "value": 3
-          }
-        ]
+        "options": "ENUM:FIN_PLAN_STATUS"
       },
       {
         "prop": "status",
         "label": "审核状态",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "待审",
-            "value": 1
-          },
-          {
-            "label": "已审",
-            "value": 2
-          },
-          {
-            "label": "作废",
-            "value": 3
-          }
-        ]
+        "options": "ENUM:FIN_FLOW_STATUS"
       }
     ],
     "fields": [
@@ -398,55 +250,13 @@ export const operationsConfigs = [
         "prop": "flowType",
         "label": "流水类型",
         "type": "select",
-        "options": [
-          {
-            "label": "应收",
-            "value": 1
-          },
-          {
-            "label": "应付",
-            "value": 2
-          },
-          {
-            "label": "收款",
-            "value": 3
-          },
-          {
-            "label": "付款",
-            "value": 4
-          },
-          {
-            "label": "费用支出",
-            "value": 5
-          },
-          {
-            "label": "其他收入",
-            "value": 6
-          }
-        ]
+        "options": "DICT:FIN_FLOW_TYPE"
       },
       {
         "prop": "partnerType",
         "label": "往来类型",
         "type": "select",
-        "options": [
-          {
-            "label": "客户单位",
-            "value": 1
-          },
-          {
-            "label": "供应商",
-            "value": 2
-          },
-          {
-            "label": "员工",
-            "value": 3
-          },
-          {
-            "label": "其他",
-            "value": 4
-          }
-        ]
+        "options": "DICT:PARTNER_TYPE"
       },
       {
         "prop": "partnerId",
@@ -462,36 +272,7 @@ export const operationsConfigs = [
         "prop": "sourceType",
         "label": "来源类型",
         "type": "select",
-        "options": [
-          {
-            "label": "订单",
-            "value": 1
-          },
-          {
-            "label": "采购单",
-            "value": 2
-          },
-          {
-            "label": "其他订单",
-            "value": 3
-          },
-          {
-            "label": "委外单",
-            "value": 4
-          },
-          {
-            "label": "工资单",
-            "value": 5
-          },
-          {
-            "label": "手工新增",
-            "value": 6
-          },
-          {
-            "label": "受托加工单",
-            "value": 7
-          }
-        ]
+        "options": "DICT:FLOW_SOURCE_TYPE"
       },
       {
         "prop": "sourceId",
@@ -530,24 +311,7 @@ export const operationsConfigs = [
         "prop": "settleStatus",
         "label": "结清状态",
         "type": "select",
-        "options": [
-          {
-            "label": "未结",
-            "value": 0
-          },
-          {
-            "label": "部分结清",
-            "value": 1
-          },
-          {
-            "label": "已结清",
-            "value": 2
-          },
-          {
-            "label": "逾期",
-            "value": 3
-          }
-        ]
+        "options": "ENUM:FIN_PLAN_STATUS"
       },
       {
         "prop": "sourceFlowId",
@@ -577,28 +341,7 @@ export const operationsConfigs = [
         "prop": "payMethod",
         "label": "收付方式",
         "type": "select",
-        "options": [
-          {
-            "label": "银行转账",
-            "value": 1
-          },
-          {
-            "label": "现金",
-            "value": 2
-          },
-          {
-            "label": "微信/支付宝",
-            "value": 3
-          },
-          {
-            "label": "承兑",
-            "value": 4
-          },
-          {
-            "label": "其他",
-            "value": 5
-          }
-        ]
+        "options": "DICT:PAY_METHOD"
       },
       {
         "prop": "invoiceNo",
@@ -615,20 +358,7 @@ export const operationsConfigs = [
         "prop": "status",
         "label": "审核状态",
         "type": "select",
-        "options": [
-          {
-            "label": "待审",
-            "value": 1
-          },
-          {
-            "label": "已审",
-            "value": 2
-          },
-          {
-            "label": "作废",
-            "value": 3
-          }
-        ]
+        "options": "ENUM:FIN_FLOW_STATUS"
       },
       {
         "prop": "remark",
@@ -664,28 +394,7 @@ export const operationsConfigs = [
         "label": "工序",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "裁剪",
-            "value": 1
-          },
-          {
-            "label": "缝制",
-            "value": 2
-          },
-          {
-            "label": "剪线",
-            "value": 3
-          },
-          {
-            "label": "整烫",
-            "value": 4
-          },
-          {
-            "label": "包装",
-            "value": 5
-          }
-        ]
+        "options": "ENUM:PROCESS_STAGE"
       },
       {
         "prop": "taskId",
@@ -725,24 +434,7 @@ export const operationsConfigs = [
         "label": "审批状态",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "待审批",
-            "value": 1
-          },
-          {
-            "label": "已审批",
-            "value": 2
-          },
-          {
-            "label": "已结算",
-            "value": 3
-          },
-          {
-            "label": "驳回",
-            "value": 4
-          }
-        ]
+        "options": "ENUM:PIECE_REPORT_STATUS"
       }
     ],
     "fields": [
@@ -787,28 +479,7 @@ export const operationsConfigs = [
         "prop": "processStage",
         "label": "工序",
         "type": "select",
-        "options": [
-          {
-            "label": "裁剪",
-            "value": 1
-          },
-          {
-            "label": "缝制",
-            "value": 2
-          },
-          {
-            "label": "剪线",
-            "value": 3
-          },
-          {
-            "label": "整烫",
-            "value": 4
-          },
-          {
-            "label": "包装",
-            "value": 5
-          }
-        ]
+        "options": "ENUM:PROCESS_STAGE"
       },
       {
         "prop": "leaderId",
@@ -862,24 +533,7 @@ export const operationsConfigs = [
         "prop": "status",
         "label": "审批状态",
         "type": "select",
-        "options": [
-          {
-            "label": "待审批",
-            "value": 1
-          },
-          {
-            "label": "已审批",
-            "value": 2
-          },
-          {
-            "label": "已结算",
-            "value": 3
-          },
-          {
-            "label": "驳回",
-            "value": 4
-          }
-        ]
+        "options": "ENUM:PIECE_REPORT_STATUS"
       },
       {
         "prop": "auditorId",
@@ -931,40 +585,14 @@ export const operationsConfigs = [
         "label": "人员类别",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "计件工人",
-            "value": 1
-          },
-          {
-            "label": "管理人员",
-            "value": 2
-          },
-          {
-            "label": "后勤/其他",
-            "value": 3
-          }
-        ]
+        "options": "DICT:STAFF_CATEGORY"
       },
       {
         "prop": "wageType",
         "label": "计薪方式",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "计件",
-            "value": 1
-          },
-          {
-            "label": "月薪",
-            "value": 2
-          },
-          {
-            "label": "计件+底薪",
-            "value": 3
-          }
-        ]
+        "options": "DICT:WAGE_TYPE"
       },
       {
         "prop": "amountPiece",
@@ -989,44 +617,7 @@ export const operationsConfigs = [
         "label": "状态",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "草稿",
-            "value": 1
-          },
-          {
-            "label": "待组长确认",
-            "value": 2
-          },
-          {
-            "label": "待劳资审核",
-            "value": 3
-          },
-          {
-            "label": "待财务核对",
-            "value": 4
-          },
-          {
-            "label": "待老板批准",
-            "value": 5
-          },
-          {
-            "label": "待发放",
-            "value": 6
-          },
-          {
-            "label": "已发放",
-            "value": 7
-          },
-          {
-            "label": "驳回",
-            "value": 8
-          },
-          {
-            "label": "作废",
-            "value": 9
-          }
-        ]
+        "options": "ENUM:WAGE_BILL_STATUS"
       }
     ],
     "fields": [
@@ -1058,39 +649,13 @@ export const operationsConfigs = [
         "prop": "staffCategory",
         "label": "人员类别",
         "type": "select",
-        "options": [
-          {
-            "label": "计件工人",
-            "value": 1
-          },
-          {
-            "label": "管理人员",
-            "value": 2
-          },
-          {
-            "label": "后勤/其他",
-            "value": 3
-          }
-        ]
+        "options": "DICT:STAFF_CATEGORY"
       },
       {
         "prop": "wageType",
         "label": "计薪方式",
         "type": "select",
-        "options": [
-          {
-            "label": "计件",
-            "value": 1
-          },
-          {
-            "label": "月薪",
-            "value": 2
-          },
-          {
-            "label": "计件+底薪",
-            "value": 3
-          }
-        ]
+        "options": "DICT:WAGE_TYPE"
       },
       {
         "prop": "qtyTotal",
@@ -1204,16 +769,7 @@ export const operationsConfigs = [
         "prop": "payMethod",
         "label": "发放方式",
         "type": "select",
-        "options": [
-          {
-            "label": "银行代发",
-            "value": 1
-          },
-          {
-            "label": "现金发放",
-            "value": 2
-          }
-        ]
+        "options": "DICT:WAGE_PAY_METHOD"
       },
       {
         "prop": "paymentBatchId",
@@ -1236,44 +792,7 @@ export const operationsConfigs = [
         "prop": "status",
         "label": "状态",
         "type": "select",
-        "options": [
-          {
-            "label": "草稿",
-            "value": 1
-          },
-          {
-            "label": "待组长确认",
-            "value": 2
-          },
-          {
-            "label": "待劳资审核",
-            "value": 3
-          },
-          {
-            "label": "待财务核对",
-            "value": 4
-          },
-          {
-            "label": "待老板批准",
-            "value": 5
-          },
-          {
-            "label": "待发放",
-            "value": 6
-          },
-          {
-            "label": "已发放",
-            "value": 7
-          },
-          {
-            "label": "驳回",
-            "value": 8
-          },
-          {
-            "label": "作废",
-            "value": 9
-          }
-        ]
+        "options": "ENUM:WAGE_BILL_STATUS"
       },
       {
         "prop": "remark",
@@ -1318,48 +837,14 @@ export const operationsConfigs = [
         "label": "状态",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "待财务",
-            "value": 1
-          },
-          {
-            "label": "已核对",
-            "value": 2
-          },
-          {
-            "label": "已批准",
-            "value": 3
-          },
-          {
-            "label": "发放中",
-            "value": 4
-          },
-          {
-            "label": "已发放",
-            "value": 5
-          },
-          {
-            "label": "作废",
-            "value": 6
-          }
-        ]
+        "options": "ENUM:WAGE_BATCH_STATUS"
       },
       {
         "prop": "paymentMethod",
         "label": "发放方式",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "银行代发",
-            "value": 1
-          },
-          {
-            "label": "现金发放",
-            "value": 2
-          }
-        ]
+        "options": "DICT:WAGE_PAY_METHOD"
       },
       {
         "prop": "paidAt",
@@ -1401,47 +886,13 @@ export const operationsConfigs = [
         "prop": "status",
         "label": "状态",
         "type": "select",
-        "options": [
-          {
-            "label": "待财务",
-            "value": 1
-          },
-          {
-            "label": "已核对",
-            "value": 2
-          },
-          {
-            "label": "已批准",
-            "value": 3
-          },
-          {
-            "label": "发放中",
-            "value": 4
-          },
-          {
-            "label": "已发放",
-            "value": 5
-          },
-          {
-            "label": "作废",
-            "value": 6
-          }
-        ]
+        "options": "ENUM:WAGE_BATCH_STATUS"
       },
       {
         "prop": "paymentMethod",
         "label": "发放方式",
         "type": "select",
-        "options": [
-          {
-            "label": "银行代发",
-            "value": 1
-          },
-          {
-            "label": "现金发放",
-            "value": 2
-          }
-        ]
+        "options": "DICT:WAGE_PAY_METHOD"
       },
       {
         "prop": "laborSubmittedBy",
@@ -1534,36 +985,14 @@ export const operationsConfigs = [
         "label": "发放方式",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "银行代发",
-            "value": 1
-          },
-          {
-            "label": "现金",
-            "value": 2
-          }
-        ]
+        "options": "DICT:WAGE_PAY_METHOD"
       },
       {
         "prop": "status",
         "label": "状态",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "待发放",
-            "value": 1
-          },
-          {
-            "label": "已发放",
-            "value": 2
-          },
-          {
-            "label": "失败",
-            "value": 3
-          }
-        ]
+        "options": "ENUM:WAGE_ITEM_STATUS"
       },
       {
         "prop": "paidAt",
@@ -1610,16 +1039,7 @@ export const operationsConfigs = [
         "prop": "paymentMethod",
         "label": "发放方式",
         "type": "select",
-        "options": [
-          {
-            "label": "银行代发",
-            "value": 1
-          },
-          {
-            "label": "现金",
-            "value": 2
-          }
-        ]
+        "options": "DICT:WAGE_PAY_METHOD"
       },
       {
         "prop": "finFlowId",
@@ -1631,20 +1051,7 @@ export const operationsConfigs = [
         "prop": "status",
         "label": "状态",
         "type": "select",
-        "options": [
-          {
-            "label": "待发放",
-            "value": 1
-          },
-          {
-            "label": "已发放",
-            "value": 2
-          },
-          {
-            "label": "失败",
-            "value": 3
-          }
-        ]
+        "options": "ENUM:WAGE_ITEM_STATUS"
       },
       {
         "prop": "paidAt",
@@ -1683,28 +1090,7 @@ export const operationsConfigs = [
         "label": "仓库类型",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "原料",
-            "value": 1
-          },
-          {
-            "label": "辅料",
-            "value": 2
-          },
-          {
-            "label": "成品",
-            "value": 3
-          },
-          {
-            "label": "半成品",
-            "value": 4
-          },
-          {
-            "label": "不良品",
-            "value": 5
-          }
-        ]
+        "options": "DICT:WAREHOUSE_TYPE"
       },
       {
         "prop": "location",
@@ -1723,16 +1109,7 @@ export const operationsConfigs = [
         "label": "状态",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "启用",
-            "value": 1
-          },
-          {
-            "label": "停用",
-            "value": 0
-          }
-        ]
+        "options": "ENUM:WAREHOUSE_STATUS"
       }
     ],
     "fields": [
@@ -1757,28 +1134,7 @@ export const operationsConfigs = [
         "prop": "whType",
         "label": "仓库类型",
         "type": "select",
-        "options": [
-          {
-            "label": "原料",
-            "value": 1
-          },
-          {
-            "label": "辅料",
-            "value": 2
-          },
-          {
-            "label": "成品",
-            "value": 3
-          },
-          {
-            "label": "半成品",
-            "value": 4
-          },
-          {
-            "label": "不良品",
-            "value": 5
-          }
-        ]
+        "options": "DICT:WAREHOUSE_TYPE"
       },
       {
         "prop": "location",
@@ -1795,16 +1151,7 @@ export const operationsConfigs = [
         "prop": "status",
         "label": "状态",
         "type": "select",
-        "options": [
-          {
-            "label": "启用",
-            "value": 1
-          },
-          {
-            "label": "停用",
-            "value": 0
-          }
-        ]
+        "options": "ENUM:WAREHOUSE_STATUS"
       },
       {
         "prop": "remark",
@@ -1878,16 +1225,7 @@ export const operationsConfigs = [
         "label": "状态",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "正常",
-            "value": 1
-          },
-          {
-            "label": "冻结",
-            "value": 0
-          }
-        ]
+        "options": "ENUM:STOCK_STATUS"
       }
     ],
     "fields": [
@@ -1908,16 +1246,7 @@ export const operationsConfigs = [
         "prop": "itemType",
         "label": "物品类型",
         "type": "select",
-        "options": [
-          {
-            "label": "材料",
-            "value": 1
-          },
-          {
-            "label": "成品",
-            "value": 2
-          }
-        ]
+        "options": "DICT:ITEM_TYPE"
       },
       {
         "prop": "itemId",
@@ -1995,16 +1324,7 @@ export const operationsConfigs = [
         "prop": "status",
         "label": "状态",
         "type": "select",
-        "options": [
-          {
-            "label": "正常",
-            "value": 1
-          },
-          {
-            "label": "冻结",
-            "value": 0
-          }
-        ]
+        "options": "ENUM:STOCK_STATUS"
       },
       {
         "prop": "remark",
@@ -2033,44 +1353,14 @@ export const operationsConfigs = [
         "label": "方向",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "入库",
-            "value": 1
-          },
-          {
-            "label": "出库",
-            "value": 2
-          }
-        ]
+        "options": "DICT:STOCK_DIRECTION"
       },
       {
         "prop": "bizType",
         "label": "业务类型",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "采购/领料",
-            "value": 1
-          },
-          {
-            "label": "成品/销售",
-            "value": 2
-          },
-          {
-            "label": "退料/委外发料",
-            "value": 3
-          },
-          {
-            "label": "其他",
-            "value": 4
-          },
-          {
-            "label": "盘盈/盘亏",
-            "value": 5
-          }
-        ]
+        "options": "DICT:STOCK_BIZ_TYPE"
       },
       {
         "prop": "warehouseId",
@@ -2115,20 +1405,7 @@ export const operationsConfigs = [
         "label": "记账状态",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "待确认",
-            "value": 0
-          },
-          {
-            "label": "已记账",
-            "value": 1
-          },
-          {
-            "label": "作废",
-            "value": 2
-          }
-        ]
+        "options": "ENUM:STOCK_FLOW_STATUS"
       }
     ],
     "rowActions": [
@@ -2165,43 +1442,13 @@ export const operationsConfigs = [
         "prop": "direction",
         "label": "方向",
         "type": "select",
-        "options": [
-          {
-            "label": "入库",
-            "value": 1
-          },
-          {
-            "label": "出库",
-            "value": 2
-          }
-        ]
+        "options": "DICT:STOCK_DIRECTION"
       },
       {
         "prop": "bizType",
         "label": "业务类型",
         "type": "select",
-        "options": [
-          {
-            "label": "采购/领料",
-            "value": 1
-          },
-          {
-            "label": "成品/销售",
-            "value": 2
-          },
-          {
-            "label": "退料/委外发料",
-            "value": 3
-          },
-          {
-            "label": "其他",
-            "value": 4
-          },
-          {
-            "label": "盘盈/盘亏",
-            "value": 5
-          }
-        ]
+        "options": "DICT:STOCK_BIZ_TYPE"
       },
       {
         "prop": "warehouseId",
@@ -2214,16 +1461,7 @@ export const operationsConfigs = [
         "prop": "itemType",
         "label": "物品类型",
         "type": "select",
-        "options": [
-          {
-            "label": "材料",
-            "value": 1
-          },
-          {
-            "label": "成品",
-            "value": 2
-          }
-        ]
+        "options": "DICT:ITEM_TYPE"
       },
       {
         "prop": "itemId",
@@ -2285,32 +1523,7 @@ export const operationsConfigs = [
         "prop": "sourceType",
         "label": "来源类型",
         "type": "select",
-        "options": [
-          {
-            "label": "采购单",
-            "value": 1
-          },
-          {
-            "label": "生产计划",
-            "value": 2
-          },
-          {
-            "label": "委外单",
-            "value": 3
-          },
-          {
-            "label": "领料单",
-            "value": 4
-          },
-          {
-            "label": "发货单",
-            "value": 5
-          },
-          {
-            "label": "无来源",
-            "value": 6
-          }
-        ]
+        "options": "DICT:STOCK_SOURCE_TYPE"
       },
       {
         "prop": "sourceNo",
@@ -2345,16 +1558,7 @@ export const operationsConfigs = [
         "prop": "status",
         "label": "记账状态",
         "type": "select",
-        "options": [
-          {
-            "label": "已记账",
-            "value": 1
-          },
-          {
-            "label": "作废",
-            "value": 2
-          }
-        ]
+        "options": "ENUM:STOCK_FLOW_STATUS"
       },
       {
         "prop": "remark",
@@ -2388,40 +1592,7 @@ export const operationsConfigs = [
         "label": "设备类型",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "缝纫机",
-            "value": 1
-          },
-          {
-            "label": "裁剪设备",
-            "value": 2
-          },
-          {
-            "label": "整烫设备",
-            "value": 3
-          },
-          {
-            "label": "锁钉/包缝",
-            "value": 4
-          },
-          {
-            "label": "特种机",
-            "value": 5
-          },
-          {
-            "label": "检测设备",
-            "value": 6
-          },
-          {
-            "label": "其他",
-            "value": 7
-          },
-          {
-            "label": "消防设备",
-            "value": 8
-          }
-        ]
+        "options": "DICT:DEVICE_TYPE"
       },
       {
         "prop": "deptId",
@@ -2447,28 +1618,7 @@ export const operationsConfigs = [
         "label": "设备状态",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "在用",
-            "value": 1
-          },
-          {
-            "label": "闲置",
-            "value": 2
-          },
-          {
-            "label": "维修",
-            "value": 3
-          },
-          {
-            "label": "借出",
-            "value": 4
-          },
-          {
-            "label": "报废",
-            "value": 5
-          }
-        ]
+        "options": "ENUM:DEVICE_STATUS"
       },
       {
         "prop": "borrowDate",
@@ -2503,40 +1653,7 @@ export const operationsConfigs = [
         "prop": "deviceType",
         "label": "设备类型",
         "type": "select",
-        "options": [
-          {
-            "label": "缝纫机",
-            "value": 1
-          },
-          {
-            "label": "裁剪设备",
-            "value": 2
-          },
-          {
-            "label": "整烫设备",
-            "value": 3
-          },
-          {
-            "label": "锁钉/包缝",
-            "value": 4
-          },
-          {
-            "label": "特种机",
-            "value": 5
-          },
-          {
-            "label": "检测设备",
-            "value": 6
-          },
-          {
-            "label": "其他",
-            "value": 7
-          },
-          {
-            "label": "消防设备",
-            "value": 8
-          }
-        ]
+        "options": "DICT:DEVICE_TYPE"
       },
       {
         "prop": "brand",
@@ -2585,28 +1702,7 @@ export const operationsConfigs = [
         "prop": "status",
         "label": "设备状态",
         "type": "select",
-        "options": [
-          {
-            "label": "在用",
-            "value": 1
-          },
-          {
-            "label": "闲置",
-            "value": 2
-          },
-          {
-            "label": "维修",
-            "value": 3
-          },
-          {
-            "label": "借出",
-            "value": 4
-          },
-          {
-            "label": "报废",
-            "value": 5
-          }
-        ]
+        "options": "ENUM:DEVICE_STATUS"
       },
       {
         "prop": "borrowFactoryId",
@@ -2674,28 +1770,7 @@ export const operationsConfigs = [
         "label": "记录类型",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "点检",
-            "value": 1
-          },
-          {
-            "label": "保养",
-            "value": 2
-          },
-          {
-            "label": "维修",
-            "value": 3
-          },
-          {
-            "label": "借调",
-            "value": 4
-          },
-          {
-            "label": "报废",
-            "value": 5
-          }
-        ]
+        "options": "DICT:DEVICE_LOG_TYPE"
       },
       {
         "prop": "logDate",
@@ -2725,20 +1800,7 @@ export const operationsConfigs = [
         "label": "状态",
         "width": 130,
         "type": "option",
-        "options": [
-          {
-            "label": "完成",
-            "value": 1
-          },
-          {
-            "label": "处理中",
-            "value": 2
-          },
-          {
-            "label": "作废",
-            "value": 3
-          }
-        ]
+        "options": "ENUM:DEVICE_LOG_STATUS"
       }
     ],
     "fields": [
@@ -2764,28 +1826,7 @@ export const operationsConfigs = [
         "prop": "logType",
         "label": "记录类型",
         "type": "select",
-        "options": [
-          {
-            "label": "点检",
-            "value": 1
-          },
-          {
-            "label": "保养",
-            "value": 2
-          },
-          {
-            "label": "维修",
-            "value": 3
-          },
-          {
-            "label": "借调",
-            "value": 4
-          },
-          {
-            "label": "报废",
-            "value": 5
-          }
-        ]
+        "options": "DICT:DEVICE_LOG_TYPE"
       },
       {
         "prop": "logDate",
@@ -2824,20 +1865,7 @@ export const operationsConfigs = [
         "prop": "status",
         "label": "状态",
         "type": "select",
-        "options": [
-          {
-            "label": "完成",
-            "value": 1
-          },
-          {
-            "label": "处理中",
-            "value": 2
-          },
-          {
-            "label": "作废",
-            "value": 3
-          }
-        ]
+        "options": "ENUM:DEVICE_LOG_STATUS"
       },
       {
         "prop": "attachCount",
@@ -2857,37 +1885,170 @@ export const operationsConfigs = [
     "title": "收付款计划",
     "api": "/fin/plans",
     "keywordField": "plan_no",
+    "autoCodeField": "planNo",
+    "codeBizType": "FIN_PLAN",
     "description": "维护订单和采购单对应的收付款计划",
     "columns": [
-      { "prop": "planNo", "label": "计划单号", "width": 145 },
-      { "prop": "direction", "label": "方向", "width": 90, "type": "option", "options": [{ "label": "收款", "value": 1 }, { "label": "付款", "value": 2 }] },
-      { "prop": "partnerName", "label": "往来对象", "width": 150 },
-      { "prop": "sourceNo", "label": "来源单号", "width": 145 },
-      { "prop": "seqNo", "label": "序号", "width": 75 },
-      { "prop": "planDate", "label": "计划日期", "width": 110 },
-      { "prop": "planAmount", "label": "计划金额", "width": 110, "type": "money" },
-      { "prop": "paidAmount", "label": "已收付", "width": 110, "type": "money" },
-      { "prop": "status", "label": "状态", "width": 100, "type": "option", "options": [{ "label": "待执行", "value": 0 }, { "label": "部分完成", "value": 1 }, { "label": "已完成", "value": 2 }, { "label": "逾期", "value": 3 }] }
+      {
+        "prop": "planNo",
+        "label": "计划单号",
+        "width": 145
+      },
+      {
+        "prop": "direction",
+        "label": "方向",
+        "width": 90,
+        "type": "option",
+        "options": "DICT:PLAN_DIRECTION"
+      },
+      {
+        "prop": "partnerName",
+        "label": "往来对象",
+        "width": 150
+      },
+      {
+        "prop": "sourceNo",
+        "label": "来源单号",
+        "width": 145
+      },
+      {
+        "prop": "seqNo",
+        "label": "序号",
+        "width": 75
+      },
+      {
+        "prop": "planDate",
+        "label": "计划日期",
+        "width": 110
+      },
+      {
+        "prop": "planAmount",
+        "label": "计划金额",
+        "width": 110,
+        "type": "money"
+      },
+      {
+        "prop": "paidAmount",
+        "label": "已收付",
+        "width": 110,
+        "type": "money"
+      },
+      {
+        "prop": "status",
+        "label": "状态",
+        "width": 100,
+        "type": "option",
+        "options": "ENUM:FIN_PLAN_STATUS"
+      }
     ],
     "fields": [
-      { "prop": "planNo", "label": "计划单号", "type": "input", "required": true },
-      { "prop": "deptId", "label": "归属部门", "type": "number", "lookup": "depts" },
-      { "prop": "direction", "label": "收付方向", "type": "select", "options": [{ "label": "收款", "value": 1 }, { "label": "付款", "value": 2 }], "default": 1 },
-      { "prop": "sourceType", "label": "来源类型", "type": "select", "options": [{ "label": "订单", "value": 1 }, { "label": "采购单", "value": 2 }, { "label": "其他订单", "value": 3 }, { "label": "委外单", "value": 4 }, { "label": "工资单", "value": 5 }], "default": 1 },
-      { "prop": "sourceId", "label": "来源单据ID", "type": "number" },
-      { "prop": "sourceNo", "label": "来源单号", "type": "input" },
-      { "prop": "partnerType", "label": "往来类型", "type": "select", "options": [{ "label": "客户单位", "value": 1 }, { "label": "供应商", "value": 2 }, { "label": "员工", "value": 3 }, { "label": "其他", "value": 4 }], "default": 1 },
-      { "prop": "partnerId", "label": "往来对象ID", "type": "number" },
-      { "prop": "partnerName", "label": "往来对象名称", "type": "input" },
-      { "prop": "seqNo", "label": "节点序号", "type": "number", "default": 1 },
-      { "prop": "nodeType", "label": "节点类型", "type": "select", "options": [{ "label": "首款", "value": 1 }, { "label": "进度款", "value": 2 }, { "label": "尾款", "value": 3 }, { "label": "全额", "value": 4 }], "default": 1 },
-      { "prop": "ratio", "label": "比例", "type": "number", "precision": 4 },
-      { "prop": "planDate", "label": "计划日期", "type": "date", "required": true },
-      { "prop": "planAmount", "label": "计划金额", "type": "number", "precision": 2 },
-      { "prop": "paidAmount", "label": "已收付金额", "type": "number", "precision": 2 },
-      { "prop": "paidDate", "label": "实际收付日期", "type": "date" },
-      { "prop": "status", "label": "状态", "type": "select", "options": [{ "label": "待执行", "value": 0 }, { "label": "部分完成", "value": 1 }, { "label": "已完成", "value": 2 }, { "label": "逾期", "value": 3 }], "default": 0 },
-      { "prop": "remark", "label": "备注", "type": "textarea" }
+      {
+        "prop": "planNo",
+        "label": "计划单号",
+        "type": "input",
+        "required": true
+      },
+      {
+        "prop": "deptId",
+        "label": "归属部门",
+        "type": "number",
+        "lookup": "depts"
+      },
+      {
+        "prop": "direction",
+        "label": "收付方向",
+        "type": "select",
+        "default": 1,
+        "options": "DICT:PLAN_DIRECTION"
+      },
+      {
+        "prop": "sourceType",
+        "label": "来源类型",
+        "type": "select",
+        "default": 1,
+        "options": "DICT:FIN_PLAN_SOURCE_TYPE"
+      },
+      {
+        "prop": "sourceId",
+        "label": "来源单据ID",
+        "type": "number"
+      },
+      {
+        "prop": "sourceNo",
+        "label": "来源单号",
+        "type": "input"
+      },
+      {
+        "prop": "partnerType",
+        "label": "往来类型",
+        "type": "select",
+        "default": 1,
+        "options": "DICT:PARTNER_TYPE"
+      },
+      {
+        "prop": "partnerId",
+        "label": "往来对象ID",
+        "type": "number"
+      },
+      {
+        "prop": "partnerName",
+        "label": "往来对象名称",
+        "type": "input"
+      },
+      {
+        "prop": "seqNo",
+        "label": "节点序号",
+        "type": "number",
+        "default": 1
+      },
+      {
+        "prop": "nodeType",
+        "label": "节点类型",
+        "type": "select",
+        "default": 1,
+        "options": "DICT:FIN_PLAN_NODE"
+      },
+      {
+        "prop": "ratio",
+        "label": "比例",
+        "type": "number",
+        "precision": 4
+      },
+      {
+        "prop": "planDate",
+        "label": "计划日期",
+        "type": "date",
+        "required": true
+      },
+      {
+        "prop": "planAmount",
+        "label": "计划金额",
+        "type": "number",
+        "precision": 2
+      },
+      {
+        "prop": "paidAmount",
+        "label": "已收付金额",
+        "type": "number",
+        "precision": 2
+      },
+      {
+        "prop": "paidDate",
+        "label": "实际收付日期",
+        "type": "date"
+      },
+      {
+        "prop": "status",
+        "label": "状态",
+        "type": "select",
+        "default": 0,
+        "options": "ENUM:FIN_PLAN_STATUS"
+      },
+      {
+        "prop": "remark",
+        "label": "备注",
+        "type": "textarea"
+      }
     ]
   },
   {
@@ -2898,38 +2059,181 @@ export const operationsConfigs = [
     "keywordField": "invoice_no",
     "description": "维护销项、进项发票及订单、采购单、结算和流水关联",
     "columns": [
-      { "prop": "invoiceNo", "label": "发票号", "width": 150 },
-      { "prop": "invoiceType", "label": "发票类型", "width": 100, "type": "option", "options": [{ "label": "销项", "value": 1 }, { "label": "进项", "value": 2 }] },
-      { "prop": "partnerName", "label": "往来对象", "width": 150 },
-      { "prop": "orderNo", "label": "订单号", "width": 145 },
-      { "prop": "poNo", "label": "采购单号", "width": 145 },
-      { "prop": "totalAmount", "label": "价税合计", "width": 110, "type": "money" },
-      { "prop": "invoiceDate", "label": "开票日期", "width": 110 },
-      { "prop": "status", "label": "状态", "width": 100, "type": "option", "options": [{ "label": "待处理", "value": 1 }, { "label": "已开票", "value": 2 }, { "label": "已认证", "value": 3 }, { "label": "作废", "value": 4 }] }
+      {
+        "prop": "invoiceNo",
+        "label": "发票号",
+        "width": 150
+      },
+      {
+        "prop": "invoiceType",
+        "label": "发票类型",
+        "width": 100,
+        "type": "option",
+        "options": "DICT:INVOICE_TYPE"
+      },
+      {
+        "prop": "partnerName",
+        "label": "往来对象",
+        "width": 150
+      },
+      {
+        "prop": "orderNo",
+        "label": "订单号",
+        "width": 145
+      },
+      {
+        "prop": "poNo",
+        "label": "采购单号",
+        "width": 145
+      },
+      {
+        "prop": "totalAmount",
+        "label": "价税合计",
+        "width": 110,
+        "type": "money"
+      },
+      {
+        "prop": "invoiceDate",
+        "label": "开票日期",
+        "width": 110
+      },
+      {
+        "prop": "status",
+        "label": "状态",
+        "width": 100,
+        "type": "option",
+        "options": "ENUM:FIN_INVOICE_STATUS"
+      }
     ],
     "fields": [
-      { "prop": "invoiceNo", "label": "发票号", "type": "input", "required": true },
-      { "prop": "deptId", "label": "归属部门", "type": "number", "lookup": "depts" },
-      { "prop": "invoiceType", "label": "发票类型", "type": "select", "options": [{ "label": "销项", "value": 1 }, { "label": "进项", "value": 2 }], "default": 1 },
-      { "prop": "invoiceKind", "label": "票种", "type": "select", "options": [{ "label": "专票", "value": 1 }, { "label": "普票", "value": 2 }], "default": 1 },
-      { "prop": "invoiceTitle", "label": "发票抬头", "type": "input" },
-      { "prop": "taxNo", "label": "税号", "type": "input" },
-      { "prop": "partnerType", "label": "往来类型", "type": "select", "options": [{ "label": "客户单位", "value": 1 }, { "label": "供应商", "value": 2 }, { "label": "员工", "value": 3 }, { "label": "其他", "value": 4 }], "default": 1 },
-      { "prop": "partnerId", "label": "往来对象ID", "type": "number" },
-      { "prop": "partnerName", "label": "往来对象名称", "type": "input" },
-      { "prop": "orderId", "label": "订单", "type": "number", "lookup": "orders" },
-      { "prop": "orderNo", "label": "订单号快照", "type": "input" },
-      { "prop": "poId", "label": "采购单", "type": "number", "lookup": "purchaseOrders" },
-      { "prop": "poNo", "label": "采购单号快照", "type": "input" },
-      { "prop": "finSettleId", "label": "结算单", "type": "number", "lookup": "settlements" },
-      { "prop": "finFlowId", "label": "资金流水", "type": "number", "lookup": "financeFlows" },
-      { "prop": "amount", "label": "不含税金额", "type": "number", "precision": 2 },
-      { "prop": "taxRate", "label": "税率", "type": "number", "precision": 4 },
-      { "prop": "taxAmount", "label": "税额", "type": "number", "precision": 2 },
-      { "prop": "totalAmount", "label": "价税合计", "type": "number", "precision": 2 },
-      { "prop": "invoiceDate", "label": "开票日期", "type": "date" },
-      { "prop": "status", "label": "状态", "type": "select", "options": [{ "label": "待处理", "value": 1 }, { "label": "已开票", "value": 2 }, { "label": "已认证", "value": 3 }, { "label": "作废", "value": 4 }], "default": 1 },
-      { "prop": "remark", "label": "备注", "type": "textarea" }
+      {
+        "prop": "invoiceNo",
+        "label": "发票号",
+        "type": "input",
+        "required": true
+      },
+      {
+        "prop": "deptId",
+        "label": "归属部门",
+        "type": "number",
+        "lookup": "depts"
+      },
+      {
+        "prop": "invoiceType",
+        "label": "发票类型",
+        "type": "select",
+        "default": 1,
+        "options": "DICT:INVOICE_TYPE"
+      },
+      {
+        "prop": "invoiceKind",
+        "label": "票种",
+        "type": "select",
+        "default": 1,
+        "options": "DICT:INVOICE_KIND"
+      },
+      {
+        "prop": "invoiceTitle",
+        "label": "发票抬头",
+        "type": "input"
+      },
+      {
+        "prop": "taxNo",
+        "label": "税号",
+        "type": "input"
+      },
+      {
+        "prop": "partnerType",
+        "label": "往来类型",
+        "type": "select",
+        "default": 1,
+        "options": "DICT:PARTNER_TYPE"
+      },
+      {
+        "prop": "partnerId",
+        "label": "往来对象ID",
+        "type": "number"
+      },
+      {
+        "prop": "partnerName",
+        "label": "往来对象名称",
+        "type": "input"
+      },
+      {
+        "prop": "orderId",
+        "label": "订单",
+        "type": "number",
+        "lookup": "orders"
+      },
+      {
+        "prop": "orderNo",
+        "label": "订单号快照",
+        "type": "input"
+      },
+      {
+        "prop": "poId",
+        "label": "采购单",
+        "type": "number",
+        "lookup": "purchaseOrders"
+      },
+      {
+        "prop": "poNo",
+        "label": "采购单号快照",
+        "type": "input"
+      },
+      {
+        "prop": "finSettleId",
+        "label": "结算单",
+        "type": "number",
+        "lookup": "settlements"
+      },
+      {
+        "prop": "finFlowId",
+        "label": "资金流水",
+        "type": "number",
+        "lookup": "financeFlows"
+      },
+      {
+        "prop": "amount",
+        "label": "不含税金额",
+        "type": "number",
+        "precision": 2
+      },
+      {
+        "prop": "taxRate",
+        "label": "税率",
+        "type": "number",
+        "precision": 4
+      },
+      {
+        "prop": "taxAmount",
+        "label": "税额",
+        "type": "number",
+        "precision": 2
+      },
+      {
+        "prop": "totalAmount",
+        "label": "价税合计",
+        "type": "number",
+        "precision": 2
+      },
+      {
+        "prop": "invoiceDate",
+        "label": "开票日期",
+        "type": "date"
+      },
+      {
+        "prop": "status",
+        "label": "状态",
+        "type": "select",
+        "default": 1,
+        "options": "ENUM:FIN_INVOICE_STATUS"
+      },
+      {
+        "prop": "remark",
+        "label": "备注",
+        "type": "textarea"
+      }
     ]
   }
 ]

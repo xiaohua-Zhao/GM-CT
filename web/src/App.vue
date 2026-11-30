@@ -50,18 +50,23 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Document, Goods, House, OfficeBuilding, SetUp, Tickets, UserFilled } from '@element-plus/icons-vue'
 import logoIcon from './assets/chengtai-logo-icon.png'
 import { logout as logoutApi } from './api/auth'
 import { clearAuth, getStoredUser } from './utils/auth'
+import { loadOptions } from './utils/options'
 
 const route = useRoute()
 const router = useRouter()
 const currentUser = ref(getStoredUser())
 const isPublicPage = computed(() => route.meta.public === true)
+// 已登录时（含刷新页面）加载一次枚举与字典选项。
+onMounted(() => {
+  if (!isPublicPage.value) loadOptions()
+})
 const userDisplay = computed(() => {
   const user = currentUser.value
   if (!user) return '已登录用户'

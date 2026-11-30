@@ -19,7 +19,7 @@
       <el-form :model="form" label-position="top">
         <div class="detail-grid-3">
           <el-form-item label="款号" required>
-            <el-input v-model="form.styleCode" readonly :placeholder="isNew ? '保存时自动生成' : ''" />
+            <el-input v-model="form.styleCode" disabled placeholder="由系统自动生成，无需填写" />
           </el-form-item>
           <el-form-item label="款式名称" required><el-input v-model="form.styleName" maxlength="60" /></el-form-item>
           <el-form-item label="客户款号"><el-input v-model="form.custStyleCode" maxlength="60" /></el-form-item>
@@ -204,6 +204,7 @@ import { ElMessage } from 'element-plus'
 import { createOne, deleteOne, updateOne } from '../api/crud'
 import { loadLookupData } from '../api/lookups'
 import { createStyle, getStyle, listStyleMaterials, listStyleProcesses, updateStyle } from '../api/styles'
+import { dictOptions } from '../utils/options'
 
 const route = useRoute()
 const router = useRouter()
@@ -231,18 +232,16 @@ const materialRows = ref([])
 let originalProcessIds = []
 let originalMaterialIds = []
 
-const categoryOptions = [
-  { value: 1, label: '裁剪' }, { value: 2, label: '缝制' }, { value: 6, label: '后道' }
-]
-const materialCategoryOptions = [
-  { value: 1, label: '面料' }, { value: 2, label: '辅料' }, { value: 3, label: '包装' }, { value: 4, label: '其他' }
-]
+// 工序阶段归组规则（非值集，仅用于详情页把工序归类成裁剪/缝制/后道）。
+const STAGE_GROUPS = { 1: '裁剪', 2: '缝制', 6: '后道' }
+// 物料类别下拉统一取公共信息管理字典。
+const materialCategoryOptions = computed(() => dictOptions('MATERIAL_CATEGORY'))
 
 function stageLabel(value) {
-  return categoryOptions.find(x => x.value === Number(value))?.label || '未分类'
+  return STAGE_GROUPS[Number(value)] || '未分类'
 }
 function materialCategoryLabel(value) {
-  return materialCategoryOptions.find(x => x.value === value)?.label || '—'
+  return materialCategoryOptions.value.find(x => x.value === value)?.label || '—'
 }
 function money(value) {
   const number = Number(value || 0)

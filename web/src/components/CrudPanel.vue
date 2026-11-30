@@ -6,6 +6,7 @@
         <p>{{ config.description }}</p>
       </div>
       <div class="panel-heading-actions">
+        <el-button v-if="config.key === 'wage-bills'" type="warning" plain @click="generateWageBillsByMonth">按月上汇总</el-button>
         <el-button type="primary" @click="openCreate">
           <el-icon><Plus /></el-icon>
           {{ createButtonLabel }}
@@ -74,6 +75,9 @@
           <el-button v-if="config.key === 'roles'" link type="warning" @click="openRolePermission(row)">权限</el-button>
           <el-button v-if="config.key === 'staffs'" link type="warning" @click="openStaffRoles(row)">角色</el-button>
           <el-button v-if="isStageTaskPanel" link type="warning" @click="openMaterialPanel(row)">领料</el-button>
+          <el-button v-if="isStageTaskPanel && Number(row.status) === 1" link type="primary" @click="changeTaskStatus(row, 'pickup')">领取</el-button>
+          <el-button v-if="isStageTaskPanel && [1, 3].includes(Number(row.status))" link type="primary" @click="changeTaskStatus(row, 'start')">开工</el-button>
+          <el-button v-if="isStageTaskPanel && [3, 4].includes(Number(row.status))" link type="success" @click="changeTaskStatus(row, 'finish')">完工</el-button>
           <el-button v-if="isStageTaskPanel && Number(row.status) !== 8" link type="danger" @click="openReject(row)">驳回</el-button>
           <el-button link type="danger" @click="remove(row)">删除</el-button>
         </template>
@@ -106,7 +110,7 @@
           v-for="field in config.fields"
           :key="field.prop"
           :label="fieldLabel(field)"
-          :required="field.required"
+          :required="field.required && !isAutoCodeField(field)"
           :class="{ 'form-item-wide': isWideField(field) }"
         >
           <el-select
@@ -135,8 +139,16 @@
             style="width: 100%"
           />
 
-          <el-select v-else-if="field.type === 'select'" v-model="form[field.prop]" style="width: 100%" clearable>
-            <el-option v-for="option in field.options" :key="option.value" :label="option.label" :value="option.value" />
+          <el-select
+            v-else-if="field.type === 'select'"
+            v-model="form[field.prop]"
+            style="width: 100%"
+            clearable
+            :filterable="!!field.filterable || !!field.allowCreate"
+            :allow-create="!!field.allowCreate"
+            :default-first-option="!!field.allowCreate"
+          >
+            <el-option v-for="option in resolveOptions(field)" :key="option.value" :label="option.label" :value="option.value" />
           </el-select>
 
           <el-date-picker
@@ -151,14 +163,10 @@
           <el-input
             v-else-if="isAutoCodeField(field)"
             v-model="form[field.prop]"
-            readonly
+            disabled
             class="auto-code-input"
-            :placeholder="'系统自动生成' + fieldLabel(field)"
-          >
-            <template v-if="!editingId" #append>
-              <el-button :loading="codeGenerating" @click="fillAutoCode(field)">自动生成</el-button>
-            </template>
-          </el-input>
+            :placeholder="'由系统自动生成，无需填写'"
+          />
 
           <el-input
             v-else-if="field.type === 'textarea'"
@@ -259,7 +267,7 @@
       <p>计划：<b>{{ planLabel(rejectTask) }}</b></p>
       <p>当前工序：<b>{{ stageText(rejectTask?.processStage) }}</b></p>
       <p class="reject-tip">
-        驳回后该生产计划与本次驳回的工序都会置为「已驳回」，生产计划页与工序页会标红提示，直到计划重新下发。
+        驳回后该生产计划与本次驳回的工序都会置为「已驳回」，生产计划页与工序页会标红提示；处理完成后在生产计划页点「撤销驳回」，被驳回的工序与任务会一并恢复，已报工件数不回退。
       </p>
     </div>
     <el-input
@@ -300,8 +308,9 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { createOne, deleteOne, getPage, updateOne } from '../api/crud'
-import { confirmPickBatch, getMaterialReqs, rejectPlan } from '../api/productionPlans'
-import { generateCode } from '../api/codeRules'
+import { confirmPickBatch, getMaterialReqs, rejectPlan, pickupTask, startTask, finishTask } from '../api/productionPlans'
+import { generateWageBills } from '../api/wageReports'
+import { resolveOptions, loadOptions, enumOptions, dictOptions } from '../utils/options'
 import {
   idLookupMap, loadLookupData, lookupLabel, optionLabel as lookupOptionLabel
 } from '../api/lookups'
@@ -329,15 +338,21 @@ const activeRole = ref(null)
 const activeStaff = ref(null)
 const form = reactive({})
 const lookups = reactive({})
-const codeGenerating = ref(false)
 
 // ===== 工序任务页（裁剪/缝制/剪线/整烫/包装/质检）的领料与驳回 =====
 const STAGE_TASK_KEYS = ['cutting-tasks', 'sewing-tasks', 'trimming-tasks', 'ironing-tasks', 'packing-tasks', 'qc-tasks']
 const isStageTaskPanel = computed(() => STAGE_TASK_KEYS.includes(props.config.key))
-const STAGE_TEXT = { 1: '裁剪', 2: '缝制', 3: '剪线', 4: '整烫', 5: '包装', 6: '质检' }
-const REQ_TYPE_TEXT = { 1: '主料', 2: '辅料', 3: '补料' }
-const REQ_STATUS_TEXT = { 1: '新建', 2: '待出库', 3: '已出库', 4: '已领料', 5: '作废' }
+// 工序阶段、领料类型、领料状态的口径统一来自后端枚举与公共信息字典，页面不再写死中文。
 const REQ_STATUS_TAG = { 1: 'info', 2: 'warning', 3: 'success', 4: 'success', 5: 'info' }
+const stageOptions = computed(() => enumOptions('PROCESS_STAGE'))
+const itemTypeOptions = computed(() => dictOptions('REQ_TYPE'))
+const reqStatusOptions = computed(() => enumOptions('MATERIAL_REQ_STATUS'))
+
+// 按需从枚举/字典值集取标签文案。
+function labelOf(options, value) {
+  const hit = options.find(item => String(item.value) === String(value))
+  return hit ? hit.label : ''
+}
 
 const materialVisible = ref(false)
 const materialLoading = ref(false)
@@ -352,9 +367,9 @@ const rejectTask = ref(null)
 const rejectForm = reactive({ reason: '' })
 
 const materialTitle = computed(() => '领料信息 · ' + (materialTask.value?.taskNo || '工序任务'))
-function stageText(value) { return STAGE_TEXT[Number(value)] || '—' }
-function itemTypeText(value) { return REQ_TYPE_TEXT[Number(value)] || '—' }
-function reqStatusText(value) { return REQ_STATUS_TEXT[Number(value)] || '—' }
+function stageText(value) { return labelOf(stageOptions.value, value) || '—' }
+function itemTypeText(value) { return labelOf(itemTypeOptions.value, value) || '—' }
+function reqStatusText(value) { return labelOf(reqStatusOptions.value, value) || '—' }
 function reqTagType(value) { return REQ_STATUS_TAG[Number(value)] || 'info' }
 function numberText(value) { return Number(value || 0).toFixed(2).replace(/\.?0+$/, '') || '0' }
 function money(value) { return Number(value || 0).toFixed(2) }
@@ -381,7 +396,7 @@ const entityName = computed(() => entityNames[props.config.key] || props.config.
 const createButtonLabel = computed(() => props.config.createLabel || '新增' + entityName.value)
 const operationWidth = computed(() => props.config.detailPath
   ? 165
-  : (props.config.key === 'roles' || props.config.key === 'staffs' ? 190 : (isStageTaskPanel.value ? 260 : 135)))
+  : (props.config.key === 'roles' || props.config.key === 'staffs' ? 190 : (isStageTaskPanel.value ? 400 : 135)))
 
 const fieldLabelMap = {
   deptId: '部门', parentId: '上级部门', leaderStaffId: '负责人', staffId: '人员',
@@ -422,8 +437,16 @@ const lookupKeys = computed(() => {
 
 // 返回表单字段的显示标签，未配置时回退为字段属性名。
 const fieldLabel = field => fieldLabelMap[field.prop] || field.label.replace(/ID$/, '')
-// 判断字段是否属于需要自动生成编码的只读字段。
-const isAutoCodeField = field => props.config.autoCodeField === field.prop
+// 判断字段是否为后台自动生成的业务编码：优先取配置的 autoCodeField；
+// 未配置时，若模块有编码业务类型且表单里只有一个 *Code/*No 字段，也按自动编码处理。
+const isAutoCodeField = field => {
+  if (props.config.autoCodeField) return props.config.autoCodeField === field.prop
+  if (!props.config.codeBizType) return false
+  const codeProps = props.config.fields
+    .filter(item => /(Code|No)$/.test(item.prop) && !item.lookup)
+    .map(item => item.prop)
+  return codeProps.length === 1 && codeProps[0] === field.prop
+}
 // 判断表单字段是否应占据整行宽度。
 const isWideField = field => field.type === 'textarea' || ['remark', 'techDesc', 'requestParams'].includes(field.prop)
 // 判断字段是否为日期类型，以选择日期控件。
@@ -443,9 +466,9 @@ const lookupRecords = key => lookups[key] || []
 // 按字段关联字典格式化选项显示文本。
 const optionLabelForLookup = (key, item) => lookupOptionLabel(key, item)
 
-// 把字段枚举值转换为中文选项标签。
+// 把字段枚举值转换为中文选项标签，来源为后端枚举或公共信息字典。
 function optionLabel(column, value) {
-  const option = column.options?.find(item => item.value === value)
+  const option = resolveOptions(column).find(item => item.value === value)
   return option ? option.label : display(value)
 }
 // 按人民币格式显示金额，空值显示占位符。
@@ -587,22 +610,6 @@ function resetForm(row) {
   })
   Object.assign(form, props.config.fixedValues || {})
 }
-// 调用后端编码服务生成字段编码并回填表单。
-async function fillAutoCode(field) {
-  if (!props.config.codeBizType || codeGenerating.value) return
-  codeGenerating.value = true
-  try {
-    const response = await generateCode(props.config.codeBizType)
-    const payload = response.data?.data
-    if (!payload?.previewCode) throw new Error(response.data?.message || '生成编码失败')
-    form[field.prop] = payload.previewCode
-    ElMessage.success('已生成编码：' + payload.previewCode)
-  } catch (error) {
-    ElMessage.error(error?.response?.data?.message || error?.message || '生成编码失败')
-  } finally {
-    codeGenerating.value = false
-  }
-}
 
 // 按配置进入独立新增页或打开新增对话框。
 function openCreate() {
@@ -644,21 +651,11 @@ function onFieldChange(field, value) {
 async function afterRelationSaved() {
   await Promise.all([loadReferences(), load()])
 }
-// 校验表单后新增或修改记录，并刷新列表。
+// 校验表单后新增或修改记录，并刷新列表。编码由后端生成，前端不再预生成。
 async function save() {
-  if (props.config.codeBizType && props.config.autoCodeField) {
-    const codeField = props.config.fields.find(field => field.prop === props.config.autoCodeField)
-    if (codeField && !form[codeField.prop]) {
-      try {
-        const response = await generateCode(props.config.codeBizType)
-        form[codeField.prop] = response.data?.data?.previewCode
-      } catch (error) {
-        ElMessage.error(error?.response?.data?.message || '自动生成编码失败')
-        return
-      }
-    }
-  }
   const missing = props.config.fields
+    // 编码字段新增时由后端生成，不参与前端必填校验。
+    .filter(field => !(isAutoCodeField(field) && !editingId.value))
     .filter(field => field.required && (form[field.prop] === null || form[field.prop] === undefined || form[field.prop] === ''))
     .map(field => fieldLabel(field))
   if (missing.length) {
@@ -674,6 +671,8 @@ async function save() {
     }
     ElMessage.success(editingId.value ? '修改成功' : '新增成功')
     dialogVisible.value = false
+    // 公共信息就是全系统下拉字典，改完立即刷新选项缓存。
+    if (props.config.key === 'commons') await loadOptions(true)
     await Promise.all([loadReferences(), load()])
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || error.message || '保存失败')
@@ -787,6 +786,51 @@ async function submitReject() {
     ElMessage.error(error?.response?.data?.message || error.message || '驳回失败')
   } finally {
     rejectSaving.value = false
+  }
+}
+// 推进任务状态：领取 / 开工 / 完工，状态非法由后端拦截并返回提示。
+const TASK_ACTION_TEXT = { pickup: '领取', start: '开工', finish: '完工' }
+async function changeTaskStatus(row, action) {
+  const taskId = row?.id
+  if (!taskId) return ElMessage.warning('该任务缺少主键，无法推进状态')
+  const api = action === 'pickup' ? pickupTask : action === 'start' ? startTask : finishTask
+  if (action === 'finish') {
+    try {
+      await ElMessageBox.confirm('确认该任务已完工？完工后该工序任务将不能再报工。', '任务完工', { type: 'warning' })
+    } catch { return }
+  }
+  try {
+    const response = await api(taskId)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || (TASK_ACTION_TEXT[action] + '失败'))
+    ElMessage.success('任务已' + TASK_ACTION_TEXT[action] + '：' + (row.taskNo || taskId))
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || (TASK_ACTION_TEXT[action] + '失败'))
+  }
+}
+
+// 按月上汇总报工生成计件工资单：已存在的工资单累加计件额，已发放的不覆盖。
+async function generateWageBillsByMonth() {
+  const now = new Date()
+  const defaultPeriod = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0')
+  let period = ''
+  try {
+    const result = await ElMessageBox.prompt('按该月份汇总已审核的报工记录，生成或累计计件工资单（已发放的工资单不会被覆盖）', '按月上汇总工资单', {
+      inputValue: defaultPeriod,
+      inputPattern: /^\d{4}-(0[1-9]|1[0-2])$/,
+      inputErrorMessage: '请输入 yyyy-MM，例如 2026-11',
+      confirmButtonText: '开始汇总'
+    })
+    period = String(result.value || '').trim()
+  } catch { return }
+  try {
+    const response = await generateWageBills(period)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '汇总失败')
+    const count = response.data?.data ?? 0
+    ElMessage.success(`${period} 汇总完成，共处理 ${count} 名员工的计件工资单`)
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '汇总工资单失败')
   }
 }
 

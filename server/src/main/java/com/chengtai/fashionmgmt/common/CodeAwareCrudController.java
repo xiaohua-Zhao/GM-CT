@@ -11,7 +11,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 
 /**
  * 带业务编码自动生成能力的通用 CRUD Controller。
- * 前端未点击“自动生成”时，新增操作会在这里补齐编码并随实体保存。
+ * 业务编码一律由后台生成：新增时忽略客户端传入的编码，直接按编码规则生成并编号，
+ * 客户端只能读、不能手填，避免重号或绕过规则。
  */
 @Slf4j
 public abstract class CodeAwareCrudController<T extends BaseEntity> extends BaseCrudController<T> {
@@ -24,7 +25,7 @@ public abstract class CodeAwareCrudController<T extends BaseEntity> extends Base
     protected abstract String codeBizType();
 
     /**
-     * 读取CodeAwareCrud实体的业务编码，用于新增时判断是否需要自动生成。
+     * 读取CodeAwareCrud实体的业务编码，用于修改时保留原编码。
      */
     protected abstract String getBusinessCode(T entity);
 
@@ -34,14 +35,12 @@ public abstract class CodeAwareCrudController<T extends BaseEntity> extends Base
     protected abstract void setBusinessCode(T entity, String code);
 
     /**
-     * 新增前自动补充业务编码，再执行通用新增保存流程。
+     * 新增：忽略请求里的编码，始终由后台生成，再执行通用新增保存流程。
      */
     @Override
     @PostMapping
     public Result<T> create(@RequestBody T entity) {
-        if (!StringUtils.hasText(getBusinessCode(entity))) {
-            setBusinessCode(entity, generateCode());
-        }
+        setBusinessCode(entity, generateCode());
         return super.create(entity);
     }
 

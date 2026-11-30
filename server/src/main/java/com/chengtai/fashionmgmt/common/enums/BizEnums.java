@@ -1,0 +1,1096 @@
+package com.chengtai.fashionmgmt.common.enums;
+
+/**
+ * 全系统业务状态枚举集合。
+ * 状态类下拉一律使用这里的枚举，不再在前后端写死数字和中文名；
+ * 纯业务选项（类型、方式、类别等）由公共信息管理（t_sys_common）维护。
+ */
+public final class BizEnums {
+
+    private BizEnums() {
+    }
+
+    /** 订单状态，与 OdOrderFlowServiceImpl 的状态机保持一致。 */
+    public enum OrderStatus implements CodeEnum {
+        INITIAL(1, "初始"),
+        AUDITED(2, "已审核"),
+        PRODUCING(3, "生产中"),
+        PART_DELIVERED(4, "部分交付"),
+        DONE(5, "已完成"),
+        DELAYED(6, "延期"),
+        PAUSED(7, "暂停"),
+        CLOSED(8, "已关闭"),
+        REAUDIT(9, "待复议"),
+        SAMPLE_GENERATING(10, "样衣生成中"),
+        WAIT_PRODUCING(11, "待生产");
+
+        private final int value;
+        private final String text;
+
+        OrderStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 订单可做性评审结论。 */
+    public enum OrderReview implements CodeEnum {
+        NONE(0, "未评审"),
+        PRODUCIBLE(1, "可做"),
+        NOT_PRODUCIBLE(2, "不可做");
+
+        private final int value;
+        private final String text;
+
+        OrderReview(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 样衣状态。 */
+    public enum SampleStatus implements CodeEnum {
+        MAKING(1, "制作中"),
+        SENT(2, "已寄出"),
+        CONFIRMING(3, "客户确认中"),
+        PASSED(4, "已通过"),
+        REJECTED(5, "未通过"),
+        VOID(6, "作废");
+
+        private final int value;
+        private final String text;
+
+        SampleStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 生产计划状态。 */
+    public enum ProdPlanStatus implements CodeEnum {
+        DRAFT(1, "待下达"),
+        RELEASED(2, "已下达"),
+        PRODUCING(3, "生产中"),
+        DONE(4, "已完工"),
+        PAUSED(5, "暂停"),
+        CANCELED(6, "取消"),
+        REJECTED(7, "已驳回");
+
+        private final int value;
+        private final String text;
+
+        ProdPlanStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 工序任务状态。 */
+    public enum ProdTaskStatus implements CodeEnum {
+        DRAFT(1, "待下发"),
+        ISSUED(2, "已下发"),
+        CLAIMED(3, "组长已领取"),
+        PRODUCING(4, "生产中"),
+        DONE(5, "已完成"),
+        PAUSED(6, "暂停"),
+        CANCELED(7, "取消"),
+        REJECTED(8, "已驳回");
+
+        private final int value;
+        private final String text;
+
+        ProdTaskStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 计划内工序行状态。 */
+    public enum ProdProcessStatus implements CodeEnum {
+        WAITING(1, "待开工"),
+        RUNNING(2, "进行中"),
+        DONE(3, "已完成"),
+        REJECTED(4, "已驳回");
+
+        private final int value;
+        private final String text;
+
+        ProdProcessStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 生产工序阶段。 */
+    public enum ProcessStage implements CodeEnum {
+        CUTTING(1, "裁剪"),
+        SEWING(2, "缝制"),
+        THREAD(3, "剪线"),
+        IRONING(4, "整烫"),
+        PACKING(5, "包装"),
+        QC(6, "质检");
+
+        private final int value;
+        private final String text;
+
+        ProcessStage(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 领料单状态。 */
+    public enum MaterialReqStatus implements CodeEnum {
+        NEW(1, "新建"),
+        WAIT_OUT(2, "待出库"),
+        OUT(3, "已出库"),
+        PICKED(4, "已领料"),
+        VOID(5, "已作废");
+
+        private final int value;
+        private final String text;
+
+        MaterialReqStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 物料领用申请状态。 */
+    public enum MatRequisitionStatus implements CodeEnum {
+        WAIT_AUDIT(1, "待审"),
+        AUDITED(2, "已审"),
+        ISSUED(3, "已发料"),
+        VOID(4, "已作废");
+
+        private final int value;
+        private final String text;
+
+        MatRequisitionStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 采购订单状态。 */
+    public enum PurchaseStatus implements CodeEnum {
+        WAIT_AUDIT(1, "待审"),
+        AUDITED(2, "已审"),
+        PART_ARRIVED(3, "部分到货"),
+        ARRIVED(4, "已到货"),
+        STORED(5, "已入库"),
+        CANCELED(6, "取消");
+
+        private final int value;
+        private final String text;
+
+        PurchaseStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 采购到货单状态。 */
+    public enum ReceiptStatus implements CodeEnum {
+        WAIT_CHECK(1, "待检"),
+        PART_PASS(2, "部分合格"),
+        STORED(3, "已入库"),
+        VOID(4, "作废");
+
+        private final int value;
+        private final String text;
+
+        ReceiptStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 其他订单状态。 */
+    public enum MsOrderStatus implements CodeEnum {
+        DRAFT(1, "草稿"),
+        APPROVING(2, "审批中"),
+        RUNNING(3, "执行中"),
+        DONE(4, "已完成"),
+        CANCELED(5, "取消");
+
+        private final int value;
+        private final String text;
+
+        MsOrderStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 结算单状态。 */
+    public enum FinSettleStatus implements CodeEnum {
+        WAIT_CONFIRM(1, "待确认"),
+        CONFIRMED(2, "已确认"),
+        PART_PAID(3, "部分收付"),
+        SETTLED(4, "已结清"),
+        VOID(5, "作废");
+
+        private final int value;
+        private final String text;
+
+        FinSettleStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 收付款计划状态。 */
+    public enum FinPlanStatus implements CodeEnum {
+        UNPAID(0, "未收付"),
+        PART(1, "部分"),
+        SETTLED(2, "已结清"),
+        OVERDUE(3, "逾期");
+
+        private final int value;
+        private final String text;
+
+        FinPlanStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 资金流水审核状态。 */
+    public enum FinFlowStatus implements CodeEnum {
+        WAIT_AUDIT(1, "待审"),
+        AUDITED(2, "已审"),
+        VOID(3, "作废");
+
+        private final int value;
+        private final String text;
+
+        FinFlowStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 发票状态。 */
+    public enum FinInvoiceStatus implements CodeEnum {
+        WAIT_ISSUE(1, "待开票"),
+        ISSUED(2, "已开票"),
+        RED_REVERSED(3, "已红冲"),
+        VOID(4, "作废");
+
+        private final int value;
+        private final String text;
+
+        FinInvoiceStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 库存流水记账状态。 */
+    public enum StockFlowStatus implements CodeEnum {
+        WAIT_CONFIRM(0, "待确认"),
+        BOOKED(1, "已记账"),
+        VOID(2, "作废");
+
+        private final int value;
+        private final String text;
+
+        StockFlowStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 库存结存状态。 */
+    public enum StockStatus implements CodeEnum {
+        NORMAL(1, "正常"),
+        FROZEN(0, "冻结");
+
+        private final int value;
+        private final String text;
+
+        StockStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 仓库状态。 */
+    public enum WarehouseStatus implements CodeEnum {
+        ENABLED(1, "启用"),
+        DISABLED(0, "停用");
+
+        private final int value;
+        private final String text;
+
+        WarehouseStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 工资单状态。 */
+    public enum WageBillStatus implements CodeEnum {
+        DRAFT(1, "草稿"),
+        WAIT_LEADER(2, "待组长确认"),
+        WAIT_LABOR(3, "待劳资审核"),
+        WAIT_FINANCE(4, "待财务核对"),
+        WAIT_BOSS(5, "待老板批准"),
+        WAIT_PAY(6, "待发放"),
+        PAID(7, "已发放"),
+        REJECTED(8, "驳回"),
+        VOID(9, "作废");
+
+        private final int value;
+        private final String text;
+
+        WageBillStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 工资发放批次状态。 */
+    public enum WageBatchStatus implements CodeEnum {
+        WAIT_FINANCE(1, "待财务"),
+        CHECKED(2, "已核对"),
+        APPROVED(3, "已批准"),
+        PAYING(4, "发放中"),
+        PAID(5, "已发放"),
+        VOID(6, "作废");
+
+        private final int value;
+        private final String text;
+
+        WageBatchStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 工资发放明细状态。 */
+    public enum WageItemStatus implements CodeEnum {
+        WAIT_PAY(1, "待发放"),
+        PAID(2, "已发放"),
+        FAILED(3, "失败");
+
+        private final int value;
+        private final String text;
+
+        WageItemStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 计件报工批次状态。 */
+    public enum PieceReportStatus implements CodeEnum {
+        WAIT_AUDIT(1, "待审批"),
+        AUDITED(2, "已审批"),
+        SETTLED(3, "已结算"),
+        REJECTED(4, "驳回");
+
+        private final int value;
+        private final String text;
+
+        PieceReportStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 设备状态。 */
+    public enum DeviceStatus implements CodeEnum {
+        IN_USE(1, "在用"),
+        IDLE(2, "闲置"),
+        REPAIRING(3, "维修"),
+        LENT(4, "借出"),
+        SCRAPPED(5, "报废");
+
+        private final int value;
+        private final String text;
+
+        DeviceStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 设备日志状态。 */
+    public enum DeviceLogStatus implements CodeEnum {
+        DONE(1, "完成"),
+        PROCESSING(2, "处理中"),
+        VOID(3, "作废");
+
+        private final int value;
+        private final String text;
+
+        DeviceLogStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 员工状态。 */
+    public enum StaffStatus implements CodeEnum {
+        PROBATION(1, "试用"),
+        ACTIVE(2, "在职"),
+        RESIGNED(3, "离职"),
+        DISABLED(4, "停用");
+
+        private final int value;
+        private final String text;
+
+        StaffStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 部门状态。 */
+    public enum DeptStatus implements CodeEnum {
+        ENABLED(1, "启用"),
+        PENDING(2, "待生效"),
+        REVOKED(3, "已撤销"),
+        DISABLED(0, "停用");
+
+        private final int value;
+        private final String text;
+
+        DeptStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 通用启用/停用状态。 */
+    public enum EnableStatus implements CodeEnum {
+        ENABLED(1, "启用"),
+        DISABLED(0, "停用");
+
+        private final int value;
+        private final String text;
+
+        EnableStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 款式状态。 */
+    public enum StyleStatus implements CodeEnum {
+        ON_SALE(1, "在售"),
+        DEVELOPING(2, "开发中"),
+        DISCONTINUED(0, "停产");
+
+        private final int value;
+        private final String text;
+
+        StyleStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 供应商合作状态。 */
+    public enum SupplierStatus implements CodeEnum {
+        COOPERATING(1, "合作"),
+        ELIMINATED(2, "淘汰"),
+        DISABLED(0, "停用");
+
+        private final int value;
+        private final String text;
+
+        SupplierStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 单位合作状态。 */
+    public enum UnitStatus implements CodeEnum {
+        COOPERATING(1, "合作"),
+        BLACKLIST(2, "黑名单"),
+        DISABLED(0, "停用");
+
+        private final int value;
+        private final String text;
+
+        UnitStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 受托加工单状态。 */
+    public enum OcInStatus implements CodeEnum {
+        WAIT_ACCEPT(1, "待接单"),
+        ACCEPTED(2, "已接单"),
+        PRODUCING(3, "生产中"),
+        DELIVERED(4, "已交付"),
+        SETTLED(5, "结算完成"),
+        CANCELED(6, "取消");
+
+        private final int value;
+        private final String text;
+
+        OcInStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 委外加工单状态。 */
+    public enum OcOutStatus implements CodeEnum {
+        WAIT_SEND(1, "待发出"),
+        SENT(2, "已发出"),
+        PROCESSING(3, "加工中"),
+        BACK(4, "已回货"),
+        SETTLED(5, "结算完成"),
+        CANCELED(6, "取消");
+
+        private final int value;
+        private final String text;
+
+        OcOutStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 委外排产执行状态。 */
+    public enum ScheduleStatus implements CodeEnum {
+        PENDING(0, "未执行"),
+        EXECUTED(1, "已执行"),
+        OVERDUE(2, "逾期");
+
+        private final int value;
+        private final String text;
+
+        ScheduleStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 发货单状态。 */
+    public enum DeliveryStatus implements CodeEnum {
+        DRAFT(1, "草稿"),
+        OUT(2, "已出库"),
+        SENT(3, "已发出"),
+        SIGNED(4, "已签收"),
+        ABNORMAL(5, "异常"),
+        VOID(6, "作废");
+
+        private final int value;
+        private final String text;
+
+        DeliveryStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 质检录入状态。 */
+    public enum QcRecordStatus implements CodeEnum {
+        DRAFT(1, "草稿"),
+        SUBMITTED(2, "已提交"),
+        VOID(3, "作废");
+
+        private final int value;
+        private final String text;
+
+        QcRecordStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 返修单状态。 */
+    public enum RepairStatus implements CodeEnum {
+        WAIT_REPAIR(1, "待返修"),
+        REPAIRING(2, "返修中"),
+        DONE(3, "已完工"),
+        SCRAPPED(4, "判报废");
+
+        private final int value;
+        private final String text;
+
+        RepairStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 质检结果状态（工序任务 qc_status）。 */
+    public enum QcStatus implements CodeEnum {
+        NONE(0, "未检"),
+        WAIT_CHECK(1, "待检"),
+        PASSED(2, "已检合格"),
+        FAILED(3, "已检不合格"),
+        REPAIRING(4, "返修中");
+
+        private final int value;
+        private final String text;
+
+        QcStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 样衣客户确认结果。 */
+    public enum SampleConfirmResult implements CodeEnum {
+        WAIT(0, "待确认"),
+        PASSED(1, "通过"),
+        REJECTED(2, "不通过");
+
+        private final int value;
+        private final String text;
+
+        SampleConfirmResult(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 任务拆分子行状态。 */
+    public enum TaskSubStatus implements CodeEnum {
+        WAIT(1, "待生产"),
+        PRODUCING(2, "生产中"),
+        DONE(3, "已完成");
+
+        private final int value;
+        private final String text;
+
+        TaskSubStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+
+    /** 人员/角色/部门类关系状态。 */
+    public enum RelationStatus implements CodeEnum {
+        ACTIVE(1, "有效"),
+        RELEASED(0, "已解除");
+
+        private final int value;
+        private final String text;
+
+        RelationStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+    }
+}

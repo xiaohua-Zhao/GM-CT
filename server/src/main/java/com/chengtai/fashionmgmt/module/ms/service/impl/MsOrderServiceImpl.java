@@ -40,9 +40,8 @@ public class MsOrderServiceImpl extends AbstractBaseService<MsOrderMapper, MsOrd
         log.info("[MS_ORDER][CREATE][IN] class={} method={} request={}", "MsOrderServiceImpl", "create", logJson.toJson(request));
         request.setId(null);
         normalize(request);
-        if (!StringUtils.hasText(request.getMiscNo())) {
-            request.setMiscNo(codeGeneratorService.generate("MISC").getPreviewCode());
-        }
+        // 其他单号一律后台生成，忽略客户端传入值。
+        request.setMiscNo(codeGeneratorService.generate("MISC").getPreviewCode());
         validate(request, true);
         if (mapper.countByMiscNo(request.getMiscNo(), null) > 0) {
             throw new BusinessValidationException("其他单号已存在：" + request.getMiscNo());

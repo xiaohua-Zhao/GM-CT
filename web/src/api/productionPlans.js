@@ -7,6 +7,10 @@ export const getPlanPage = params => getPage('/pl/plans', params)
 export const getEligibleOrders = params => http.get('/pl/plans/eligible-orders', { params })
 // 查询生产计划下的工序任务。
 export const getPlanTasks = prodPlanId => http.get('/pl/tasks/by-plan/' + prodPlanId)
+// 任务状态推进：领取（待下发→组长已领取）、开工（→生产中）、完工（→已完成）。
+export const pickupTask = taskId => http.post('/pl/tasks/' + taskId + '/pickup')
+export const startTask = taskId => http.post('/pl/tasks/' + taskId + '/start')
+export const finishTask = taskId => http.post('/pl/tasks/' + taskId + '/finish')
 // 查询生产计划下的领料单（同一 req_no 的多行明细聚合成一张单）。
 export const getMaterialReqs = prodPlanId => http.get('/pl/plans/' + prodPlanId + '/material-reqs')
 // 按订单款式用料生成领料明细模板。
@@ -22,6 +26,8 @@ export const confirmPickBatch = (prodPlanId, reqNos) =>
 // 工序组长驳回生产计划：计划与当前工序同步置驳回，原因必填。
 export const rejectPlan = (prodPlanId, data) =>
   http.post('/pl/plans/' + prodPlanId + '/reject', data)
+// 撤销驳回：计划回到驳回前的状态（未下发回到待下发，已下发回到已下发待生产），驳回的工序与任务一并恢复。
+export const reopenPlan = prodPlanId => http.post('/pl/plans/' + prodPlanId + '/reopen')
 // 作废领料单。
 export const voidMaterialReq = (prodPlanId, reqNo) =>
   http.post('/pl/plans/' + prodPlanId + '/material-reqs/void', null, { params: { reqNo } })

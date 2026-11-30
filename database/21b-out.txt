@@ -1,0 +1,7 @@
+mysql: [Warning] Using a password on the command line interface can be insecure.
+dept_id	dept_name	leader_staff_id
+1	生产部	8
+2	业务部	3
+3	财务部	2
+5	1111	11
+6	3333	NULL

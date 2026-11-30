@@ -1,0 +1,6 @@
+mysql: [Warning] Using a password on the command line interface can be insecure.
+req_no	seq_no	req_type	item_type	part	qty_req	status
+MR20261130003	1	1	1	整件	11.00	1
+MR20261130002	1	1	1	整件	60.00	4
+MR20261130001	2	2	2	整件	100.00	4
+MR20261130001	1	1	1	整件	120.00	4

@@ -18,7 +18,7 @@
         </div>
         <div class="grid3">
           <el-form-item label="采购单号" prop="poNo">
-            <el-input v-model="order.poNo" readonly class="auto-code-input"/>
+            <el-input v-model="order.poNo" disabled class="auto-code-input" placeholder="由系统自动生成" />
           </el-form-item>
           <el-form-item label="供应商" prop="supplierId">
             <el-select v-model="order.supplierId" filterable style="width:100%">
@@ -228,7 +228,7 @@
       <el-form :model="planForm" label-position="left" label-width="110px">
         <div class="grid2">
           <el-form-item label="计划单号">
-            <el-input v-model="planForm.planNo"/>
+            <el-input v-model="planForm.planNo" disabled placeholder="由系统自动生成，无需填写" />
           </el-form-item>
           <el-form-item label="节点序号">
             <el-input-number v-model="planForm.seqNo" :min="1" style="width:100%"/>
@@ -263,10 +263,11 @@
 </template>
 
 <script setup>
-import {onMounted, reactive, ref} from 'vue'
+import {computed, onMounted, reactive, ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {loadLookupData, lookupDefinitions} from '../api/lookups'
+import {dictOptions, enumOptions} from '../utils/options'
 import {
   getPurchaseOrder,
   updatePurchaseOrder,
@@ -286,27 +287,12 @@ const order = reactive({}), items = ref([]), plans = ref([]), invoices = ref([])
     staffOptions = ref([]), deptOptions = ref([]), materialOptions = ref([]), salesOrders = ref([])
 const itemDialog = ref(false), planDialog = ref(false), itemEditingId = ref(null), planEditingId = ref(null),
     itemForm = reactive({}), planForm = reactive({})
-const purchaseTypeOptions = [{label: '面料', value: 1}, {label: '辅料', value: 2}, {
-  label: '包装',
-  value: 3
-}, {label: '外协', value: 4}]
-const purchaseStatusOptions = [{label: '待审', value: 1}, {label: '已审', value: 2}, {
-  label: '部分到货',
-  value: 3
-}, {label: '已到货', value: 4}, {label: '已入库', value: 5}, {label: '取消', value: 6}]
-const planNodeOptions = [{label: '预付款', value: 1}, {label: '到货款', value: 2}, {
-  label: '尾款',
-  value: 3
-}, {label: '补款', value: 4}, {label: '质保金', value: 5}, {label: '其他', value: 6}]
-const planStatusOptions = [{label: '未付', value: 0}, {label: '部分', value: 1}, {
-  label: '已结清',
-  value: 2
-}, {label: '逾期', value: 3}]
-const invoiceTypeOptions = [{label: '销项发票', value: 1}, {label: '进项发票', value: 2}]
-const invoiceStatusOptions = [{label: '待开票', value: 1}, {label: '已开票', value: 2}, {
-  label: '已红冲',
-  value: 3
-}, {label: '作废', value: 4}]
+const purchaseTypeOptions = computed(() => dictOptions('PURCHASE_TYPE'))
+const purchaseStatusOptions = computed(() => enumOptions('PURCHASE_STATUS'))
+const planNodeOptions = computed(() => dictOptions('FIN_PLAN_NODE'))
+const planStatusOptions = computed(() => enumOptions('FIN_PLAN_STATUS'))
+const invoiceTypeOptions = computed(() => dictOptions('INVOICE_TYPE'))
+const invoiceStatusOptions = computed(() => enumOptions('FIN_INVOICE_STATUS'))
 const rules = {
   poNo: [{required: true, message: '请输入采购单号', trigger: 'blur'}],
   supplierId: [{required: true, message: '请选择供应商', trigger: 'change'}],

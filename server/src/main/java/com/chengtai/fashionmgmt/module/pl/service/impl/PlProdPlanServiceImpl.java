@@ -8,6 +8,8 @@ import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
 import com.chengtai.fashionmgmt.module.od.service.OdOrderFlowService;
@@ -89,6 +91,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
     private final BusinessLogJson logJson;
     private final OdOrderFlowService orderFlowService;
     private final OdOrderMapper orderMapper;
+    private final CtDeptMapper deptMapper;
 
     /**
      * 分页查询可创建生产计划的订单。
@@ -120,9 +123,8 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         request.setReleaseBy(null);
         request.setReleaseTime(null);
         normalize(request);
-        if (!StringUtils.hasText(request.getProdPlanNo())) {
-            request.setProdPlanNo(codeGeneratorService.generate("PROD_PLAN").getPreviewCode());
-        }
+        // 生产计划单号一律后台生成，忽略客户端传入值。
+        request.setProdPlanNo(codeGeneratorService.generate("PROD_PLAN").getPreviewCode());
         validate(request, true);
         if (mapper.countByPlanNo(request.getProdPlanNo(), null) > 0) {
             throw new BusinessValidationException("生产计划单号已存在：" + request.getProdPlanNo());
@@ -298,7 +300,9 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
                 flow.setItemId(row.getMaterialId());
                 flow.setItemCode(row.getMaterialCode());
                 flow.setItemName(materialLabel(row));
-                flow.setColor(row.getColor());
+                // 材料无颜色/尺码时写空串，避免 NOT NULL 列插入失败。
+                flow.setColor(row.getColor() == null ? "" : row.getColor());
+                flow.setSize("");
                 flow.setUnit(row.getUnit());
                 flow.setQty(qty);
                 flow.setPrice(price);
@@ -359,9 +363,23 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (status != null && (status == PLAN_STATUS_FINISHED || status == PLAN_STATUS_CANCELED)) {
             throw new BusinessValidationException("已完工或已取消的生产计划不能驳回");
         }
+        if (status != null && status == PLAN_STATUS_REJECTED) {
+            throw new BusinessValidationException("该计划已是驳回状态，如需继续请先撤销驳回");
+        }
         Integer stage = processStage != null ? processStage : plan.getProdProcess();
         if (stage == null || stage < 1 || stage > 6) {
             throw new BusinessValidationException("驳回工序不合法");
+        }
+        // 已有报工进度的工序不允许驳回：驳回会把工序行/任务覆盖成驳回态，已报工和已领料的数据就对不上，
+        // 这类情况应走计划取消或重排，而不是"驳回"。
+        BigDecimal done = BigDecimal.ZERO;
+        for (PlPlanProcess row : planProcessMapper.selectList(new QueryWrapper<PlPlanProcess>()
+                .eq("prod_plan_id", prodPlanId).eq("process_stage", stage).eq("is_del", 0))) {
+            done = done.add(zero(row.getQtyDone()));
+        }
+        if (done.signum() > 0) {
+            throw new BusinessValidationException("该工序已报工 " + done.stripTrailingZeros().toPlainString()
+                    + " 件，不能驳回；如需终止请取消计划或重排");
         }
         Long userId = currentUserId();
         String now = LocalDateTime.now().format(DT);
@@ -380,6 +398,49 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         log.info("[PL_PROD_PLAN][REJECT] planId={} planNo={} stage={} by={} reason={}",
                 prodPlanId, plan.getProdPlanNo(), stage, userId, text);
         return plan;
+    }
+
+    /**
+     * 撤销驳回：把计划拉回可生产状态，并按实际进度还原该计划的工序行与工序任务。
+     * <p>
+     * 已下达过的计划回"待生产 2"，从未下达过的回"待下发 1"；
+     * 驳回时覆盖掉的状态按 qty_done / qty_plan 重新算回 1/2/3 与 1/4/5，不再丢失进度。
+     */
+    @Override
+    @Transactional
+    public PlProdPlan reopen(Long prodPlanId) {
+        PlProdPlan plan = findById(prodPlanId);
+        if (plan == null) {
+            throw new BusinessValidationException("生产计划不存在");
+        }
+        if (!Integer.valueOf(PLAN_STATUS_REJECTED).equals(plan.getStatus())) {
+            throw new BusinessValidationException("只有已驳回的生产计划可以撤销驳回");
+        }
+        mapper.markReopened(prodPlanId);
+        planProcessMapper.restoreByPlan(prodPlanId);
+        taskMapper.restoreByPlan(prodPlanId);
+        PlProdPlan reopened = findById(prodPlanId);
+        log.info("[PL_PROD_PLAN][REOPEN] planId={} planNo={} status={}",
+                prodPlanId, reopened == null ? null : reopened.getProdPlanNo(),
+                reopened == null ? null : reopened.getStatus());
+        return reopened;
+    }
+
+    /** 工序对应的车间组编码：裁剪/整烫→裁剪整烫组，缝制→缝制车缝组，剪线/包装→剪线包装组，质检→质检组。 */
+    private Long resolveStageDept(Integer stage, Long fallbackDeptId) {
+        String code = switch (stage == null ? 0 : stage) {
+            case 1, 4 -> "D1-01";
+            case 2 -> "D1-02";
+            case 3, 5 -> "D1-03";
+            case 6 -> "D1-04";
+            default -> null;
+        };
+        if (code == null) {
+            return fallbackDeptId;
+        }
+        CtDept dept = deptMapper.selectOne(new QueryWrapper<CtDept>()
+                .eq("dept_code", code).eq("is_del", 0).last("LIMIT 1"));
+        return dept == null || dept.getId() == null ? fallbackDeptId : dept.getId();
     }
 
     /** 按当前分页和关键字查询未删除的生产计划。 */
@@ -496,7 +557,8 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             task.setTaskNo(codeGeneratorService.generate("PROD_TASK").getPreviewCode());
             task.setSeqNo(1);
             task.setProcessStage(stage);
-            task.setDeptId(plan.getDeptId());
+            // 执行组按工序落到具体车间组（裁剪整烫/缝制车缝/剪线包装/质检），拿不到才回落到计划部门。
+            task.setDeptId(resolveStageDept(stage, plan.getDeptId()));
             task.setStatus(PLAN_STATUS_INITIAL);
             task.setQtyPlan(plan.getProdQty());
             task.setQtyDone(BigDecimal.ZERO);

@@ -60,4 +60,11 @@ public interface PlProdPlanService extends BaseService<PlProdPlan> {
      * @param reason       驳回原因，必填，最多 200 字
      */
     PlProdPlan reject(Long prodPlanId, Integer processStage, String reason);
+
+    /**
+     * 撤销驳回：计划回到待下发/待生产，该计划的工序行与工序任务按实际进度还原。
+     *
+     * @param prodPlanId 生产计划 ID
+     */
+    PlProdPlan reopen(Long prodPlanId);
 }

@@ -88,8 +88,16 @@
             :step="inputStep(field)"
             style="width: 100%"
           />
-          <el-select v-else-if="field.type === 'select'" v-model="form[field.prop]" style="width: 100%">
-            <el-option v-for="option in field.options" :key="option.value" :label="option.label" :value="option.value" />
+          <el-select
+            v-else-if="field.type === 'select'"
+            v-model="form[field.prop]"
+            style="width: 100%"
+            clearable
+            :filterable="!!field.filterable || !!field.allowCreate"
+            :allow-create="!!field.allowCreate"
+            :default-first-option="!!field.allowCreate"
+          >
+            <el-option v-for="option in resolveOptions(field)" :key="option.value" :label="option.label" :value="option.value" />
           </el-select>
           <el-input v-else-if="field.type === 'textarea'" v-model="form[field.prop]" type="textarea" :rows="3" />
           <el-input v-else v-model="form[field.prop]" />
@@ -109,6 +117,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { createOne, deleteOne, getPage, updateOne } from '../api/crud'
 import http from '../api/http'
+import { resolveOptions } from '../utils/options'
 
 const props = defineProps({
   config: { type: Object, required: true }
@@ -129,9 +138,9 @@ const form = reactive({})
 function display(value) {
   return value === null || value === undefined || value === '' ? '—' : value
 }
-// 把字段枚举值转换为中文选项标签。
+// 把字段枚举值转换为中文选项标签，来源为后端枚举或公共信息字典。
 function optionLabel(column, value) {
-  const option = column.options?.find(item => item.value === value)
+  const option = resolveOptions(column).find(item => item.value === value)
   return option ? option.label : display(value)
 }
 // 按人民币格式显示金额，空值显示占位符。

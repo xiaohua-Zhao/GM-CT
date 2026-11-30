@@ -63,6 +63,7 @@ import { Lock, User } from '@element-plus/icons-vue'
 import logoFull from '../assets/chengtai-logo-full.png'
 import { login } from '../api/auth'
 import { saveAuth } from '../utils/auth'
+import { loadOptions } from '../utils/options'
 
 const route = useRoute()
 const router = useRouter()
@@ -86,6 +87,7 @@ async function submit() {
     const payload = response.data?.data
     if (!payload?.accessToken) throw new Error(response.data?.message || '登录失败')
     saveAuth(payload, remember.value)
+    await loadOptions(true)
     ElMessage.success('登录成功')
     const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
       ? route.query.redirect

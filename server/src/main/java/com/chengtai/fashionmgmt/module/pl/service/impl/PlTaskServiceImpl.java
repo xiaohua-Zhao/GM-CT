@@ -41,9 +41,8 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         log.info("[PL_TASK][CREATE][IN] class={} method={} request={}", "PlTaskServiceImpl", "create", logJson.toJson(request));
         request.setId(null);
         normalize(request);
-        if (!StringUtils.hasText(request.getTaskNo())) {
-            request.setTaskNo(codeGeneratorService.generate("PROD_TASK").getPreviewCode());
-        }
+        // 任务号一律后台生成，忽略客户端传入值。
+        request.setTaskNo(codeGeneratorService.generate("PROD_TASK").getPreviewCode());
         validate(request, true);
         if (mapper.countByTaskNo(request.getTaskNo(), null) > 0) {
             throw new BusinessValidationException("工序任务号已存在：" + request.getTaskNo());
@@ -144,6 +143,72 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         log.info("[PL_TASK][DELETE][OUT] class={} method={} id={} success={}",
                 "PlTaskServiceImpl", "delete", id, success);
         return success;
+    }
+
+    /**
+     * 组长领取任务：只允许待下发状态领取，其余状态提示当前进度。
+     */
+    @Override
+    @Transactional
+    public PlTask pickup(Long taskId) {
+        PlTask task = requireTask(taskId);
+        if (Integer.valueOf(8).equals(task.getStatus())) {
+            throw new BusinessValidationException("该任务已被驳回，请先在计划页撤销驳回");
+        }
+        if (!Integer.valueOf(1).equals(task.getStatus())) {
+            throw new BusinessValidationException("该任务已领取或已开工，无需重复领取");
+        }
+        mapper.updateStatus(taskId, 3, null);
+        log.info("[PL_TASK][PICKUP] taskId={} taskNo={}", taskId, task.getTaskNo());
+        return findById(taskId);
+    }
+
+    /**
+     * 开工：待下发可直接开工（视为同时领取），已领取则推进到生产中。
+     */
+    @Override
+    @Transactional
+    public PlTask start(Long taskId) {
+        PlTask task = requireTask(taskId);
+        if (Integer.valueOf(8).equals(task.getStatus())) {
+            throw new BusinessValidationException("该任务已被驳回，不能开工");
+        }
+        if (Integer.valueOf(5).equals(task.getStatus())) {
+            throw new BusinessValidationException("该任务已完成，不能重复开工");
+        }
+        mapper.updateStatus(taskId, 4, null);
+        log.info("[PL_TASK][START] taskId={} taskNo={}", taskId, task.getTaskNo());
+        return findById(taskId);
+    }
+
+    /**
+     * 完工：生产中或已领取可确认完工，写实际完成时间；完成量仍以报工累计为准。
+     */
+    @Override
+    @Transactional
+    public PlTask finish(Long taskId) {
+        PlTask task = requireTask(taskId);
+        if (Integer.valueOf(5).equals(task.getStatus())) {
+            throw new BusinessValidationException("该任务已是完成状态");
+        }
+        if (Integer.valueOf(8).equals(task.getStatus())) {
+            throw new BusinessValidationException("该任务已被驳回，不能完工");
+        }
+        String now = java.time.LocalDateTime.now()
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        mapper.updateStatus(taskId, 5, now);
+        log.info("[PL_TASK][FINISH] taskId={} taskNo={} qtyDone={} qtyPlan={}",
+                taskId, task.getTaskNo(), task.getQtyDone(), task.getQtyPlan());
+        return findById(taskId);
+    }
+
+    /** 查询并校验任务存在。 */
+    private PlTask requireTask(Long taskId) {
+        PlTask task = findById(taskId);
+        if (task == null) {
+            throw new BusinessValidationException("工序任务不存在");
+        }
+        return task;
     }
 
     /**

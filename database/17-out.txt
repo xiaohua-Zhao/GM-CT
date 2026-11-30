@@ -1,0 +1,9 @@
+mysql: [Warning] Using a password on the command line interface can be insecure.
+prod_plan_id	process_stage	seq_no	process_name	qty_plan	qty_done	price
+2	1	1	裁剪	0.00	0.00	0.0000
+5	2	1	上领缝合	100.00	40.00	0.9000
+5	2	2	上袖缝合	100.00	40.00	0.8000
+5	2	3	侧缝合缝	100.00	40.00	0.7000
+6	2	1	上领缝合	50.00	0.00	0.9000
+6	2	2	上袖缝合	50.00	0.00	0.8000
+6	2	3	侧缝合缝	50.00	0.00	0.7000
