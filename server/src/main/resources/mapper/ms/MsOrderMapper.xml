@@ -38,7 +38,8 @@
             attach_count=#{entity.attachCount},
             remark=#{entity.remark},
             updated_at=NOW()
-        WHERE ms_order_id=#{entity.id} AND is_del=0
+        WHERE ms_order_id = #{entity.id}
+          AND is_del = 0
     </update>
 
     <select id="countByMiscNo" resultType="int">
@@ -51,16 +52,22 @@
         UPDATE ct_gm.t_ms_order
         SET amount=(SELECT COALESCE(SUM(amount), 0)
                     FROM ct_gm.t_ms_order_item
-                    WHERE ms_order_id=#{msOrderId} AND is_del=0),
+                    WHERE ms_order_id = #{msOrderId}
+                      AND is_del = 0),
             amount_tax=ROUND((SELECT COALESCE(SUM(amount), 0)
                               FROM ct_gm.t_ms_order_item
-                              WHERE ms_order_id=#{msOrderId} AND is_del=0) * (1 + tax_rate), 2),
+                              WHERE ms_order_id = #{msOrderId}
+                                AND is_del = 0) * (1 + tax_rate), 2),
             updated_at=NOW()
-        WHERE ms_order_id=#{msOrderId} AND is_del=0
+        WHERE ms_order_id = #{msOrderId}
+          AND is_del = 0
     </update>
 
     <update id="logicalDelete">
-        UPDATE ct_gm.t_ms_order SET is_del=1, updated_at=NOW()
-        WHERE ms_order_id=#{msOrderId} AND is_del=0
+        UPDATE ct_gm.t_ms_order
+        SET is_del=1,
+            updated_at=NOW()
+        WHERE ms_order_id = #{msOrderId}
+          AND is_del = 0
     </update>
 </mapper>

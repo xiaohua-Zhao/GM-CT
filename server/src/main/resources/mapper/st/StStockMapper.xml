@@ -7,9 +7,9 @@
         SELECT s.*, s.stock_id AS id
         FROM ct_gm.t_st_stock s
         WHERE s.is_del = 0
-          AND s.item_type = 1
-          AND s.warehouse_id = #{warehouseId}
-          AND s.item_id = #{materialId}
+        AND s.item_type = 1
+        AND s.warehouse_id = #{warehouseId}
+        AND s.item_id = #{materialId}
         <choose>
             <when test="color != null and color != ''">
                 AND color = #{color}
@@ -37,9 +37,9 @@
         SELECT s.*, s.stock_id AS id
         FROM ct_gm.t_st_stock s
         WHERE s.is_del = 0
-          AND s.warehouse_id = #{warehouseId}
-          AND s.item_type = #{itemType}
-          AND s.item_id = #{itemId}
+        AND s.warehouse_id = #{warehouseId}
+        AND s.item_type = #{itemType}
+        AND s.item_id = #{itemId}
         <choose>
             <when test="color != null and color != ''">
                 AND s.color = #{color}
@@ -54,7 +54,7 @@
     <!-- 入库确认：原子增加现存数量并刷新最后入库日。 -->
     <update id="increaseOnHand">
         UPDATE ct_gm.t_st_stock
-        SET qty_on_hand = qty_on_hand + #{qty},
+        SET qty_on_hand  = qty_on_hand + #{qty},
             last_in_date = CURDATE(),
             updated_at   = NOW()
         WHERE stock_id = #{stockId}
