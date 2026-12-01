@@ -33,7 +33,7 @@
       <el-table v-loading="loading" :data="rows" border stripe row-key="id">
         <el-table-column label="订单号" width="155"><template #default="{ row }"><el-button link type="primary" @click="router.push('/orders/' + row.id)">{{ row.orderNo }}</el-button></template></el-table-column>
         <el-table-column label="状态" width="125">
-          <template #default="{ row }"><el-tag :type="statusType(row.status)" effect="light">{{ optionText(statusOptions, row.status) }}</el-tag></template>
+          <template #default="{ row }"><StatusTag flow="ORDER" :value="row.status" /></template>
         </el-table-column>
         <el-table-column label="客户" width="160">
           <template #default="{ row }">{{ unitLabel(row.unitId) }}</template>
@@ -72,12 +72,16 @@
         <el-table-column prop="delayDays" label="逾期天数" width="95" />
         <el-table-column label="操作" fixed="right" width="390" align="center">
           <template #default="{ row }">
-            <el-button v-if="row.status === 1 || row.status === 9" link type="warning" @click="openAudit(row)">{{ row.status === 9 ? '重新审核' : '订单审核' }}</el-button>
-            <el-button v-if="(row.status === 1 || row.status === 2) && row.reviewResult !== 1" link type="primary" @click="openReview(row)">可做性评审</el-button>
-            <el-button v-if="row.status === 2" link type="primary" @click="openSamples(row)">制作样衣</el-button>
-            <el-button v-if="row.status === 11" link type="primary" @click="openPlan(row)">生产计划</el-button>
-            <el-button v-if="row.status !== 5 && row.status !== 8" link type="danger" @click="openClose(row)">关闭订单</el-button>
-            <span v-if="row.status === 5 || row.status === 8">—</span>
+            <!-- 按钮何时出现由 config/flowRules.js 的 ORDER 规则决定，页面只负责动作实现 -->
+            <el-button
+              v-for="action in rowActions(row)"
+              :key="action.key"
+              link
+              :type="action.btn"
+              :disabled="action.disabled"
+              @click="handlers[action.key]?.(row)"
+            >{{ action.text }}</el-button>
+            <span v-if="!rowActions(row).length">—</span>
           </template>
         </el-table-column>
       </el-table>
@@ -132,6 +136,8 @@ import { ElMessage } from 'element-plus'
 import { auditOrder, closeOrderFlow, createOrderProductionPlan, createOrderSamples, getOrderFlow, getOrderList, reviewOrderFlow } from '../api/orderDetail'
 import { loadLookupData } from '../api/lookups'
 import { dictOptions, enumOptions } from '../utils/options'
+import StatusTag from '../components/StatusTag.vue'
+import { actionsOf } from '../config/flowRules'
 
 const router = useRouter()
 const loading = ref(false)
@@ -164,6 +170,11 @@ const closeVisible = ref(false)
 const closing = ref(false)
 const closingRow = ref(null)
 const closeForm = reactive({ closeReasonType: 3, closeReason: '' })
+
+// 动作实现表：key 与 config/flowRules.js 中 ORDER 的 actions[].key 一一对应。
+// 按钮的显示状态、文案、颜色都由规则文件决定，这里只放「点了做什么」。
+const handlers = { audit: openAudit, review: openReview, samples: openSamples, plan: openPlan, close: openClose }
+const rowActions = row => actionsOf('ORDER', row)
 
 // 按当前筛选条件加载订单分页数据。
 async function load() {
@@ -201,8 +212,6 @@ function money(value) { return value == null ? '¥0.00' : '¥' + Number(value).t
 function percent(value) { return (Number(value || 0) * 100).toFixed(2) + '%' }
 // 返回毛利显示颜色。
 function profitClass(value) { return Number(value || 0) < 0 ? 'profit-loss' : Number(value || 0) === 0 ? 'profit-even' : 'profit-good' }
-// 返回订单状态标签颜色。
-function statusType(status) { return ({ 1: 'info', 2: 'warning', 3: 'primary', 4: 'warning', 5: 'success', 6: 'danger', 7: 'warning', 8: 'danger', 9: 'warning', 10: 'primary', 11: 'warning' })[status] || 'info' }
 // 打开订单审核弹框。
 function openAudit(row) { actionRow.value = row; auditForm.auditResult = 'pass'; auditForm.auditRemark = ''; auditVisible.value = true }
 // 提交订单审核并刷新列表。

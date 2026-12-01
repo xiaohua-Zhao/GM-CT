@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.chengtai.fashionmgmt.module.ms.mapper.MsOrderItemMapper">
+    <!--
+        【模块】其他出入库单据（ms）明细行
+        【表】t_ms_order_item
+        【说明】单据保存时整表替换：先逻辑删除旧行再按新行号插入；行号在同一单据内唯一。
+    -->
+    <!-- 用途：新增单据明细行，created_by 由业务层传入。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
         INSERT INTO ct_gm.t_ms_order_item(dept_id, ms_order_id, seq_no, item_name, spec, unit, qty,
                                           price, amount, asset_flag, use_dept_id, remark,
@@ -10,6 +16,7 @@
                 #{entity.useDeptId}, #{entity.remark}, NOW(), NOW(), #{createdBy}, 0)
     </insert>
 
+    <!-- 用途：覆盖更新明细业务字段，主键 ms_order_item_id。 -->
     <update id="updateBusiness">
         UPDATE ct_gm.t_ms_order_item
         SET dept_id=#{entity.deptId},
@@ -28,12 +35,14 @@
           AND is_del = 0
     </update>
 
+    <!-- 用途：同一单据内行号唯一性校验。 -->
     <select id="countBySeqNo" resultType="int">
         SELECT COUNT(*) FROM ct_gm.t_ms_order_item
         WHERE ms_order_id=#{msOrderId} AND seq_no=#{seqNo} AND is_del=0
         <if test="excludeId != null">AND ms_order_item_id != #{excludeId}</if>
     </select>
 
+    <!-- 用途：取当前最大行号 +1 作为新行号。 -->
     <select id="nextSeqNo" resultType="int">
         SELECT COALESCE(MAX(seq_no), 0) + 1
         FROM ct_gm.t_ms_order_item
@@ -41,6 +50,7 @@
           AND is_del = 0
     </select>
 
+    <!-- 用途：逻辑删除单行明细。 -->
     <update id="logicalDelete">
         UPDATE ct_gm.t_ms_order_item
         SET is_del=1,
@@ -49,6 +59,7 @@
           AND is_del = 0
     </update>
 
+    <!-- 用途：单据被删时级联逻辑删除其全部明细。 -->
     <update id="logicalDeleteByMsOrderId">
         UPDATE ct_gm.t_ms_order_item
         SET is_del=1,

@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper">
+    <!--
+        【模块】销售订单（od）主表与状态流转
+        【表】t_od_order、t_od_order_status_log
+        【说明】商务审核与可做性评审是两个独立环节：updateReviewXxx 写 review_*，
+                updateAuditXxx 只写 audit_remark 与 status，二者互不覆盖。
+                每次状态变化由业务层调用 insertStatusLog 落日志，撤销驳回据此回退。
+        【约定】order_no 由后台编码规则生成，前端不可手填。
+    -->
+    <!-- 用途：新增订单主表；order_no 由后台编码生成，status 初始值由业务层传入。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
         INSERT INTO ct_gm.t_od_order(dept_id, order_no, order_type, unit_id, contract_no, salesman_id, order_date,
                                      start_date, delivery_date_plan, delivery_date_act, currency, qty_total,
@@ -14,6 +23,7 @@
                 #{entity.payDatePlan}, #{entity.isProducible}, #{entity.releaseTime}, #{entity.status},
                 #{entity.delayDays}, #{entity.remark}, NOW(), NOW(), #{createdBy}, 0)
     </insert>
+    <!-- 用途：覆盖更新订单业务字段（不含 status、review_*、close_*，这些走流程方法）。 -->
     <update id="updateBusiness">
         UPDATE ct_gm.t_od_order
         SET dept_id=#{entity.deptId},
@@ -43,10 +53,12 @@
         WHERE order_id = #{entity.id}
           AND is_del = 0
     </update>
+    <!-- 用途：订单号唯一性校验，编辑时用 excludeId 排除自身。 -->
     <select id="countByOrderNo" resultType="int">SELECT COUNT(*) FROM ct_gm.t_od_order WHERE order_no=#{orderNo} AND
         is_del=0
         <if test="excludeId != null">AND order_id != #{excludeId}</if>
     </select>
+    <!-- 用途：按明细重算订单总数量、金额与含税金额（税率取订单表 tax_rate）。 -->
     <update id="recalculateTotals">
 UPDATE ct_gm.t_od_order
                                    SET qty_total=(SELECT COALESCE(SUM(qty), 0)
@@ -66,12 +78,14 @@ UPDATE ct_gm.t_od_order
                                    WHERE order_id = #{orderId}
                                      AND is_del = 0
                                      </update>
+    <!-- 用途：取未删除订单，order_id 别名为 id 供实体映射。 -->
     <select id="selectActiveById" resultType="com.chengtai.fashionmgmt.module.od.entity.OdOrder">
         SELECT o.*, o.order_id AS id
         FROM ct_gm.t_od_order o
         WHERE o.order_id = #{orderId}
           AND o.is_del = 0
     </select>
+    <!-- 用途：商务审核通过，写 review_result=1 与 status=2，并清空关闭留痕。 -->
     <update id="updateReviewPassed">
         UPDATE ct_gm.t_od_order
         SET review_result=1,
@@ -86,6 +100,7 @@ UPDATE ct_gm.t_od_order
         WHERE order_id = #{orderId}
           AND is_del = 0
     </update>
+    <!-- 用途：商务审核驳回，写 review_result=2 与 status=8，落关闭原因与关闭人。 -->
     <update id="updateReviewRejected">
         UPDATE ct_gm.t_od_order
         SET review_result=2,
@@ -114,6 +129,7 @@ UPDATE ct_gm.t_od_order
         WHERE order_id = #{orderId}
           AND is_del = 0
     </update>
+    <!-- 用途：审核驳回，只写 audit_remark 与 status=9，不触碰 review_* 评审结论。 -->
     <update id="updateAuditRejected">
         UPDATE ct_gm.t_od_order
         SET audit_remark=#{auditRemark},
@@ -126,6 +142,7 @@ UPDATE ct_gm.t_od_order
         WHERE order_id = #{orderId}
           AND is_del = 0
     </update>
+    <!-- 用途：关闭订单（status=8），落关闭原因类型、原因、操作人与时间。 -->
     <update id="updateClose">
         UPDATE ct_gm.t_od_order
         SET status=8,
@@ -137,6 +154,7 @@ UPDATE ct_gm.t_od_order
         WHERE order_id = #{orderId}
           AND is_del = 0
     </update>
+    <!-- 用途：通用状态流转，只改 status 与 updated_at；状态日志由业务层单独写。 -->
     <update id="updateStatus">
         UPDATE ct_gm.t_od_order
         SET status=#{status},
@@ -144,11 +162,13 @@ UPDATE ct_gm.t_od_order
         WHERE order_id = #{orderId}
           AND is_del = 0
     </update>
+    <!-- 用途：写状态流转日志（来源状态 / 目标状态 / 操作人 / 备注）。 -->
     <insert id="insertStatusLog">
         INSERT INTO ct_gm.t_od_order_status_log(dept_id, order_id, from_status, to_status, operator_id, remark,
                                                 created_at)
         VALUES (#{deptId}, #{orderId}, #{fromStatus}, #{toStatus}, #{operatorId}, #{remark}, NOW())
     </insert>
+    <!-- 用途：取该订单最近一条 to_status=7 记录中的来源状态，供撤销关闭时回退判断。 -->
     <select id="selectPreviousStatus" resultType="java.lang.Integer">
         SELECT from_status
         FROM ct_gm.t_od_order_status_log
@@ -157,6 +177,7 @@ UPDATE ct_gm.t_od_order
         ORDER BY order_status_log_id DESC
         LIMIT 1
     </select>
+    <!-- 用途：样衣确认后放行生产，置 is_producible=1 并记录放行时间。 -->
     <update id="releaseForProduction">
         UPDATE ct_gm.t_od_order
         SET is_producible=1,
@@ -165,6 +186,7 @@ UPDATE ct_gm.t_od_order
         WHERE order_id = #{orderId}
           AND is_del = 0
     </update>
+    <!-- 用途：统计订单下有效生产计划数，用于判断是否已有计划。 -->
     <select id="countActiveProductionPlans" resultType="int">
         SELECT COUNT(*)
         FROM ct_gm.t_pl_prod_plan

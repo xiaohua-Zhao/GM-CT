@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.chengtai.fashionmgmt.module.pl.mapper.PlMaterialReqMapper">
+    <!--
+        【模块】生产领料申请（pl）
+        【表】t_pl_material_req（行级明细，整单以 req_no 聚合；唯一键 (req_no, seq_no)）
+        【状态】1 待审 / 2 待出库 / 3 已出库 / 4 已领料
+        【说明】保存阶段只登记不扣库存；出库与领料确认分别改整单状态，实际扣减在库存模块完成。
+    -->
 
     <!-- 新增一行领料明细：保存阶段只登记，状态由业务层传入（固定待审），不扣库存、不生成出库单。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="item.id">
@@ -59,6 +65,7 @@
         ORDER BY r.req_no ASC, r.seq_no ASC
     </select>
 
+    <!-- 用途：按计划 + 单据状态取领料行（如只看待出库），并带出材料编码与名称。 -->
     <select id="listByPlanStatus" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlMaterialReq">
         SELECT r.*,
                r.material_req_id AS id,
@@ -72,6 +79,7 @@
         ORDER BY r.req_no ASC, r.seq_no ASC
     </select>
 
+    <!-- 用途：按领料单号取整单所有行，按行号升序，供编辑、出库、领料确认使用。 -->
     <select id="listByReqNo" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlMaterialReq">
         SELECT r.*,
                r.material_req_id AS id,
@@ -84,6 +92,7 @@
         ORDER BY r.seq_no ASC
     </select>
 
+    <!-- 用途：校验整单是否存在未填仓库的行，用于领料单完整性校验。 -->
     <select id="countMissingWarehouse" resultType="int">
         SELECT COUNT(*)
         FROM ct_gm.t_pl_material_req
@@ -92,6 +101,7 @@
           AND (warehouse_id IS NULL OR warehouse_id = 0)
     </select>
 
+    <!-- 用途：统计计划下已出库或已领料的领料单数量（按 req_no 去重）。 -->
     <select id="countIssuedByPlan" resultType="int">
         SELECT COUNT(DISTINCT req_no)
         FROM ct_gm.t_pl_material_req
@@ -100,6 +110,7 @@
           AND is_del = 0
     </select>
 
+    <!-- 用途：统计计划下有效领料行数。 -->
     <select id="countByPlan" resultType="int">
         SELECT COUNT(*)
         FROM ct_gm.t_pl_material_req
@@ -114,6 +125,7 @@
         WHERE req_no = #{reqNo}
     </select>
 
+    <!-- 用途：按计划 + 单号整单改状态，状态码由业务层传入。 -->
     <update id="updateStatusByReqNo">
         UPDATE ct_gm.t_pl_material_req
         SET status     = #{status},

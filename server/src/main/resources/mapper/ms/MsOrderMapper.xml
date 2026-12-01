@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.chengtai.fashionmgmt.module.ms.mapper.MsOrderMapper">
+    <!--
+        【模块】其他出入库单据（ms）
+        【主表】t_ms_order，明细见 MsOrderItemMapper
+        【说明】insertBusiness / updateBusiness 显式写 created_by 与 is_del，不用 MP 通用方法；
+                amount / amount_tax 一律由 recalculateTotals 按明细重算，业务层不手工累加。
+        【约定】misc_no 由后台编码规则 CODE_MISC 生成（前缀 MS），前端置灰不可手填。
+    -->
+    <!-- 用途：新增其他出入库单据主表；显式写 created_by 与 is_del=0，避免通用 CRUD 漏写审计列。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
         INSERT INTO ct_gm.t_ms_order(misc_no, title, order_type, ref_type, ref_no, unit_id, supplier_id,
                                      applicant_id, dept_id, apply_date, contract_no, amount, tax_rate, amount_tax,
@@ -14,6 +22,7 @@
                 NOW(), NOW(), #{createdBy}, 0)
     </insert>
 
+    <!-- 用途：按主键覆盖更新单据业务字段（不含 misc_no 与状态，状态由流程方法改）。 -->
     <update id="updateBusiness">
         UPDATE ct_gm.t_ms_order
         SET title=#{entity.title},
@@ -42,12 +51,14 @@
           AND is_del = 0
     </update>
 
+    <!-- 用途：单据号唯一性校验；excludeId 用于编辑时排除自身。 -->
     <select id="countByMiscNo" resultType="int">
         SELECT COUNT(*) FROM ct_gm.t_ms_order
         WHERE misc_no=#{miscNo} AND is_del=0
         <if test="excludeId != null">AND ms_order_id != #{excludeId}</if>
     </select>
 
+    <!-- 用途：按明细重算单据不含税金额，含税金额按（1+税率）推算并保留 2 位；明细增删改后调用。 -->
     <update id="recalculateTotals">
         UPDATE ct_gm.t_ms_order
         SET amount=(SELECT COALESCE(SUM(amount), 0)
@@ -63,6 +74,7 @@
           AND is_del = 0
     </update>
 
+    <!-- 用途：逻辑删除单据（is_del=1），保留明细与追溯。 -->
     <update id="logicalDelete">
         UPDATE ct_gm.t_ms_order
         SET is_del=1,

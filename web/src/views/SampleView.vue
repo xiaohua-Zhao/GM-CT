@@ -26,7 +26,7 @@
         </el-table-column>
         <el-table-column label="状态" width="110">
           <template #default="{ row }">
-            <el-tag :type="statusType(row.status)">{{ optionText(statusOptions, row.status) }}</el-tag>
+            <StatusTag flow="SAMPLE" :value="row.status" />
           </template>
         </el-table-column>
         <el-table-column prop="customerName" label="客户公司" min-width="160"/>
@@ -51,15 +51,15 @@
 
         <el-table-column label="操作" fixed="right" width="430" align="center">
           <template #default="{ row }">
-            <el-button v-if="[1,2,3,5].includes(row.status)" link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="primary" @click="openAttachments(row)">附件管理</el-button>
-            <el-button v-if="row.status === 1 || row.status === 5" link type="success" @click="makeMade(row)">
-              样衣已制作
-            </el-button>
-            <el-button v-if="row.status === 2 || row.status === 3" link type="success" @click="openConfirm(row)">
-              客户确认
-            </el-button>
-            <el-button link type="danger" @click="remove(row)">删除</el-button>
+            <!-- 按钮显示条件集中在 config/flowRules.js 的 SAMPLE 规则，页面只给动作实现 -->
+            <el-button
+              v-for="action in rowActions(row)"
+              :key="action.key"
+              link
+              :type="action.btn"
+              :disabled="action.disabled"
+              @click="handlers[action.key]?.(row)"
+            >{{ action.text }}</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -191,6 +191,8 @@ import {uploadAttachment} from '../api/system'
 import {getOrderFlow} from '../api/orderDetail'
 import {loadLookupData} from '../api/lookups'
 import {dictOptions, enumOptions} from '../utils/options'
+import StatusTag from '../components/StatusTag.vue'
+import {actionsOf} from '../config/flowRules'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -222,6 +224,10 @@ const staffOptions = ref([])
 const unitOptions = ref([])
 const orderNoMap = ref({})
 const statusOptions = computed(() => enumOptions('SAMPLE_STATUS'))
+
+// 动作实现表：key 与 config/flowRules.js 中 SAMPLE 的 actions[].key 对应。
+const handlers = { edit: openEdit, attachments: openAttachments, made: makeMade, confirm: openConfirm, remove: remove }
+const rowActions = row => actionsOf('SAMPLE', row)
 const sampleTypeOptions = computed(() => dictOptions('SAMPLE_TYPE'))
 const confirmOptions = computed(() => enumOptions('SAMPLE_CONFIRM_RESULT'))
 const availableStyles = computed(() => orderItems.value.length ? styleOptionsList.value.filter(style => orderItems.value.some(item => Number(item.styleId) === Number(style.id))) : styleOptionsList.value)
@@ -417,11 +423,6 @@ function staffName(id) {
 // 返回枚举中文。
 function optionText(options, value) {
   return options.find(x => x.value === value)?.label || '—'
-}
-
-// 返回状态颜色。
-function statusType(status) {
-  return ({1: 'info', 2: 'warning', 3: 'warning', 4: 'success', 5: 'danger', 6: 'info'})[status] || 'info'
 }
 
 // 打开样衣附件弹框并加载已有附件。

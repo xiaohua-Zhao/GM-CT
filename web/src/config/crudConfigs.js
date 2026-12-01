@@ -28,6 +28,7 @@ export const crudConfigs = [
   },
   {    key: 'staffs', path: '/ct/staffs', title: '人员管理', group: '组织权限',
     api: '/ct/staffs', keywordField: 'staffName', description: '操作 t_ct_staff，维护工号、岗位和部门',
+    rowActions: [{ key: 'roles', text: '角色', btn: 'warning' }], operationWidth: 190,
     columns: [
       { prop: 'staffCode', label: '工号', width: 110 }, { prop: 'staffName', label: '姓名', width: 110 },
       { prop: 'loginName', label: '登录名', width: 120 }, { prop: 'gender', label: '性别', width: 80, type: 'option', options: 'DICT:GENDER' },
@@ -50,6 +51,7 @@ export const crudConfigs = [
   },
   {    key: 'roles', path: '/ct/roles', title: '角色管理', group: '组织权限',
     api: '/ct/roles', keywordField: 'roleName', description: '操作 t_ct_role，维护角色和数据范围',
+    rowActions: [{ key: 'permission', text: '权限', btn: 'warning' }], operationWidth: 190,
     columns: [
       { prop: 'roleCode', label: '角色编码', width: 140 }, { prop: 'roleName', label: '角色名称', width: 140 },
       { prop: 'roleType', label: '类型', width: 80 }, { prop: 'dataScope', label: '数据范围', width: 110, type: 'option', options: 'DICT:DATA_SCOPE' },
@@ -149,6 +151,7 @@ export const crudConfigs = [
   },
   {    key: 'commons', path: '/sys/commons', title: '公共信息', group: '基础资料',
     api: '/sys/commons', keywordField: 'dictName', description: '操作 t_sys_common，维护颜色、尺码和面料字典',
+    reloadOptionsOnMount: true,
     columns: [
       { prop: 'dictType', label: '字典类型', width: 120 }, { prop: 'dictCode', label: '字典编码', width: 120 },
       { prop: 'dictName', label: '字典名称', width: 150 }, { prop: 'extValue', label: '扩展值', width: 150 },

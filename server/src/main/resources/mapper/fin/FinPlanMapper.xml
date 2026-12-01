@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.chengtai.fashionmgmt.module.fin.mapper.FinPlanMapper">
+    <!--
+        【模块】收付款计划（fin）
+        【表】t_fin_plan（主键 fin_plan_id），一行 = 来源单据的一个款项节点
+        【说明】source_type + source_id 指向订单/采购单等来源，seq_no 为节点序号，同一来源内唯一；
+                plan_amount 与 paid_amount 支持部分收付，status 见款项计划状态枚举。
+    -->
+    <!-- 用途：新增收付款计划行（来源单据、节点、比例 / 金额、已收付、状态）。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
         INSERT INTO ct_gm.t_fin_plan(dept_id,
                                      plan_no,
@@ -44,6 +51,7 @@
                 #{entity.remark}, NOW(), NOW(),
                 #{createdBy}, 0)
     </insert>
+    <!-- 用途：覆盖更新计划行（节点、日期、金额、已收付、状态）。 -->
     <update id="updateBusiness">
         UPDATE ct_gm.t_fin_plan
         SET seq_no=#{entity.seqNo},
@@ -59,11 +67,13 @@
         WHERE fin_plan_id = #{entity.id}
           AND is_del = 0
     </update>
+    <!-- 用途：计划单号唯一性校验。 -->
     <select id="countByPlanNo" resultType="int">
 SELECT COUNT(*) FROM ct_gm.t_fin_plan WHERE plan_no=#{planNo} AND
         is_del=0
         <if test="excludeId != null">AND fin_plan_id != #{excludeId}</if>
     </select>
+    <!-- 用途：同一来源单据内节点序号唯一性校验，防止重复生成同一节点计划。 -->
     <select id="countBySourceSeq" resultType="int">SELECT COUNT(*) FROM ct_gm.t_fin_plan WHERE source_type=#{sourceType}
         AND source_id=#{sourceId} AND seq_no=#{seqNo} AND is_del=0
         <if test="excludeId != null">AND fin_plan_id != #{excludeId}</if>

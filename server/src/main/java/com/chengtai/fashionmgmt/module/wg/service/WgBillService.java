@@ -43,11 +43,13 @@ public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
         if (period == null || !period.matches("\\d{4}-\\d{2}")) {
             throw new BusinessValidationException("工资月份格式应为 yyyy-MM");
         }
+        // 用途：按月份汇总已审核(status=2)的计件报工，按员工归集数量与金额，作为工资单生成来源
         String sql = "SELECT staff_id, MAX(dept_id) AS dept_id, SUM(qty) AS qty_total, SUM(amount) AS amount_piece"
-                + " FROM ct_gm.t_pr_report"
+                + " /* 数据源：计件报工明细表 */ FROM ct_gm.t_pr_report"
+                + " /* 只统计未删除且已审核的报工，月份取 work_date 前 7 位(yyyy-MM) */"
                 + " WHERE is_del = 0 AND status = 2 AND LEFT(work_date, 7) = ?"
-                + (deptId == null ? "" : " AND dept_id = ?")
-                + " GROUP BY staff_id";
+                + (deptId == null ? "" : " /* 指定部门时再按部门过滤 */ AND dept_id = ?")
+                + " /* 按员工汇总，一名员工一行 */ GROUP BY staff_id";
         List<Map<String, Object>> rows = deptId == null
                 ? jdbcTemplate.queryForList(sql, period)
                 : jdbcTemplate.queryForList(sql, period, deptId);

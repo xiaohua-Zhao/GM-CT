@@ -51,7 +51,9 @@ public class CodeTargetRegistry {
         if (target == null) {
             return false;
         }
-        String sql = "SELECT COUNT(*) FROM " + target.tableName() + " WHERE " + target.columnName() + "=? AND is_del=0";
+        // 用途：校验自动生成的编码在目标业务表内是否已存在，表名与编码列由 TARGETS 注册表提供
+        String sql = "/* 只统计未逻辑删除的有效记录 */ SELECT COUNT(*) FROM " + target.tableName()
+                + " WHERE " + target.columnName() + "=? AND is_del=0";
         Integer count = jdbcTemplate.queryForObject(sql, Integer.class, code);
         return count != null && count > 0;
     }

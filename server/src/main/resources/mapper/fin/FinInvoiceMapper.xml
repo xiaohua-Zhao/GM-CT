@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.chengtai.fashionmgmt.module.fin.mapper.FinInvoiceMapper">
+    <!--
+        【模块】发票（fin）
+        【表】t_fin_invoice，可关联订单（order_id）、采购单（po_id）、结算单（fin_settle_id）与资金流水
+        【说明】金额、税额、价税合计由业务层按票面计算后传入，本 mapper 只负责落库。
+    -->
+    <!-- 用途：新增发票，可关联订单、采购单、结算单与资金流水；金额与税额由业务层算好传入。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
         INSERT INTO ct_gm.t_fin_invoice(dept_id,
                                         invoice_no,
@@ -51,6 +57,7 @@
                 #{entity.remark}, NOW(), NOW(),
                 #{createdBy}, 0)
     </insert>
+    <!-- 用途：覆盖更新发票业务字段（不含 invoice_no）。 -->
     <update id="updateBusiness">
         UPDATE ct_gm.t_fin_invoice
         SET invoice_type=#{entity.invoiceType},
@@ -71,6 +78,7 @@
         WHERE fin_invoice_id = #{entity.id}
           AND is_del = 0
     </update>
+    <!-- 用途：发票号唯一性校验，编辑时用 excludeId 排除自身。 -->
     <select id="countByInvoiceNo" resultType="int">
         SELECT COUNT(*) FROM ct_gm.t_fin_invoice WHERE
         invoice_no=#{invoiceNo} AND is_del=0

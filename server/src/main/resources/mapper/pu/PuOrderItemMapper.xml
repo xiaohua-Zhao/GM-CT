@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.chengtai.fashionmgmt.module.pu.mapper.PuOrderItemMapper">
+    <!--
+        【模块】采购订单（pu）明细行
+        【表】t_pu_order_item
+        【说明】收料时回写 qty_received 与 arrive_date；金额由 数量 × 单价 在业务层计算。
+    -->
+    <!-- 用途：新增采购明细（材料、部位、单位、数量、单价、金额）。 -->
     <insert id="insertBusiness" useGeneratedKeys="true"
             keyProperty="entity.id">
         INSERT INTO ct_gm.t_pu_order_item(dept_id, po_id, material_id, part, unit, qty,
@@ -11,6 +17,7 @@
                 #{entity.qtyReceived}, #{entity.arriveDate}, #{entity.remark}, NOW(), NOW(),
                 #{createdBy}, 0)
     </insert>
+    <!-- 用途：覆盖更新采购明细业务字段，收料进度 qty_received 也在此回写。 -->
     <update id="updateBusiness">
         UPDATE ct_gm.t_pu_order_item
         SET material_id=#{entity.materialId},
