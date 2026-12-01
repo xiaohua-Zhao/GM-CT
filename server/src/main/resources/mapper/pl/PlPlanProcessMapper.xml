@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.chengtai.fashionmgmt.module.pl.mapper.PlPlanProcessMapper">
+    <!--
+        【模块】生产计划的工序行（pl）
+        【表】t_pl_plan_process，按 计划 + 工序阶段 + 序号 组织，用于计划级工序进度。
+        【状态】1 待开工 / 2 生产中 / 3 已完工 / 4 已驳回
+    -->
+    <!-- 用途：新增计划工序行（阶段、序号、工序、工价）。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
         INSERT INTO ct_gm.t_pl_plan_process(prod_plan_id, order_id, process_stage, seq_no, process_id,
                                             style_process_id, process_name, qty_plan, qty_done, price,
@@ -11,6 +17,7 @@
                 NOW(), NOW(), #{createdBy}, 0)
     </insert>
 
+    <!-- 用途：回写工序行完成数量与状态。 -->
     <update id="updateDone">
         UPDATE ct_gm.t_pl_plan_process
         SET qty_done   = #{qtyDone},
@@ -20,6 +27,7 @@
           AND is_del = 0
     </update>
 
+    <!-- 用途：按计划 + 阶段把工序行置为驳回（状态 4）并记录原因与时间。 -->
     <update id="markRejectedByStage">
         UPDATE ct_gm.t_pl_plan_process
         SET status        = 4,
@@ -46,6 +54,7 @@
           AND status = 4
     </update>
 
+    <!-- 用途：物理删除未产生任何完成量的工序行，供重排工序时清理。 -->
     <delete id="deleteWithoutProgress">
         DELETE
         FROM ct_gm.t_pl_plan_process

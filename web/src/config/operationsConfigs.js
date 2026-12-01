@@ -562,6 +562,7 @@ export const operationsConfigs = [
     "autoCodeField": "billNo",
     "codeBizType": "WAGE_BILL",
     "description": "维护月度工资单、计件额和审批发放状态",
+    "toolbarActions": [{ "key": "generateWageBillsByMonth", "text": "按月上汇总", "btn": "warning", "plain": true }],
     "columns": [
       {
         "prop": "billNo",

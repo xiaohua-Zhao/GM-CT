@@ -40,17 +40,21 @@
         </el-table-column>
         <el-table-column prop="startDate" label="计划开工" width="115" />
         <el-table-column prop="endDate" label="计划完工" width="115" />
-        <el-table-column label="计划状态" width="110"><template #default="{ row }"><el-tag :type="planStatusType(row.status)">{{ optionText(planStatusOptions, row.status) }}</el-tag></template></el-table-column>
+        <el-table-column label="计划状态" width="110"><template #default="{ row }"><StatusTag flow="PLAN" :value="row.status" /></template></el-table-column>
         <el-table-column label="驳回原因" min-width="180"><template #default="{ row }"><span v-if="row.rejectReason" style="color:#c0392b">{{ row.rejectReason }}</span><span v-else style="color:#94a3b8">—</span></template></el-table-column>
         <el-table-column label="计划人" width="125"><template #default="{ row }">{{ staffName(row.plannerId) }}</template></el-table-column>
         <el-table-column label="下达时间" width="165"><template #default="{ row }">{{ row.releaseTime || '—' }}</template></el-table-column>
         <el-table-column label="操作" fixed="right" width="290" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" :disabled="row.status !== 1" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="warning" @click="openRequisition(row)">领料</el-button>
-            <el-button v-if="row.status === 1" link type="success" @click="releaseProduction(row)">下发生产</el-button>
-            <el-button v-if="row.status === 7" link type="warning" @click="reopenProduction(row)">撤销驳回</el-button>
-            <el-button v-if="row.status !== 4" link type="danger" @click="removePlan(row)">删除</el-button>
+            <!-- 显示条件由 config/flowRules.js 的 PLAN 规则决定 -->
+            <el-button
+              v-for="action in rowActions(row)"
+              :key="action.key"
+              link
+              :type="action.btn"
+              :disabled="action.disabled"
+              @click="handlers[action.key]?.(row)"
+            >{{ action.text }}</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -152,7 +156,7 @@
         </div>
         <div class="req-toolbar">
           <el-button type="primary" plain :disabled="!planEditable" @click="newRequisition">新增领料单</el-button>
-          <el-tag v-if="reqActive" :type="reqStatusTagType(reqActive.status)" style="margin-left:auto">{{ reqStatusText(reqActive.status) }}</el-tag>
+          <StatusTag v-if="reqActive" flow="MATERIAL_REQ" :value="reqActive.status" style="margin-left:auto" />
           <el-tag v-else type="info" style="margin-left:auto">新建中</el-tag>
         </div>
         <el-alert v-if="!planEditable" type="info" :closable="false" show-icon style="margin-bottom:10px"
@@ -240,10 +244,15 @@
           <el-button type="primary" :loading="reqSaving" :disabled="!planEditable" @click="saveReqDraft">保存领料单</el-button>
         </template>
         <template v-else-if="reqActive">
-          <el-button v-if="reqActive.status === 1 && planEditable" link type="primary" @click="editReqActive">编辑明细</el-button>
-          <el-button v-if="reqActive.status === 1" type="danger" :disabled="!planEditable" @click="voidReq(reqActive)">作废</el-button>
-          <el-button v-if="reqActive.status === 2" type="primary" @click="hintConfirmOut(reqActive)">去流水页确认出库</el-button>
-          <el-button v-if="reqActive.status === 3" type="success" @click="confirmPickReq(reqActive)">组长确认领料</el-button>
+          <!-- 领料单动作由 config/flowRules.js 的 MATERIAL_REQ 规则决定 -->
+          <el-button
+            v-for="action in reqActions"
+            :key="action.key"
+            :link="action.link"
+            :type="action.btn"
+            :disabled="action.disabled"
+            @click="reqHandlers[action.key]?.(reqActive)"
+          >{{ action.text }}</el-button>
         </template>
       </template>
     </el-dialog>
@@ -283,6 +292,8 @@ import { getPlanPage, getEligibleOrders, createPlan, updatePlan, deletePlan, rel
 import { getOrderFlow } from '../api/orderDetail'
 import { loadLookupData } from '../api/lookups'
 import { dictOptions, enumOptions } from '../utils/options'
+import StatusTag from '../components/StatusTag.vue'
+import { actionsOf } from '../config/flowRules'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -343,6 +354,13 @@ const reqStatusOptions = computed(() => enumOptions('MATERIAL_REQ_STATUS'))
 const isDraft = computed(() => reqActive.value === null)
 // 仅初始状态的计划可新增/修改/作废领料单；已下发的只能查看与确认领料。
 const planEditable = computed(() => currentPlanRow.value?.status === 1)
+
+// 动作实现表：key 与 config/flowRules.js 中 PLAN / MATERIAL_REQ 的 actions[].key 对应。
+const handlers = { edit: openEdit, req: openRequisition, release: releaseProduction, reopen: reopenProduction, remove: removePlan }
+const rowActions = row => actionsOf('PLAN', row)
+const reqCtx = computed(() => ({ planEditable: planEditable.value }))
+const reqActions = computed(() => (reqActive.value ? actionsOf('MATERIAL_REQ', reqActive.value, reqCtx.value) : []))
+const reqHandlers = { edit: editReqActive, void: voidReq, confirmOut: hintConfirmOut, pick: confirmPickReq }
 const materialMap = computed(() => { const m = {}; materialOptions.value.forEach(x => { m[x.id] = x }); return m })
 // 物料弹框：从物料列表里勾选一行，写回当前编辑行。
 const materialPickerVisible = ref(false)
@@ -765,11 +783,9 @@ function warehouseName(id) { const w = warehouseOptions.value.find(x => Number(x
 function optionText(options, value) { return options.find(x => x.value === value)?.label || '—' }
 function reqTypeText(v) { return optionText(reqTypeOptions.value, v) }
 function reqStatusText(v) { return optionText(reqStatusOptions.value, v) }
-function reqStatusTagType(v) { return ({ 1: 'info', 2: 'warning', 3: 'primary', 4: 'success', 5: 'danger' })[v] || 'info' }
 function numText(value) { const n = Number(value || 0); return Number.isFinite(n) ? (Number.isInteger(n) ? n : n.toFixed(2)) : 0 }
 function money(value) { return '¥' + Number(value || 0).toFixed(2) }
 function num(value) { const n = Number(value || 0); return Number.isFinite(n) ? n : 0 }
-function planStatusType(status) { return ({ 1: 'info', 2: 'warning', 3: 'primary', 4: 'success', 5: 'warning', 6: 'danger', 7: 'danger' })[status] || 'info' }
 // 已驳回（7）的计划整行标红，便于生产计划页直接定位问题单。
 function planRowClass({ row }) { return Number(row?.status) === 7 ? 'row-rejected' : '' }
 const selectedOrderLabel = ref('')

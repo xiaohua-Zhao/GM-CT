@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.chengtai.fashionmgmt.module.st.mapper.StStockMapper">
+    <!--
+        【模块】库存（st）
+        【表】t_st_stock，一行 = 仓库 + 物品类型 + 物品 + 颜色
+        【说明】入库加数量、出库条件扣减（qty_on_hand >= qty 才更新，靠 SQL 保证并发不出现负库存）；
+                颜色为空的行单独用 IS NULL OR '' 匹配，不要改用等号。
+    -->
 
     <!-- 按 仓库+材料+颜色 查询材料库存行，颜色为空时匹配 color 为空的记录；主键 stock_id 须别名为 id。 -->
     <select id="selectByWarehouseMaterialColor" resultType="com.chengtai.fashionmgmt.module.st.entity.StStock">

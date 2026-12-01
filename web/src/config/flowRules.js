@@ -1,0 +1,130 @@
+/**
+ * 单据流程规则 —— 前端「状态 → 动作 / 颜色 / 文案」的唯一来源。
+ *
+ * 为什么有这个文件：原先每个页面各写一份 statusType() 映射，操作按钮的
+ * v-if="row.status === 2" 又散在模板里，同一状态在 4 个文件里各写一遍，
+ * 改流程时必然漏改。现在页面只查这张表，新增状态只改这一处。
+ *
+ * 约定：
+ * 1. 状态码与中文文案一律来自后端枚举（/api/sys/options → enums），本文件只放交互规则；
+ * 2. actions[].key 对应页面里的 handler 表，页面不再关心「什么时候显示」；
+ * 3. only / hide / disable 里写状态码数组，语义分别是「只在」「隐藏于」「在这些状态置灰」。
+ */
+
+export const FLOWS = {
+  // 销售订单：审核(1,9) → 可做性评审(1,2 且未评审) → 制作样衣(2) → 生产计划(11) → 关闭
+  ORDER: {
+    enumKey: 'ORDER_STATUS',
+    tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'warning', 5: 'success', 6: 'danger', 7: 'warning', 8: 'danger', 9: 'warning', 10: 'primary', 11: 'warning' },
+    actions: [
+      { key: 'audit', btn: 'warning', only: [1, 9], text: row => (Number(row.status) === 9 ? '重新审核' : '订单审核') },
+      { key: 'review', btn: 'primary', only: [1, 2], label: '可做性评审', when: row => Number(row.reviewResult) !== 1 },
+      { key: 'samples', btn: 'primary', only: [2], label: '制作样衣' },
+      { key: 'plan', btn: 'primary', only: [11], label: '生产计划' },
+      { key: 'close', btn: 'danger', hide: [5, 8], label: '关闭订单' }
+    ]
+  },
+
+  // 样衣：制作中(1) → 已寄出(2) → 客户确认中(3) → 通过(4) / 不通过(5) → 作废(6)
+  SAMPLE: {
+    enumKey: 'SAMPLE_STATUS',
+    tag: { 1: 'info', 2: 'warning', 3: 'warning', 4: 'success', 5: 'danger', 6: 'info' },
+    actions: [
+      { key: 'edit', btn: 'primary', only: [1, 2, 3, 5], label: '编辑' },
+      { key: 'attachments', btn: 'primary', label: '附件管理' },
+      { key: 'made', btn: 'success', only: [1, 5], label: '样衣已制作' },
+      { key: 'confirm', btn: 'success', only: [2, 3], label: '客户确认' },
+      { key: 'remove', btn: 'danger', label: '删除' }
+    ]
+  },
+
+  // 生产计划：待下达(1) → 已下达(2) → 生产中(3) → 已完工(4)；驳回(7) 可撤销
+  PLAN: {
+    enumKey: 'PROD_PLAN_STATUS',
+    tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'success', 5: 'warning', 6: 'danger', 7: 'danger' },
+    actions: [
+      { key: 'edit', btn: 'primary', label: '编辑', disableWhen: row => Number(row.status) !== 1 },
+      { key: 'req', btn: 'warning', label: '领料' },
+      { key: 'release', btn: 'success', only: [1], label: '下发生产' },
+      { key: 'reopen', btn: 'warning', only: [7], label: '撤销驳回' },
+      { key: 'remove', btn: 'danger', hide: [4], label: '删除' }
+    ]
+  },
+
+  // 领料单：新建(1) → 待出库(2) → 已出库(3) → 已领料(4)；作废(5)
+  // ctx.planEditable：所属生产计划是否仍可编辑（计划已下达后领料单只读），由页面传入。
+  MATERIAL_REQ: {
+    enumKey: 'MATERIAL_REQ_STATUS',
+    tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'success', 5: 'danger' },
+    actions: [
+      { key: 'edit', btn: 'primary', only: [1], label: '编辑明细', link: true, when: (row, ctx) => ctx?.planEditable !== false },
+      { key: 'void', btn: 'danger', only: [1], label: '作废', disableWhen: (row, ctx) => ctx?.planEditable === false },
+      { key: 'confirmOut', btn: 'primary', only: [2], label: '去流水页确认出库' },
+      { key: 'pick', btn: 'success', only: [3], label: '组长确认领料' }
+    ]
+  },
+
+  // 工序任务：待下发(1) → 已下发(2) → 组长已领取(3) → 生产中(4) → 已完成(5)；驳回(8)
+  TASK: {
+    enumKey: 'PROD_TASK_STATUS',
+    tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'warning', 5: 'success', 6: 'info', 7: 'info', 8: 'danger' },
+    actions: [
+      { key: 'material', btn: 'warning', label: '领料' },
+      { key: 'pickup', btn: 'primary', only: [1], label: '领取' },
+      { key: 'start', btn: 'primary', only: [1, 3], label: '开工' },
+      { key: 'finish', btn: 'success', only: [3, 4], label: '完工' },
+      { key: 'reject', btn: 'danger', hide: [8], label: '驳回' }
+    ]
+  },
+
+  // 采购订单：待审(1) → 已审(2) → 部分到货(3) → 已到货(4) → 已入库(5)；取消(6)
+  PURCHASE: {
+    enumKey: 'PURCHASE_STATUS',
+    tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'warning', 5: 'success', 6: 'info' },
+    actions: []
+  }
+}
+
+/** 状态标签颜色，未定义时回退 info。 */
+export function tagTypeOf(flowKey, status) {
+  const flow = FLOWS[flowKey]
+  const type = flow?.tag?.[Number(status)]
+  return type || 'info'
+}
+
+/**
+ * 取某行可执行的动作（已过滤显示条件、算好文案与置灰态）。
+ * 返回 [] 表示该行没有可执行动作，页面据此显示占位符「—」。
+ */
+export function actionsOf(flowKey, row, ctx) {
+  const flow = FLOWS[flowKey]
+  if (!flow || !row) return []
+  const status = Number(row.status)
+  return flow.actions
+    .filter(action => {
+      if (action.only && !action.only.includes(status)) return false
+      if (action.hide && action.hide.includes(status)) return false
+      if (action.when && !action.when(row, ctx)) return false
+      return true
+    })
+    .map(action => ({
+      key: action.key,
+      btn: action.btn,
+      link: !!action.link,
+      text: action.text ? action.text(row) : action.label,
+      disabled: action.disableWhen ? !!action.disableWhen(row, ctx) : false
+    }))
+}
+
+/** 某状态是否允许编辑（页面表单/行内编辑入口用）。 */
+export function isEditable(flowKey, row) {
+  const flow = FLOWS[flowKey]
+  if (!flow || !row) return false
+  const action = flow.actions.find(item => item.key === 'edit')
+  if (!action) return false
+  const status = Number(row.status)
+  if (action.only && !action.only.includes(status)) return false
+  if (action.hide && action.hide.includes(status)) return false
+  if (action.disableWhen && action.disableWhen(row)) return false
+  return true
+}

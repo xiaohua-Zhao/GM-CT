@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.chengtai.fashionmgmt.module.pl.mapper.PlProdPlanMapper">
+    <!--
+        【模块】生产计划（pl）
+        【表】t_pl_prod_plan（当前口径下一个计划只走一道工序，同订单按工序分别建计划）
+        【状态】1 待下发 / 2 待生产 / 3 生产中 / 4 已完工 / 7 已驳回（详见状态枚举）
+        【说明】主键必须别名为 id，否则 resultType 自动映射拿不到实体主键。
+    -->
     <select id="pageEligibleOrders" resultType="com.chengtai.fashionmgmt.module.od.entity.OdOrder">
         <!--
             可创建生产计划的订单：
@@ -54,6 +60,7 @@
         ORDER BY o.created_at DESC
     </select>
 
+    <!-- 用途：新增生产计划（一条计划一道工序），prod_plan_no 由后台编码生成。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
         INSERT INTO ct_gm.t_pl_prod_plan(dept_id, prod_plan_no, order_id, prod_qty, prod_process, start_date, end_date,
                                          status, planner_id, release_by, release_time, remark,
@@ -63,6 +70,7 @@
                 #{entity.releaseBy}, #{entity.releaseTime}, #{entity.remark}, NOW(), NOW(), #{createdBy}, 0)
     </insert>
 
+    <!-- 用途：覆盖更新计划业务字段（不含状态、下达与驳回留痕）。 -->
     <update id="updateBusiness">
         UPDATE ct_gm.t_pl_prod_plan
         SET dept_id=#{entity.deptId},
@@ -80,12 +88,14 @@
           AND is_del = 0
     </update>
 
+    <!-- 用途：计划号唯一性校验。 -->
     <select id="countByPlanNo" resultType="int">
         SELECT COUNT(*) FROM ct_gm.t_pl_prod_plan
         WHERE prod_plan_no=#{prodPlanNo} AND is_del=0
         <if test="excludeId != null">AND prod_plan_id != #{excludeId}</if>
     </select>
 
+    <!-- 用途：统计订单下有效计划数。 -->
     <select id="countByOrderId" resultType="int">
         SELECT COUNT(*) FROM ct_gm.t_pl_prod_plan
         WHERE order_id=#{orderId} AND is_del=0
@@ -135,6 +145,7 @@
           AND status &lt;&gt; 4
     </update>
 
+    <!-- 用途：逻辑删除计划。 -->
     <update id="logicalDelete">
         UPDATE ct_gm.t_pl_prod_plan
         SET is_del=1,

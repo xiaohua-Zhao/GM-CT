@@ -40,7 +40,8 @@ public class HealthController {
         data.put("attachmentRoot", attachmentRoot);
         data.put("logFile", "logs/chengtai-fashion-mgmt.log");
         try {
-            Integer value = jdbcTemplate.queryForObject("SELECT 1", Integer.class);
+            // 用途：最小开销探活，能返回 1 说明连接池与数据库可用
+            Integer value = jdbcTemplate.queryForObject("/* 健康检查探活语句 */ SELECT 1", Integer.class);
             data.put("database", value != null && value == 1 ? "UP" : "DOWN");
             data.put("databaseName", "ct_gm");
             log.info("健康检查成功，ct_gm 数据库连接正常");

@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.chengtai.fashionmgmt.module.pl.mapper.PlTaskSubMapper">
+    <!--
+        【模块】工序任务的子工序明细（pl）
+        【表】t_pl_task_sub，按款式工序（t_sys_style_process）拆到小工序，是计件报工的粒度。
+        【说明】qty_done 由报工累计回写，price 取款式工序件价。
+    -->
+    <!-- 用途：新增任务下的子工序行，是计件报工与工资归集的粒度。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
         INSERT INTO ct_gm.t_pl_task_sub(task_id, prod_plan_id, style_process_id, sub_seq, sub_name,
                                         process_stage, qty_plan, qty_done, price, status, remark,
@@ -10,6 +16,7 @@
                 #{entity.price}, #{entity.status}, #{entity.remark}, NOW(), NOW(), #{createdBy}, 0)
     </insert>
 
+    <!-- 用途：报工回写子工序完成数量与状态。 -->
     <update id="updateDone">
         UPDATE ct_gm.t_pl_task_sub
         SET qty_done   = #{qtyDone},

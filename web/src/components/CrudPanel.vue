@@ -6,7 +6,13 @@
         <p>{{ config.description }}</p>
       </div>
       <div class="panel-heading-actions">
-        <el-button v-if="config.key === 'wage-bills'" type="warning" plain @click="generateWageBillsByMonth">按月上汇总</el-button>
+        <el-button
+          v-for="btn in config.toolbarActions || []"
+          :key="btn.key"
+          :type="btn.btn || 'primary'"
+          :plain="btn.plain === true"
+          @click="toolbarHandlers[btn.key] && toolbarHandlers[btn.key]()"
+        >{{ btn.text }}</el-button>
         <el-button type="primary" @click="openCreate">
           <el-icon><Plus /></el-icon>
           {{ createButtonLabel }}
@@ -70,16 +76,13 @@
 
       <el-table-column label="操作" fixed="right" :width="operationWidth" align="center">
         <template #default="{ row }">
-          <el-button v-if="config.detailPath" link type="primary" @click="openDetail(row)">查看详情</el-button>
-          <el-button v-if="!config.hideEdit" link type="primary" @click="openEdit(row)">编辑</el-button>
-          <el-button v-if="config.key === 'roles'" link type="warning" @click="openRolePermission(row)">权限</el-button>
-          <el-button v-if="config.key === 'staffs'" link type="warning" @click="openStaffRoles(row)">角色</el-button>
-          <el-button v-if="isStageTaskPanel" link type="warning" @click="openMaterialPanel(row)">领料</el-button>
-          <el-button v-if="isStageTaskPanel && Number(row.status) === 1" link type="primary" @click="changeTaskStatus(row, 'pickup')">领取</el-button>
-          <el-button v-if="isStageTaskPanel && [1, 3].includes(Number(row.status))" link type="primary" @click="changeTaskStatus(row, 'start')">开工</el-button>
-          <el-button v-if="isStageTaskPanel && [3, 4].includes(Number(row.status))" link type="success" @click="changeTaskStatus(row, 'finish')">完工</el-button>
-          <el-button v-if="isStageTaskPanel && Number(row.status) !== 8" link type="danger" @click="openReject(row)">驳回</el-button>
-          <el-button link type="danger" @click="remove(row)">删除</el-button>
+          <el-button
+            v-for="action in rowActions(row)"
+            :key="action.key"
+            link
+            :type="action.btn"
+            @click="rowHandlers[action.key] && rowHandlers[action.key](row)"
+          >{{ action.text }}</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -311,6 +314,8 @@ import { createOne, deleteOne, getPage, updateOne } from '../api/crud'
 import { confirmPickBatch, getMaterialReqs, rejectPlan, pickupTask, startTask, finishTask } from '../api/productionPlans'
 import { generateWageBills } from '../api/wageReports'
 import { resolveOptions, loadOptions, enumOptions, dictOptions } from '../utils/options'
+// 状态颜色统一由 flowRules 维护，页面不再各自维护状态色表。
+import { actionsOf as flowActionsOf, tagTypeOf } from '../config/flowRules'
 import {
   idLookupMap, loadLookupData, lookupLabel, optionLabel as lookupOptionLabel
 } from '../api/lookups'
@@ -343,7 +348,7 @@ const lookups = reactive({})
 const STAGE_TASK_KEYS = ['cutting-tasks', 'sewing-tasks', 'trimming-tasks', 'ironing-tasks', 'packing-tasks', 'qc-tasks']
 const isStageTaskPanel = computed(() => STAGE_TASK_KEYS.includes(props.config.key))
 // 工序阶段、领料类型、领料状态的口径统一来自后端枚举与公共信息字典，页面不再写死中文。
-const REQ_STATUS_TAG = { 1: 'info', 2: 'warning', 3: 'success', 4: 'success', 5: 'info' }
+// 领料状态的颜色同样取自 flowRules（原先此处另有一份色表，与生产计划页不一致，已统一）。
 const stageOptions = computed(() => enumOptions('PROCESS_STAGE'))
 const itemTypeOptions = computed(() => dictOptions('REQ_TYPE'))
 const reqStatusOptions = computed(() => enumOptions('MATERIAL_REQ_STATUS'))
@@ -370,7 +375,7 @@ const materialTitle = computed(() => '领料信息 · ' + (materialTask.value?.t
 function stageText(value) { return labelOf(stageOptions.value, value) || '—' }
 function itemTypeText(value) { return labelOf(itemTypeOptions.value, value) || '—' }
 function reqStatusText(value) { return labelOf(reqStatusOptions.value, value) || '—' }
-function reqTagType(value) { return REQ_STATUS_TAG[Number(value)] || 'info' }
+function reqTagType(value) { return tagTypeOf('MATERIAL_REQ', value) }
 function numberText(value) { return Number(value || 0).toFixed(2).replace(/\.?0+$/, '') || '0' }
 function money(value) { return Number(value || 0).toFixed(2) }
 function sumQty(group) { return (group?.items || []).reduce((sum, item) => sum + Number(item.qtyReq || 0), 0) }
@@ -394,9 +399,44 @@ const entityNames = {
 }
 const entityName = computed(() => entityNames[props.config.key] || props.config.title.replace('管理', ''))
 const createButtonLabel = computed(() => props.config.createLabel || '新增' + entityName.value)
-const operationWidth = computed(() => props.config.detailPath
-  ? 165
-  : (props.config.key === 'roles' || props.config.key === 'staffs' ? 190 : (isStageTaskPanel.value ? 400 : 135)))
+const operationWidth = computed(() => props.config.operationWidth
+  ?? (props.config.detailPath ? 165 : (isStageTaskPanel.value ? 400 : 135)))
+
+// ===== 操作列：每条记录能做什么，由模块配置 + flowRules 决定，不再按模块 key 写分支 =====
+// 扩展模块时只需在配置里加 rowActions: [{ key, text, btn }] 并在下方 rowHandlers 注册处理函数。
+function rowActions(row) {
+  const list = []
+  if (props.config.detailPath) list.push({ key: 'detail', text: '查看详情', btn: 'primary' })
+  if (!props.config.hideEdit) list.push({ key: 'edit', text: '编辑', btn: 'primary' })
+  for (const action of props.config.rowActions || []) {
+    list.push({ key: action.key, text: typeof action.text === 'function' ? action.text(row) : action.text, btn: action.btn || 'primary' })
+  }
+  if (isStageTaskPanel.value) {
+    for (const action of flowActionsOf('TASK', row)) {
+      list.push({ key: action.key, text: action.text, btn: action.btn })
+    }
+  }
+  list.push({ key: 'remove', text: '删除', btn: 'danger' })
+  return list
+}
+
+const rowHandlers = {
+  detail: openDetail,
+  edit: openEdit,
+  permission: openRolePermission,
+  roles: openStaffRoles,
+  material: openMaterialPanel,
+  pickup: row => changeTaskStatus(row, 'pickup'),
+  start: row => changeTaskStatus(row, 'start'),
+  finish: row => changeTaskStatus(row, 'finish'),
+  reject: openReject,
+  remove
+}
+
+// 顶部工具条按钮同样走配置：模块在配置里声明 toolbarActions，这里只登记处理函数。
+const toolbarHandlers = {
+  generateWageBillsByMonth
+}
 
 const fieldLabelMap = {
   deptId: '部门', parentId: '上级部门', leaderStaffId: '负责人', staffId: '人员',
@@ -417,21 +457,6 @@ const lookupKeys = computed(() => {
     const key = idLookupMap[field.prop]
     if (key) keys.add(key)
   })
-  if (props.config.key === 'roles') {
-    ;['pages', 'permissions', 'staffRoles'].forEach(key => keys.add(key))
-  }
-  if (props.config.key === 'staffs') {
-    ;['depts', 'roles', 'staffRoles'].forEach(key => keys.add(key))
-  }
-  if (props.config.key === 'depts') {
-    ;['staffs', 'staffDepts'].forEach(key => keys.add(key))
-  }
-  if (props.config.key === 'permissions') {
-    ;['roles', 'depts', 'staffs', 'pages'].forEach(key => keys.add(key))
-  }
-  if (props.config.key === 'banks') {
-    ;['units', 'suppliers'].forEach(key => keys.add(key))
-  }
   return [...keys]
 })
 
@@ -672,7 +697,7 @@ async function save() {
     ElMessage.success(editingId.value ? '修改成功' : '新增成功')
     dialogVisible.value = false
     // 公共信息就是全系统下拉字典，改完立即刷新选项缓存。
-    if (props.config.key === 'commons') await loadOptions(true)
+    if (props.config.reloadOptionsOnMount) await loadOptions(true)
     await Promise.all([loadReferences(), load()])
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || error.message || '保存失败')

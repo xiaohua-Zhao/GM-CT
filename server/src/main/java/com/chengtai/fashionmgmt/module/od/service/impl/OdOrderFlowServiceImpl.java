@@ -100,7 +100,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
             String value = keyword.trim();
             query.and(wrapper -> wrapper.like("order_no", value)
                     .or().like("contract_no", value)
-                    .or().apply("unit_id IN (SELECT unit_id FROM ct_gm.t_sys_unit WHERE unit_name LIKE CONCAT('%', {0}, '%') AND is_del=0)", value));
+                    .or().apply("/* 支持按客户单位名称搜索：先模糊匹配单位表，再用 unit_id 归属过滤（忽略已删除单位） */ unit_id IN (SELECT unit_id FROM ct_gm.t_sys_unit WHERE unit_name LIKE CONCAT('%', {0}, '%') AND is_del=0)", value));
         }
         query.eq(unitId != null, "unit_id", unitId)
                 .eq(salesmanId != null, "salesman_id", salesmanId)

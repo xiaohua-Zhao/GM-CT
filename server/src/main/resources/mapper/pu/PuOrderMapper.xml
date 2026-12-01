@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.chengtai.fashionmgmt.module.pu.mapper.PuOrderMapper">
+    <!--
+        【模块】采购订单（pu）主表
+        【表】t_pu_order，明细见 PuOrderItemMapper
+        【说明】数量与金额由 recalculateTotals 按明细汇总，到货进度 qty_received 由收料环节回写。
+        【约定】po_no 由后台编码规则生成（前缀 PO）。
+    -->
+    <!-- 用途：新增采购订单主表；po_no 由后台编码生成，数量金额先落初始值再由明细重算。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
         INSERT INTO ct_gm.t_pu_order(dept_id, po_no, order_id, prod_plan_id, supplier_id, po_type, po_date,
                                      expect_arrive_date, qty_total, amount, tax_rate, amount_tax, qty_received, status,
@@ -10,6 +17,7 @@
                 #{entity.taxRate}, #{entity.amountTax}, #{entity.qtyReceived}, #{entity.status}, #{entity.stockInNo},
                 #{entity.buyerId}, #{entity.remark}, NOW(), NOW(), #{createdBy}, 0)
     </insert>
+    <!-- 用途：覆盖更新采购订单业务字段（不含 po_no）。 -->
     <update id="updateBusiness">
         UPDATE ct_gm.t_pu_order
         SET dept_id=#{entity.deptId},
@@ -32,11 +40,13 @@
         WHERE po_id = #{entity.id}
           AND is_del = 0
     </update>
+    <!-- 用途：采购单号唯一性校验，编辑时用 excludeId 排除自身。 -->
     <select id="countByPoNo" resultType="int">
         SELECT COUNT(*) FROM ct_gm.t_pu_order WHERE po_no=#{poNo} AND is_del=0
         <if test="excludeId != null">AND po_id != #{excludeId}
         </if>
     </select>
+    <!-- 用途：按采购明细重算总数量、金额与含税金额。 -->
     <update id="recalculateTotals">
         UPDATE ct_gm.t_pu_order
         SET qty_total=(SELECT COALESCE(SUM(qty), 0) FROM ct_gm.t_pu_order_item WHERE po_id = #{poId} AND is_del = 0),

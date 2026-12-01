@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.chengtai.fashionmgmt.module.pl.mapper.PlTaskMapper">
+    <!--
+        【模块】生产计划工序任务（pl）
+        【表】t_pl_task（唯一键：计划 + 工序阶段 + 部门 + 序号）
+        【状态】1 待领取 / 3 已领取 / 4 生产中 / 5 已完成 / 8 已驳回
+        【说明】任务带质检字段（qc_need / qc_status / 合格拒收数量），报工回写 qty_done 与状态。
+    -->
+    <!-- 用途：新增工序任务（含质检字段），task_no 由后台编码生成。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
         INSERT INTO ct_gm.t_pl_task(prod_plan_id, task_no, seq_no, process_stage, dept_id, leader_id,
                                     status, issued_by, issued_at, claimed_by, claimed_at,
@@ -17,6 +24,7 @@
                 #{entity.qcLastDate}, #{entity.remark}, NOW(), NOW(), #{createdBy}, 0)
     </insert>
 
+    <!-- 用途：覆盖更新任务业务字段（含进度数量与质检结果）。 -->
     <update id="updateBusiness">
         UPDATE ct_gm.t_pl_task
         SET seq_no=#{entity.seqNo},
@@ -87,12 +95,14 @@
           AND is_del = 0
     </update>
 
+    <!-- 用途：任务号唯一性校验，编辑时用 excludeId 排除自身。 -->
     <select id="countByTaskNo" resultType="int">
         SELECT COUNT(*) FROM ct_gm.t_pl_task
         WHERE task_no=#{taskNo} AND is_del=0
         <if test="excludeId != null">AND task_id != #{excludeId}</if>
     </select>
 
+    <!-- 用途：计划 + 阶段 + 部门 + 序号 唯一性校验，部门为空时按 NULL 匹配。 -->
     <select id="countByPlanStageDeptSeq" resultType="int">
         SELECT COUNT(*) FROM ct_gm.t_pl_task
         WHERE prod_plan_id=#{prodPlanId} AND process_stage=#{processStage} AND seq_no=#{seqNo}
@@ -100,6 +110,7 @@
         <if test="excludeId != null">AND task_id != #{excludeId}</if>
     </select>
 
+    <!-- 用途：同计划、同阶段、同部门下取最大序号 +1，部门为空也参与。 -->
     <select id="nextSeqNo" resultType="int">
         SELECT COALESCE(MAX(seq_no), 0) + 1
         FROM ct_gm.t_pl_task
@@ -109,6 +120,7 @@
           AND is_del = 0
     </select>
 
+    <!-- 用途：统计计划下的任务数。 -->
     <select id="countByPlanId" resultType="int">
         SELECT COUNT(*)
         FROM ct_gm.t_pl_task
@@ -116,6 +128,7 @@
           AND is_del = 0
     </select>
 
+    <!-- 用途：逻辑删除任务。 -->
     <update id="logicalDelete">
         UPDATE ct_gm.t_pl_task
         SET is_del=1,
@@ -151,6 +164,7 @@
         LIMIT 1
     </select>
 
+    <!-- 用途：报工回写已完成数量并同步状态；status=5 时补写实际完成时间且不覆盖已有值。 -->
     <update id="updateQtyDone">
         UPDATE ct_gm.t_pl_task
         SET qty_done = #{qtyDone},
