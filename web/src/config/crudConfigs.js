@@ -286,7 +286,7 @@ export const crudConfigs = [
       { prop: 'subjectType', label: '主体类型', type: 'select', options: 'DICT:SUBJECT_TYPE', default: 1, required: true },
       { prop: 'subjectId', label: '主体ID', type: 'number', required: true },
       { prop: 'pageId', label: '页面ID', type: 'number', required: true },
-      { prop: 'actionCode', label: '动作码', type: 'select', options: 'DICT:ACTION_CODE', default: 'view', required: true },
+      { prop: 'actionCode', label: '动作码', type: 'select', options: 'DICT:ACTION_CODE', default: PERMISSION_ACTION.VIEW, required: true },
       { prop: 'operState', label: '操作状态', type: 'select', options: 'DICT:OPER_STATE', default: 1 },
       { prop: 'grantSource', label: '授权来源', type: 'select', options: 'DICT:GRANT_SOURCE', default: 1 },
       { prop: 'effTime', label: '生效时间', type: 'input' },
@@ -373,3 +373,4 @@ export const menuGroups = [
   { label: '组织权限', items: crudConfigs.filter(item => item.group === '组织权限') },
   { label: '基础资料', items: crudConfigs.filter(item => item.group === '基础资料') }
 ]
+import { PERMISSION_ACTION } from '../constants/business'

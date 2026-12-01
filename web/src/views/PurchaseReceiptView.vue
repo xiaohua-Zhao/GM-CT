@@ -92,13 +92,15 @@ import { getPurchaseItems } from '../api/purchaseDetail'
 import { createReceipt, getReceipt, getReceiptPage } from '../api/purchaseReceipts'
 import { loadLookupData } from '../api/lookups'
 import { hasPermission } from '../utils/auth'
+import { PERMISSION_ACTION, RECEIPT_STATUS } from '../constants/business'
+import { enumOptions } from '../utils/options'
 
 const loading = ref(false), saving = ref(false), createVisible = ref(false), detailVisible = ref(false)
 const rows = ref([]), total = ref(0), current = ref(1), size = ref(10), keyword = ref('')
 const purchaseOrders = ref([]), poItems = ref([]), warehouses = ref([]), staffs = ref([]), suppliers = ref([])
 const detail = reactive({ receipt: null, items: [] })
 const form = reactive({ poId: null, warehouseId: null, receiptDate: new Date().toLocaleDateString('sv-SE'), inspectorId: null, remark: '' })
-const canAdd = computed(() => hasPermission('/purchases?tab=purchase-receipts', 'add'))
+const canAdd = computed(() => hasPermission('/purchases?tab=purchase-receipts', PERMISSION_ACTION.ADD))
 
 async function load() {
   loading.value = true
@@ -162,8 +164,9 @@ async function openDetail(row) {
 const supplierName = id => suppliers.value.find(x => Number(x.id) === Number(id))?.supName || `供应商 #${id || '—'}`
 const warehouseName = id => warehouses.value.find(x => Number(x.id) === Number(id))?.whName || `仓库 #${id || '—'}`
 const poNo = id => purchaseOrders.value.find(x => Number(x.id) === Number(id))?.poNo || `采购单 #${id || '—'}`
-const statusText = value => ({ 1: '待入库', 2: '部分合格入库', 3: '已入库', 4: '作废' }[value] || '—')
-const statusType = value => ({ 1: 'warning', 2: 'warning', 3: 'success', 4: 'info' }[value] || 'info')
+const receiptStatusOptions = computed(() => enumOptions('RECEIPT_STATUS'))
+const statusText = value => receiptStatusOptions.value.find(item => Number(item.value) === Number(value))?.label || '—'
+const statusType = value => ({ [RECEIPT_STATUS.WAIT_CHECK]: 'warning', [RECEIPT_STATUS.PART_PASS]: 'warning', [RECEIPT_STATUS.STORED]: 'success', [RECEIPT_STATUS.VOID]: 'info' }[value] || 'info')
 onMounted(() => { load(); loadOptions() })
 </script>
 

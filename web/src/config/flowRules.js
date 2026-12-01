@@ -15,12 +15,12 @@ export const FLOWS = {
   // 订单：审核与可做性评审合并为一个动作(1,9) → 制作样衣(2) → 生产计划(11) → 关闭
   ORDER: {
     enumKey: 'ORDER_STATUS',
-    tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'warning', 5: 'success', 6: 'danger', 7: 'warning', 8: 'danger', 9: 'warning', 10: 'primary', 11: 'warning' },
+    tag: { [ORDER_STATUS.INITIAL]: 'info', [ORDER_STATUS.AUDITED]: 'warning', [ORDER_STATUS.PRODUCING]: 'primary', [ORDER_STATUS.PART_DELIVERED]: 'warning', [ORDER_STATUS.DONE]: 'success', [ORDER_STATUS.DELAYED]: 'danger', [ORDER_STATUS.PAUSED]: 'warning', [ORDER_STATUS.CLOSED]: 'danger', [ORDER_STATUS.REAUDIT]: 'warning', [ORDER_STATUS.SAMPLE_GENERATING]: 'primary', [ORDER_STATUS.WAIT_PRODUCING]: 'warning' },
     actions: [
-      { key: 'audit', btn: 'warning', only: [1, 9], text: row => (Number(row.status) === 9 ? '重新审核/评审' : '订单审核/评审') },
-      { key: 'samples', btn: 'primary', only: [2], label: '制作样衣' },
-      { key: 'plan', btn: 'primary', only: [11], label: '生产计划' },
-      { key: 'close', btn: 'danger', hide: [5, 8], label: '关闭订单' }
+      { key: 'audit', btn: 'warning', only: [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT], text: row => (Number(row.status) === ORDER_STATUS.REAUDIT ? '重新审核/评审' : '订单审核/评审') },
+      { key: 'samples', btn: 'primary', only: [ORDER_STATUS.AUDITED], label: '制作样衣' },
+      { key: 'plan', btn: 'primary', only: [ORDER_STATUS.WAIT_PRODUCING], label: '生产计划' },
+      { key: 'close', btn: 'danger', hide: [ORDER_STATUS.DONE, ORDER_STATUS.CLOSED], label: '关闭订单' }
     ]
   },
 
@@ -29,10 +29,10 @@ export const FLOWS = {
     enumKey: 'SAMPLE_STATUS',
     tag: { 1: 'info', 2: 'warning', 3: 'warning', 4: 'success', 5: 'danger', 6: 'info' },
     actions: [
-      { key: 'edit', btn: 'primary', only: [1, 2, 3, 5], label: '编辑' },
+      { key: 'edit', btn: 'primary', only: [SAMPLE_STATUS.MAKING, SAMPLE_STATUS.SENT, SAMPLE_STATUS.CONFIRMING, SAMPLE_STATUS.REJECTED], label: '编辑' },
       { key: 'attachments', btn: 'primary', label: '附件管理' },
-      { key: 'made', btn: 'success', only: [1, 5], label: '样衣已制作' },
-      { key: 'confirm', btn: 'success', only: [2, 3], label: '客户确认' },
+      { key: 'made', btn: 'success', only: [SAMPLE_STATUS.MAKING, SAMPLE_STATUS.REJECTED], label: '样衣已制作' },
+      { key: 'confirm', btn: 'success', only: [SAMPLE_STATUS.SENT, SAMPLE_STATUS.CONFIRMING], label: '客户确认' },
       { key: 'remove', btn: 'danger', label: '删除' }
     ]
   },
@@ -42,11 +42,11 @@ export const FLOWS = {
     enumKey: 'PROD_PLAN_STATUS',
     tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'success', 5: 'warning', 6: 'danger', 7: 'danger' },
     actions: [
-      { key: 'edit', btn: 'primary', label: '编辑', disableWhen: row => Number(row.status) !== 1 },
+      { key: 'edit', btn: 'primary', label: '编辑', disableWhen: row => Number(row.status) !== PLAN_STATUS.DRAFT },
       { key: 'req', btn: 'warning', label: '领料' },
-      { key: 'release', btn: 'success', only: [1], label: '下发生产' },
-      { key: 'reopen', btn: 'warning', only: [7], label: '撤销驳回' },
-      { key: 'remove', btn: 'danger', hide: [4], label: '删除' }
+      { key: 'release', btn: 'success', only: [PLAN_STATUS.DRAFT], label: '下发生产' },
+      { key: 'reopen', btn: 'warning', only: [PLAN_STATUS.REJECTED], label: '撤销驳回' },
+      { key: 'remove', btn: 'danger', hide: [PLAN_STATUS.DONE], label: '删除' }
     ]
   },
 
@@ -56,10 +56,10 @@ export const FLOWS = {
     enumKey: 'MATERIAL_REQ_STATUS',
     tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'success', 5: 'danger' },
     actions: [
-      { key: 'edit', btn: 'primary', only: [1], label: '编辑明细', link: true, when: (row, ctx) => ctx?.planEditable !== false },
-      { key: 'void', btn: 'danger', only: [1], label: '作废', disableWhen: (row, ctx) => ctx?.planEditable === false },
-      { key: 'confirmOut', btn: 'primary', only: [2], label: '去流水页确认出库' },
-      { key: 'pick', btn: 'success', only: [3], label: '组长确认领料' }
+      { key: 'edit', btn: 'primary', only: [MATERIAL_REQ_STATUS.NEW], label: '编辑明细', link: true, when: (row, ctx) => ctx?.planEditable !== false },
+      { key: 'void', btn: 'danger', only: [MATERIAL_REQ_STATUS.NEW], label: '作废', disableWhen: (row, ctx) => ctx?.planEditable === false },
+      { key: 'confirmOut', btn: 'primary', only: [MATERIAL_REQ_STATUS.WAIT_OUT], label: '去流水页确认出库' },
+      { key: 'pick', btn: 'success', only: [MATERIAL_REQ_STATUS.OUT], label: '组长确认领料' }
     ]
   },
 
@@ -69,10 +69,10 @@ export const FLOWS = {
     tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'warning', 5: 'success', 6: 'info', 7: 'info', 8: 'danger' },
     actions: [
       { key: 'material', btn: 'warning', label: '领料' },
-      { key: 'pickup', btn: 'primary', only: [1], label: '领取' },
-      { key: 'start', btn: 'primary', only: [1, 3], label: '开工' },
-      { key: 'finish', btn: 'success', only: [3, 4], label: '完工' },
-      { key: 'reject', btn: 'danger', hide: [8], label: '驳回' }
+      { key: 'pickup', btn: 'primary', only: [TASK_STATUS.DRAFT], label: '领取' },
+      { key: 'start', btn: 'primary', only: [TASK_STATUS.DRAFT, TASK_STATUS.CLAIMED], label: '开工' },
+      { key: 'finish', btn: 'success', only: [TASK_STATUS.CLAIMED, TASK_STATUS.PRODUCING], label: '完工' },
+      { key: 'reject', btn: 'danger', hide: [TASK_STATUS.REJECTED], label: '驳回' }
     ]
   },
 
@@ -127,3 +127,4 @@ export function isEditable(flowKey, row) {
   if (action.disableWhen && action.disableWhen(row)) return false
   return true
 }
+import { MATERIAL_REQ_STATUS, ORDER_STATUS, PLAN_STATUS, SAMPLE_STATUS, TASK_STATUS } from '../constants/business'

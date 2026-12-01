@@ -1,6 +1,8 @@
 package com.chengtai.fashionmgmt.module.auth.security;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.chengtai.fashionmgmt.common.Constants;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDeptRole;
 import com.chengtai.fashionmgmt.module.ct.entity.CtPage;
@@ -41,7 +43,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class AuthorizationService {
-    private static final String WILDCARD = "*";
+    private static final String WILDCARD = Constants.Wildcard.ALL;
     private final CtStaffMapper staffMapper;
     private final CtDeptMapper deptMapper;
     private final CtRoleMapper roleMapper;
@@ -89,7 +91,7 @@ public class AuthorizationService {
                         .eq("status", 1)
                         .eq("is_del", 0)
                         .orderByAsc("sort_no"))
-                .stream().filter(role -> role.getStatus() != null && role.getStatus() == 1).toList();
+                .stream().filter(role -> BizEnums.EnableStatus.ENABLED.matches(role.getStatus())).toList();
     }
 
     /** 查询员工当前有效的页面动作权限集合，例如 /orders:view。 */
@@ -97,7 +99,7 @@ public class AuthorizationService {
         CtStaff staff = staffMapper.selectById(staffId);
         if (staff == null) return Collections.emptySet();
         List<CtRole> roles = effectiveRoles(staffId);
-        if (roles.stream().anyMatch(role -> "ADMIN".equals(role.getRoleCode()))) {
+        if (roles.stream().anyMatch(role -> Constants.RoleCode.ADMIN.equals(role.getRoleCode()))) {
             return Set.of(WILDCARD + ":" + WILDCARD);
         }
         Set<Long> roleIds = roles.stream().map(CtRole::getId).collect(Collectors.toSet());
@@ -116,7 +118,7 @@ public class AuthorizationService {
             if (priority <= 0) continue;
             CtPage page = pageMap.get(permission.getPageId());
             if (page == null || !StringUtils.hasText(page.getRoutePath())) continue;
-            String action = StringUtils.hasText(permission.getActionCode()) ? permission.getActionCode().trim() : "view";
+            String action = StringUtils.hasText(permission.getActionCode()) ? permission.getActionCode().trim() : Constants.PermissionAction.VIEW;
             String key = page.getRoutePath() + ":" + action;
             decisions.merge(key, new PermissionDecision(priority, Objects.equals(permission.getOperState(), 1)),
                     (left, right) -> right.priority() >= left.priority() ? right : left);
@@ -131,14 +133,14 @@ public class AuthorizationService {
     public boolean hasPermission(Long staffId, String resource, String action) {
         if (!StringUtils.hasText(resource) || !StringUtils.hasText(action)) return false;
         Set<String> granted = permissions(staffId);
-        if (granted.contains("*:*")) return true;
+        if (granted.contains(WILDCARD + Constants.Wildcard.COLON + WILDCARD)) return true;
         String normalizedResource = normalizeResource(resource);
         String baseResource = normalizedResource.contains("?") ? normalizedResource.substring(0, normalizedResource.indexOf('?')) : normalizedResource;
         return granted.contains(normalizedResource + ":" + action)
-                || granted.contains(normalizedResource + ":*")
-                || granted.contains(baseResource + ":" + action)
-                || granted.contains(baseResource + ":*")
-                || granted.contains("*:" + action);
+                || granted.contains(normalizedResource + Constants.Wildcard.COLON + WILDCARD)
+                || granted.contains(baseResource + Constants.Wildcard.COLON + action)
+                || granted.contains(baseResource + Constants.Wildcard.COLON + WILDCARD)
+                || granted.contains(WILDCARD + Constants.Wildcard.COLON + action);
     }
 
     /** 计算员工可访问的部门范围。 */

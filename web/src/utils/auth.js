@@ -40,13 +40,13 @@ export function getPermissions() {
 }
 
 // 判断是否拥有指定页面动作权限；管理员使用 *:* 通配。
-export function hasPermission(resource, action = 'view') {
+export function hasPermission(resource, action = PERMISSION_ACTION.VIEW) {
   const list = getPermissions()
-  if (list.includes('*:*')) return true
+  if (list.includes(`${PERMISSION_ACTION.ALL}:${PERMISSION_ACTION.ALL}`)) return true
   const normalized = resource.startsWith('/') ? resource : '/' + resource
   const base = normalized.includes('?') ? normalized.slice(0, normalized.indexOf('?')) : normalized
-  return list.includes(`${normalized}:${action}`) || list.includes(`${normalized}:*`) ||
-    list.includes(`${base}:${action}`) || list.includes(`${base}:*`) || list.includes(`*:${action}`)
+  return list.includes(`${normalized}:${action}`) || list.includes(`${normalized}:${PERMISSION_ACTION.ALL}`) ||
+    list.includes(`${base}:${action}`) || list.includes(`${base}:${PERMISSION_ACTION.ALL}`) || list.includes(`${PERMISSION_ACTION.ALL}:${action}`)
 }
 
 // 使用最新 /auth/me 数据同步用户资料与权限。
@@ -70,3 +70,4 @@ export function clearAuth() {
 export function isAuthenticated() {
   return Boolean(getToken())
 }
+import { PERMISSION_ACTION } from '../constants/business'

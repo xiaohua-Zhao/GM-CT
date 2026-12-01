@@ -235,7 +235,7 @@
         </el-table>
         <div v-if="reqActive?.stockOutNo" class="req-tip">
           对应出库单号：{{ reqActive.stockOutNo }}　状态：{{ reqStatusText(reqActive.status) }}　发料日期：{{ reqActive.issueDate || '—' }}
-          <span v-if="reqActive.status === 2" style="color:#b45309">　（待出库：请到「出入库流水」页面点「确认出库」，库存不足会被整单拦下）</span>
+          <span v-if="reqActive.status === MATERIAL_REQ_STATUS.WAIT_OUT" style="color:#b45309">　（待出库：请到「出入库流水」页面点「确认出库」，库存不足会被整单拦下）</span>
         </div>
       </div>
       <template #footer>
@@ -291,6 +291,7 @@ import { getPlanPage, getEligibleOrders, createPlan, updatePlan, deletePlan, rel
   getPlanProgressBatch, reopenPlan } from '../api/productionPlans'
 import { getOrderFlow } from '../api/orderDetail'
 import { loadLookupData } from '../api/lookups'
+import { MATERIAL_REQ_STATUS, PLAN_STATUS } from '../constants/business'
 import { dictOptions, enumOptions } from '../utils/options'
 import StatusTag from '../components/StatusTag.vue'
 import { actionsOf } from '../config/flowRules'
@@ -353,7 +354,7 @@ const reqTypeOptions = computed(() => dictOptions('REQ_TYPE'))
 const reqStatusOptions = computed(() => enumOptions('MATERIAL_REQ_STATUS'))
 const isDraft = computed(() => reqActive.value === null)
 // 仅初始状态的计划可新增/修改/作废领料单；已下发的只能查看与确认领料。
-const planEditable = computed(() => currentPlanRow.value?.status === 1)
+const planEditable = computed(() => currentPlanRow.value?.status === PLAN_STATUS.DRAFT)
 
 // 动作实现表：key 与 config/flowRules.js 中 PLAN / MATERIAL_REQ 的 actions[].key 对应。
 const handlers = { edit: openEdit, req: openRequisition, release: releaseProduction, reopen: reopenProduction, remove: removePlan }

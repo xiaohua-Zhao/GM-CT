@@ -105,9 +105,9 @@
         <el-descriptions-item label="预计毛利率"><span :class="profitClass(actionRow?.grossMarginRate)">{{ percent(actionRow?.grossMarginRate) }}</span></el-descriptions-item>
       </el-descriptions>
       <el-form label-width="100px">
-        <el-form-item label="审核结果"><el-radio-group v-model="auditForm.auditResult"><el-radio value="pass">通过</el-radio><el-radio value="reject">不通过，待复议</el-radio></el-radio-group></el-form-item>
+        <el-form-item label="审核结果"><el-radio-group v-model="auditForm.auditResult"><el-radio :value="AUDIT_RESULT.PASS">通过</el-radio><el-radio :value="AUDIT_RESULT.REJECT">不通过，待复议</el-radio></el-radio-group></el-form-item>
         <el-form-item label="审核备注"><el-input v-model="auditForm.auditRemark" type="textarea" :rows="4" maxlength="200" show-word-limit /></el-form-item>
-        <el-form-item v-if="auditForm.auditResult === 'pass'" label="不可做关闭原因">
+        <el-form-item v-if="auditForm.auditResult === AUDIT_RESULT.PASS" label="不可做关闭原因">
           <el-select v-model="auditForm.closeReasonType" style="width:100%;margin-bottom:8px"><el-option v-for="item in closeTypeOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select>
           <el-input v-model="auditForm.closeReason" type="textarea" :rows="2" maxlength="200" show-word-limit placeholder="可留空；系统不可做时自动带出成本、金额和毛利率说明" />
         </el-form-item>
@@ -137,6 +137,7 @@ import { loadLookupData } from '../api/lookups'
 import { dictOptions, enumOptions } from '../utils/options'
 import StatusTag from '../components/StatusTag.vue'
 import { actionsOf } from '../config/flowRules'
+import { AUDIT_RESULT, ORDER_STATUS } from '../constants/business'
 
 const router = useRouter()
 const loading = ref(false)
@@ -155,7 +156,7 @@ const actionSaving = ref(false)
 const actionRow = ref(null)
 const orderItems = ref([])
 const selectedItemIds = ref([])
-const auditForm = reactive({ auditResult: 'pass', auditRemark: '', closeReasonType: 1, closeReason: '' })
+const auditForm = reactive({ auditResult: AUDIT_RESULT.PASS, auditRemark: '', closeReasonType: 1, closeReason: '' })
 const planForm = reactive({ processId: null, planQty: 0 })
 const filters = reactive({ keyword: '', unitId: null, salesmanId: null, status: null, deptId: null, deliveryStart: '', deliveryEnd: '' })
 // 下拉选项统一来自业务枚举与公共信息管理字典。
@@ -210,9 +211,9 @@ function percent(value) { return (Number(value || 0) * 100).toFixed(2) + '%' }
 // 返回毛利显示颜色。
 function profitClass(value) { return Number(value || 0) < 0 ? 'profit-loss' : Number(value || 0) === 0 ? 'profit-even' : 'profit-good' }
 // 打开订单审核弹框。
-function openAudit(row) { actionRow.value = row; Object.assign(auditForm, { auditResult: 'pass', auditRemark: '', closeReasonType: 1, closeReason: '' }); auditVisible.value = true }
+function openAudit(row) { actionRow.value = row; Object.assign(auditForm, { auditResult: AUDIT_RESULT.PASS, auditRemark: '', closeReasonType: 1, closeReason: '' }); auditVisible.value = true }
 // 提交订单审核并刷新列表。
-async function submitAudit() { actionSaving.value = true; try { const r = await auditOrder(actionRow.value.id, auditForm); if (r.data?.code !== 0) throw new Error(r.data?.message || '审核失败'); if (Number(r.data?.data?.status) === 8) ElMessage.warning(r.data?.message || '可做性评审不通过，订单已关闭'); else ElMessage.success(r.data?.message || '审核及可做性评审完成'); auditVisible.value = false; await load() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '审核失败') } finally { actionSaving.value = false } }
+async function submitAudit() { actionSaving.value = true; try { const r = await auditOrder(actionRow.value.id, auditForm); if (r.data?.code !== 0) throw new Error(r.data?.message || '审核失败'); if (Number(r.data?.data?.status) === ORDER_STATUS.CLOSED) ElMessage.warning(r.data?.message || '可做性评审不通过，订单已关闭'); else ElMessage.success(r.data?.message || '审核及可做性评审完成'); auditVisible.value = false; await load() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '审核失败') } finally { actionSaving.value = false } }
 // 加载订单明细并打开制作样衣弹框。
 async function openSamples(row) { actionRow.value = row; selectedItemIds.value = []; try { const r = await getOrderFlow(row.id); orderItems.value = r.data?.data?.items || []; samplesVisible.value = true } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '加载订单明细失败') } }
 // 批量生成样衣并刷新列表。

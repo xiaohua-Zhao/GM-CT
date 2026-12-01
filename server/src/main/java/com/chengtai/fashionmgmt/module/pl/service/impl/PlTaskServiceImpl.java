@@ -7,6 +7,7 @@ import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.pl.entity.PlTask;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlProdPlanMapper;
@@ -152,10 +153,10 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
     @Transactional
     public PlTask pickup(Long taskId) {
         PlTask task = requireTask(taskId);
-        if (Integer.valueOf(8).equals(task.getStatus())) {
+        if (BizEnums.ProdTaskStatus.REJECTED.matches(task.getStatus())) {
             throw new BusinessValidationException("该任务已被驳回，请先在计划页撤销驳回");
         }
-        if (!Integer.valueOf(1).equals(task.getStatus())) {
+        if (!BizEnums.ProdTaskStatus.DRAFT.matches(task.getStatus())) {
             throw new BusinessValidationException("该任务已领取或已开工，无需重复领取");
         }
         mapper.updateStatus(taskId, 3, null);
@@ -170,10 +171,10 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
     @Transactional
     public PlTask start(Long taskId) {
         PlTask task = requireTask(taskId);
-        if (Integer.valueOf(8).equals(task.getStatus())) {
+        if (BizEnums.ProdTaskStatus.REJECTED.matches(task.getStatus())) {
             throw new BusinessValidationException("该任务已被驳回，不能开工");
         }
-        if (Integer.valueOf(5).equals(task.getStatus())) {
+        if (BizEnums.ProdTaskStatus.DONE.matches(task.getStatus())) {
             throw new BusinessValidationException("该任务已完成，不能重复开工");
         }
         mapper.updateStatus(taskId, 4, null);
@@ -188,10 +189,10 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
     @Transactional
     public PlTask finish(Long taskId) {
         PlTask task = requireTask(taskId);
-        if (Integer.valueOf(5).equals(task.getStatus())) {
+        if (BizEnums.ProdTaskStatus.DONE.matches(task.getStatus())) {
             throw new BusinessValidationException("该任务已是完成状态");
         }
-        if (Integer.valueOf(8).equals(task.getStatus())) {
+        if (BizEnums.ProdTaskStatus.REJECTED.matches(task.getStatus())) {
             throw new BusinessValidationException("该任务已被驳回，不能完工");
         }
         String now = java.time.LocalDateTime.now()
@@ -219,7 +220,7 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         if (entity.getProdPlanId() != null && (entity.getSeqNo() == null || entity.getSeqNo() <= 0)) {
             entity.setSeqNo(mapper.nextSeqNo(entity.getProdPlanId(), entity.getProcessStage(), entity.getDeptId()));
         }
-        if (entity.getStatus() == null) entity.setStatus(1);
+        if (entity.getStatus() == null) entity.setStatus(BizEnums.ProdTaskStatus.DRAFT.getCode());
         entity.setQtyPlan(BusinessValueUtils.zero(entity.getQtyPlan()));
         entity.setQtyDone(BusinessValueUtils.zero(entity.getQtyDone()));
         if (entity.getQcNeed() == null) entity.setQcNeed(1);

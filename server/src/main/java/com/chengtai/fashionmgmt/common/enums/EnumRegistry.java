@@ -28,8 +28,8 @@ public class EnumRegistry {
             for (Object constant : clazz.getEnumConstants()) {
                 CodeEnum codeEnum = (CodeEnum) constant;
                 Map<String, Object> item = new LinkedHashMap<>();
-                item.put("value", codeEnum.code());
-                item.put("label", codeEnum.label());
+                item.put("value", codeEnum.getCode());
+                item.put("label", codeEnum.getLabel());
                 items.add(item);
             }
             String simpleName = clazz.getSimpleName();

@@ -8,6 +8,8 @@ import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.Constants;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrderItem;
@@ -119,7 +121,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
 
     /** 查询样衣已上传的附件。 */
     public List<SysAttach> attachments(Long sampleId) {
-        return attachMapper.selectList(new QueryWrapper<SysAttach>().eq("biz_type", "sample").eq("biz_id", sampleId).eq("is_del", 0).orderByDesc("version_no").orderByDesc("created_at"));
+        return attachMapper.selectList(new QueryWrapper<SysAttach>().eq("biz_type", Constants.BizType.SAMPLE).eq("biz_id", sampleId).eq("is_del", 0).orderByDesc("version_no").orderByDesc("created_at"));
     }
 
     /** 删除样衣附件，采用逻辑删除并保留版本历史。 */
@@ -128,7 +130,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         SmSample sample = getById(sampleId);
         if (sample == null) throw new BusinessValidationException("样衣不存在");
         int affected = attachMapper.update(null, new UpdateWrapper<SysAttach>()
-                .eq("attach_id", attachId).eq("biz_type", "sample").eq("biz_id", sampleId).eq("is_del", 0)
+                .eq("attach_id", attachId).eq("biz_type", Constants.BizType.SAMPLE).eq("biz_id", sampleId).eq("is_del", 0)
                 .set("is_del", 1).set("updated_at", LocalDateTime.now()));
         if (affected == 0) throw new BusinessValidationException("附件不存在或已删除");
         writeLog(sample, 5, "删除样衣附件 #" + attachId);
@@ -148,15 +150,15 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         if (validRequests.isEmpty()) throw new BusinessValidationException("附件地址不能为空");
         // 版本号基于全部历史记录（含已删除附件）递增，确保删除附件后版本号不会回退或被复用。
         SysAttach latest = attachMapper.selectOne(new QueryWrapper<SysAttach>()
-                .eq("biz_type", "sample").eq("biz_id", sampleId)
+                .eq("biz_type", Constants.BizType.SAMPLE).eq("biz_id", sampleId)
                 .orderByDesc("version_no").last("LIMIT 1"));
         int versionNo = latest == null || latest.getVersionNo() == null ? 1 : latest.getVersionNo() + 1;
         for (SmSampleAttachmentRequest request : validRequests) {
             SysAttach attach = new SysAttach();
             attach.setDeptId(sample.getDeptId());
-            attach.setBizType("sample");
+            attach.setBizType(Constants.BizType.SAMPLE);
             attach.setBizId(sampleId);
-            attach.setCategory("样衣附件");
+            attach.setCategory(Constants.AttachmentCategory.SAMPLE);
             attach.setFileName(StringUtils.hasText(request.getFileName()) ? request.getFileName() : "未命名附件");
             attach.setFileSize(request.getFileSize() == null ? 0L : request.getFileSize());
             attach.setMimeType(request.getMimeType());
@@ -164,7 +166,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
             attach.setUploaderId(currentUserId());
             attach.setUploadTime(LocalDateTime.now().format(DATE_TIME_FORMATTER));
             attach.setVersionNo(versionNo);
-            attach.setStatus(1);
+            attach.setStatus(BizEnums.EnableStatus.ENABLED.getCode());
             attachMapper.insert(attach);
         }
         writeLog(sample, 5, "上传样衣附件 " + validRequests.size() + " 个", validRequests.get(0).getFileUrl());
@@ -179,7 +181,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         if (!Objects.equals(sample.getStatus(), 1) && !Objects.equals(sample.getStatus(), 5)) {
             throw new BusinessValidationException("只有待制作或待修正样衣可以标记已制作");
         }
-        Long existing = attachMapper.selectCount(new QueryWrapper<SysAttach>().eq("biz_type", "sample").eq("biz_id", sampleId).eq("is_del", 0));
+        Long existing = attachMapper.selectCount(new QueryWrapper<SysAttach>().eq("biz_type", Constants.BizType.SAMPLE).eq("biz_id", sampleId).eq("is_del", 0));
         if ((existing == null || existing == 0) && (request == null || !StringUtils.hasText(request.getFileUrl()))) {
             throw new BusinessValidationException("请先上传样衣附件");
         }
@@ -189,7 +191,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
             attachment.setFileSize(request.getFileSize()); attachment.setMimeType(request.getMimeType());
             attachFiles(sampleId, List.of(attachment));
         }
-        sample.setStatus(2);
+        sample.setStatus(BizEnums.SampleStatus.SENT.getCode());
         mapper.updateById(sample);
         writeLog(sample, 5, request != null && StringUtils.hasText(request.getRemark()) ? request.getRemark() : "样衣已制作并上传附件", request == null ? null : request.getFileUrl());
         return getById(sampleId);
@@ -203,7 +205,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         if (!Objects.equals(sample.getStatus(), 1) && !Objects.equals(sample.getStatus(), 2)) {
             throw new BusinessValidationException("当前样衣状态不能提交客户确认");
         }
-        sample.setStatus(2);
+        sample.setStatus(BizEnums.SampleStatus.SENT.getCode());
         if (!StringUtils.hasText(sample.getSendDate())) sample.setSendDate(LocalDate.now().toString());
         mapper.updateById(sample);
         writeLog(sample, 1, "样衣已寄出，等待客户确认");
@@ -215,10 +217,11 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
     public SmSample confirm(Long sampleId, SmSampleConfirmRequest request) {
         SmSample sample = getById(sampleId);
         if (sample == null) throw new BusinessValidationException("样衣不存在");
-        if (!Objects.equals(sample.getStatus(), 2) && !Objects.equals(sample.getStatus(), 3)) {
+        if (!BizEnums.SampleStatus.SENT.matches(sample.getStatus()) && !BizEnums.SampleStatus.CONFIRMING.matches(sample.getStatus())) {
             throw new BusinessValidationException("只有已寄出或待确认样衣可以确认");
         }
-        if (!Integer.valueOf(1).equals(request.getConfirmResult()) && !Integer.valueOf(2).equals(request.getConfirmResult())) {
+        if (!BizEnums.SampleConfirmResult.PASSED.matches(request.getConfirmResult())
+                && !BizEnums.SampleConfirmResult.REJECTED.matches(request.getConfirmResult())) {
             throw new BusinessValidationException("确认结果只能为通过或不通过");
         }
         String confirmDate = StringUtils.hasText(request.getConfirmDate()) ? request.getConfirmDate() : LocalDate.now().toString();
@@ -226,13 +229,14 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         sample.setConfirmDate(confirmDate);
         sample.setBackDate(confirmDate);
         sample.setConfirmBy(currentUserId());
-        sample.setStatus(Integer.valueOf(1).equals(request.getConfirmResult()) ? 4 : 5);
+        sample.setStatus(Integer.valueOf(BizEnums.SampleConfirmResult.PASSED.getCode()).equals(request.getConfirmResult())
+                ? BizEnums.SampleStatus.PASSED.getCode() : BizEnums.SampleStatus.REJECTED.getCode());
         mapper.updateById(sample);
-        if (Integer.valueOf(1).equals(request.getConfirmResult())) {
+        if (BizEnums.SampleConfirmResult.PASSED.matches(request.getConfirmResult())) {
             if (allLatestSamplesConfirmed(sample.getOrderId())) {
                 orderMapper.releaseForProduction(sample.getOrderId(), LocalDateTime.now().format(DATE_TIME_FORMATTER));
                 OdOrder order = orderMapper.selectActiveById(sample.getOrderId());
-                if (order != null && Integer.valueOf(10).equals(order.getStatus())) {
+                if (order != null && BizEnums.OrderStatus.SAMPLE_GENERATING.matches(order.getStatus())) {
                     orderMapper.updateStatus(sample.getOrderId(), 11);
                     orderMapper.insertStatusLog(sample.getOrderId(), order.getDeptId(), 10, 11, currentUserId(),
                             "全部款式最新一轮样衣确认通过，订单放行转入待生产");
@@ -244,7 +248,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         } else {
             // 不通过不能把订单卡在"样衣生成中"：退回已审核(2)，允许重新打样，避免变成死单。
             OdOrder order = orderMapper.selectActiveById(sample.getOrderId());
-            if (order != null && Integer.valueOf(10).equals(order.getStatus())) {
+            if (order != null && BizEnums.OrderStatus.SAMPLE_GENERATING.matches(order.getStatus())) {
                 orderMapper.updateStatus(sample.getOrderId(), 2);
                 orderMapper.insertStatusLog(sample.getOrderId(), order.getDeptId(), 10, 2, currentUserId(),
                         "样衣客户确认不通过，订单退回已审核，待重新打样");
@@ -264,7 +268,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         for (SmSample item : samples) {
             latestByStyle.putIfAbsent(item.getStyleId(), item);
         }
-        return latestByStyle.values().stream().allMatch(item -> Integer.valueOf(1).equals(item.getConfirmResult()));
+        return latestByStyle.values().stream().allMatch(item -> BizEnums.SampleConfirmResult.PASSED.matches(item.getConfirmResult()));
     }
 
     public List<SmSampleLog> logs(Long sampleId) {
@@ -278,7 +282,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         if (sample.getQty() == null || sample.getQty() < 1) sample.setQty(1);
         if (sample.getConfirmResult() == null) sample.setConfirmResult(0);
         if (sample.getFee() == null) sample.setFee(BigDecimal.ZERO);
-        if (sample.getStatus() == null) sample.setStatus(1);
+        if (sample.getStatus() == null) sample.setStatus(BizEnums.SampleStatus.MAKING.getCode());
     }
 
     /** 补充样衣关联订单与客户单位信息。 */

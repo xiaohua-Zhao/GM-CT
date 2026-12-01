@@ -28,7 +28,7 @@
         <el-table-column prop="qtySample" label="抽检" width="80" />
         <el-table-column prop="qtyPass" label="合格" width="80" />
         <el-table-column prop="qtyReject" label="不合格" width="80" />
-        <el-table-column label="结论" width="100"><template #default="{row}"><el-tag :type="row.result === 1 ? 'success' : 'danger'">{{ row.result === 1 ? '合格' : '不合格' }}</el-tag></template></el-table-column>
+        <el-table-column label="结论" width="100"><template #default="{row}"><el-tag :type="row.result === QC_INSPECTION_RESULT.PASSED ? 'success' : 'danger'">{{ row.result === QC_INSPECTION_RESULT.PASSED ? '合格' : '不合格' }}</el-tag></template></el-table-column>
         <el-table-column label="操作" width="140" fixed="right"><template #default="{row}"><el-button link type="primary" @click="openDetail(row)">详情 / 返修</el-button></template></el-table-column>
       </el-table>
       <el-pagination v-model:current-page="current" v-model:page-size="size" class="pager" background
@@ -56,7 +56,7 @@
       <el-descriptions :column="3" border>
         <el-descriptions-item label="质检批次">{{ detail.record?.qcNo }}</el-descriptions-item>
         <el-descriptions-item label="抽检/合格/不合格">{{ detail.record?.qtySample }} / {{ detail.record?.qtyPass }} / {{ detail.record?.qtyReject }}</el-descriptions-item>
-        <el-descriptions-item label="结论">{{ detail.record?.result === 1 ? '合格' : '不合格' }}</el-descriptions-item>
+        <el-descriptions-item label="结论">{{ detail.record?.result === QC_INSPECTION_RESULT.PASSED ? '合格' : '不合格' }}</el-descriptions-item>
       </el-descriptions>
       <el-table :data="detail.repairs || []" border stripe style="margin-top:14px" empty-text="无返修单">
         <el-table-column prop="repairNo" label="返修单号" width="150" />
@@ -76,13 +76,15 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { createQcInspection, getEligibleQcTasks, getQcDefects, getQcDetail, getQcPage, processRepair } from '../api/qc'
 import { loadLookupData } from '../api/lookups'
 import { hasPermission } from '../utils/auth'
+import { PERMISSION_ACTION, QC_INSPECTION_RESULT } from '../constants/business'
+import { enumOptions } from '../utils/options'
 
 const loading=ref(false), saving=ref(false), inspectVisible=ref(false), detailVisible=ref(false)
 const rows=ref([]), total=ref(0), current=ref(1), size=ref(10), keyword=ref('')
 const tasks=ref([]), defects=ref([]), warehouses=ref([])
 const detail=reactive({record:null,repairs:[]})
 const form=reactive({taskId:null,qcType:2,qtySample:0,qtyPass:0,qtyReject:0,defectCode:'',defectName:'',defectLevel:2,handle:2,warehouseId:null,remark:''})
-const canAdd=computed(()=>hasPermission('/quality','add'))
+const canAdd=computed(()=>hasPermission('/quality',PERMISSION_ACTION.ADD))
 
 async function load(){loading.value=true;try{const r=await getQcPage({current:current.value,size:size.value,keyword:keyword.value});if(r.data?.code!==0)throw new Error(r.data?.message);rows.value=r.data.data?.records||[];total.value=r.data.data?.total||0}catch(e){ElMessage.error(e?.response?.data?.message||e.message||'查询失败')}finally{loading.value=false}}
 function search(){current.value=1;load()}
@@ -92,9 +94,12 @@ function onDefectChange(code){const d=defects.value.find(x=>x.defectCode===code)
 async function submitInspect(){if(!form.taskId||Number(form.qtySample)<=0)return ElMessage.warning('请选择任务并填写抽检数量');if(Number(form.qtyPass)+Number(form.qtyReject)!==Number(form.qtySample))return ElMessage.warning('合格数 + 不合格数必须等于抽检数');saving.value=true;try{const body={...form,result:Number(form.qtyReject)>0?2:1};const r=await createQcInspection(body);if(r.data?.code!==0)throw new Error(r.data?.message||'提交失败');ElMessage.success('质检完成');inspectVisible.value=false;await load()}catch(e){ElMessage.error(e?.response?.data?.message||e.message||'提交失败')}finally{saving.value=false}}
 async function openDetail(row){const r=await getQcDetail(row.id);detail.record=r.data?.data?.record||row;detail.repairs=r.data?.data?.repairs||[];detailVisible.value=true}
 async function handleRepair(row){try{const result=await ElMessageBox.prompt('输入复检结果：1合格，2仍不合格；可先填写备注后处理','返修处理',{inputPlaceholder:'1 或 2',inputValue:'1'});const recheck=Number(result.value);const r=await processRepair(row.id,{recheckResult:recheck,endDate:new Date().toLocaleDateString('sv-SE'),remark:'页面处理'});if(r.data?.code!==0)throw new Error(r.data?.message);ElMessage.success('返修处理已保存');await openDetail(detail.record);await load()}catch(e){if(e!=='cancel'&&e!=='close')ElMessage.error(e?.response?.data?.message||e.message||'处理失败')}}
-const stageText=v=>({1:'裁剪',2:'缝制',3:'剪线',4:'整烫',5:'包装',6:'质检'}[v]||`工序 ${v||'—'}`)
-const repairStatus=v=>({1:'待返修',2:'返修中',3:'已完工',4:'判报废'}[v]||'—')
-const recheckText=v=>({0:'待复检',1:'合格',2:'仍不合格'}[v]||'—')
+const processStageOptions=computed(()=>enumOptions('PROCESS_STAGE'))
+const repairStatusOptions=computed(()=>enumOptions('REPAIR_STATUS'))
+const recheckOptions=computed(()=>enumOptions('QC_RECHECK_RESULT'))
+const stageText=v=>processStageOptions.value.find(item=>Number(item.value)===Number(v))?.label||`工序 ${v||'—'}`
+const repairStatus=v=>repairStatusOptions.value.find(item=>Number(item.value)===Number(v))?.label||'—'
+const recheckText=v=>recheckOptions.value.find(item=>Number(item.value)===Number(v))?.label||'—'
 onMounted(()=>{load();loadOptions()})
 </script>
 

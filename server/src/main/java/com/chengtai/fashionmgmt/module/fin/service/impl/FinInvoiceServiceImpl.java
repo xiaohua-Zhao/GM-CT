@@ -5,6 +5,7 @@ import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.fin.entity.FinInvoice;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinInvoiceMapper;
@@ -84,7 +85,7 @@ public class FinInvoiceServiceImpl extends AbstractBaseService<FinInvoiceMapper,
         if (entity.getInvoiceType() == null) entity.setInvoiceType(1);
         if (entity.getInvoiceKind() == null) entity.setInvoiceKind(1);
         if (entity.getPartnerType() == null) entity.setPartnerType(1);
-        if (entity.getStatus() == null) entity.setStatus(1);
+        if (entity.getStatus() == null) entity.setStatus(BizEnums.FinInvoiceStatus.WAIT_ISSUE.getCode());
         entity.setAmount(BusinessValueUtils.money(entity.getAmount()));
         entity.setTaxRate(BusinessValueUtils.zero(entity.getTaxRate()));
         entity.setTaxAmount(BusinessValueUtils.money(entity.getAmount().multiply(entity.getTaxRate())));

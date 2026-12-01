@@ -5,6 +5,7 @@ import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.fin.entity.FinPlan;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinPlanMapper;
@@ -97,7 +98,7 @@ public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPl
         if (entity.getPartnerType() == null) entity.setPartnerType(1);
         if (entity.getSeqNo() == null) entity.setSeqNo(1);
         if (entity.getNodeType() == null) entity.setNodeType(1);
-        if (entity.getStatus() == null) entity.setStatus(0);
+        if (entity.getStatus() == null) entity.setStatus(BizEnums.FinPlanStatus.UNPAID.getCode());
         entity.setPlanAmount(BusinessValueUtils.money(entity.getPlanAmount()));
         if (creating) entity.setPaidAmount(BusinessValueUtils.zero(entity.getPaidAmount()));
     }

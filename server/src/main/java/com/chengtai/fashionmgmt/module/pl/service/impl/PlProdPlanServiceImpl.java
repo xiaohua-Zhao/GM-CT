@@ -7,6 +7,7 @@ import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
@@ -54,31 +55,6 @@ import java.util.Objects;
 public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper, PlProdPlan> implements PlProdPlanService {
     private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    /** 计划状态：初始（新建未下发）。 */
-    private static final int PLAN_STATUS_INITIAL = 1;
-    /** 计划状态：待生产（已下发）。 */
-    private static final int PLAN_STATUS_WAIT_PRODUCE = 2;
-    /** 计划状态：已完工。 */
-    private static final int PLAN_STATUS_FINISHED = 4;
-    /** 计划状态：已取消。 */
-    private static final int PLAN_STATUS_CANCELED = 6;
-    /** 计划状态：已驳回（工序组长在工序页发起）。 */
-    private static final int PLAN_STATUS_REJECTED = 7;
-    /** 订单状态：生产中。 */
-    private static final int ORDER_STATUS_PRODUCING = 3;
-
-    /** 出入库流水方向：出库。 */
-    private static final int FLOW_DIRECTION_OUT = 2;
-    /** 出入库流水业务类型：采购/领料。 */
-    private static final int FLOW_BIZ_TYPE_PICK = 1;
-    /** 出入库流水来源类型：领料单。 */
-    private static final int FLOW_SOURCE_TYPE_REQUISITION = 4;
-    /** 库存物品类型：材料。 */
-    private static final int STOCK_ITEM_TYPE_MATERIAL = 1;
-    /** 出入库流水记账状态：待确认（出库单已生成，尚未扣库存）。 */
-    private static final int FLOW_STATUS_WAIT = 0;
-    /** 出入库流水记账状态：已记账。 */
-    private static final int FLOW_STATUS_POSTED = 1;
 
     private final PlProdPlanMapper mapper;
     private final PlTaskMapper taskMapper;
@@ -151,7 +127,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (existing == null) {
             throw new BusinessValidationException("生产计划不存在");
         }
-        if (!Integer.valueOf(PLAN_STATUS_INITIAL).equals(existing.getStatus())) {
+        if (!Integer.valueOf(BizEnums.ProdPlanStatus.DRAFT.getCode()).equals(existing.getStatus())) {
             throw new BusinessValidationException("已下发的生产计划不允许修改数量和日期");
         }
         String originalPlanNo = existing.getProdPlanNo();
@@ -162,7 +138,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         // 下达信息与状态只能由下发动作维护，编辑时不允许覆盖。
         existing.setReleaseBy(null);
         existing.setReleaseTime(null);
-        existing.setStatus(PLAN_STATUS_INITIAL);
+        existing.setStatus(BizEnums.ProdPlanStatus.DRAFT.getCode());
         normalize(existing);
         validate(existing, false);
         int affected = mapper.updateBusiness(existing);
@@ -233,7 +209,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             entity.setQtyPlan(row.getQtyPlan());
             entity.setQtyDone(BigDecimal.ZERO);
             entity.setPrice(row.getPrice() == null ? BigDecimal.ZERO : row.getPrice());
-            entity.setStatus(1);
+            entity.setStatus(BizEnums.ProdProcessStatus.WAITING.getCode());
             entity.setRemark("生产计划手工维护");
             planProcessMapper.insertBusiness(entity, userId);
             saved.add(entity);
@@ -254,12 +230,12 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (plan == null) {
             throw new BusinessValidationException("生产计划不存在");
         }
-        if (!Integer.valueOf(PLAN_STATUS_INITIAL).equals(plan.getStatus())) {
+        if (!Integer.valueOf(BizEnums.ProdPlanStatus.DRAFT.getCode()).equals(plan.getStatus())) {
             throw new BusinessValidationException("该计划已下发，不可重复下发");
         }
         // 1. 必须存在未作废的领料单（已取消审核环节），按 req_no 聚合成多张单。
         List<PlMaterialReq> reqRows = materialReqMapper.listByPlan(prodPlanId);
-        reqRows.removeIf(row -> Integer.valueOf(PlMaterialReq.STATUS_VOID).equals(row.getStatus()));
+        reqRows.removeIf(row -> Integer.valueOf(BizEnums.MaterialReqStatus.VOID.getCode()).equals(row.getStatus()));
         if (reqRows.isEmpty()) {
             throw new BusinessValidationException("请先新增领料单再下发生产");
         }
@@ -293,10 +269,10 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
                 flow.setDeptId(plan.getDeptId());
                 flow.setFlowNo(outboundNo);
                 flow.setSeqNo(seqNo++);
-                flow.setDirection(FLOW_DIRECTION_OUT);
-                flow.setBizType(FLOW_BIZ_TYPE_PICK);
+                flow.setDirection(BizEnums.StockDirection.OUT.getCode());
+                flow.setBizType(BizEnums.StockBizType.PURCHASE_OR_PICK.getCode());
                 flow.setWarehouseId(row.getWarehouseId());
-                flow.setItemType(STOCK_ITEM_TYPE_MATERIAL);
+                flow.setItemType(BizEnums.StockItemType.MATERIAL.getCode());
                 flow.setItemId(row.getMaterialId());
                 flow.setItemCode(row.getMaterialCode());
                 flow.setItemName(materialLabel(row));
@@ -307,11 +283,11 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
                 flow.setQty(qty);
                 flow.setPrice(price);
                 flow.setAmount(amount);
-                flow.setSourceType(FLOW_SOURCE_TYPE_REQUISITION);
+                flow.setSourceType(BizEnums.StockSourceType.REQUISITION.getCode());
                 flow.setSourceNo(reqNo);
                 flow.setFlowDate(today);
                 flow.setOperatorId(userId);
-                flow.setStatus(FLOW_STATUS_WAIT);
+                flow.setStatus(BizEnums.StockFlowStatus.WAIT_CONFIRM.getCode());
                 flow.setRemark("生产计划 " + plan.getProdPlanNo() + " 领料单 " + reqNo + " 出库待确认");
                 flowMapper.insert(flow);
             }
@@ -328,7 +304,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         }
 
         // 6. 更新计划：下达人、下达时间、状态置为待生产。
-        plan.setStatus(PLAN_STATUS_WAIT_PRODUCE);
+        plan.setStatus(BizEnums.ProdPlanStatus.RELEASED.getCode());
         plan.setReleaseBy(userId);
         plan.setReleaseTime(now);
         mapper.updateBusiness(plan);
@@ -360,10 +336,10 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             throw new BusinessValidationException("驳回原因最多 200 字");
         }
         Integer status = plan.getStatus();
-        if (status != null && (status == PLAN_STATUS_FINISHED || status == PLAN_STATUS_CANCELED)) {
+        if (status != null && (status == BizEnums.ProdPlanStatus.DONE.getCode() || status == BizEnums.ProdPlanStatus.CANCELED.getCode())) {
             throw new BusinessValidationException("已完工或已取消的生产计划不能驳回");
         }
-        if (status != null && status == PLAN_STATUS_REJECTED) {
+        if (status != null && status == BizEnums.ProdPlanStatus.REJECTED.getCode()) {
             throw new BusinessValidationException("该计划已是驳回状态，如需继续请先撤销驳回");
         }
         Integer stage = processStage != null ? processStage : plan.getProdProcess();
@@ -390,7 +366,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         // 3. 任务级：该计划该工序的工序任务置 8 已驳回，工序页据此标红。
         taskMapper.markRejectedByPlanStage(prodPlanId, stage, text, userId);
 
-        plan.setStatus(PLAN_STATUS_REJECTED);
+        plan.setStatus(BizEnums.ProdPlanStatus.REJECTED.getCode());
         plan.setRejectStage(stage);
         plan.setRejectReason(text);
         plan.setRejectBy(userId);
@@ -413,7 +389,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (plan == null) {
             throw new BusinessValidationException("生产计划不存在");
         }
-        if (!Integer.valueOf(PLAN_STATUS_REJECTED).equals(plan.getStatus())) {
+        if (!Integer.valueOf(BizEnums.ProdPlanStatus.REJECTED.getCode()).equals(plan.getStatus())) {
             throw new BusinessValidationException("只有已驳回的生产计划可以撤销驳回");
         }
         mapper.markReopened(prodPlanId);
@@ -485,7 +461,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (existing == null) {
             return false;
         }
-        if (!Integer.valueOf(PLAN_STATUS_INITIAL).equals(existing.getStatus())) {
+        if (!Integer.valueOf(BizEnums.ProdPlanStatus.DRAFT.getCode()).equals(existing.getStatus())) {
             throw new BusinessValidationException("已下发的生产计划不允许取消");
         }
         if (materialReqMapper.countIssuedByPlan(id) > 0) {
@@ -503,7 +479,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
     /** 补齐生产计划默认状态和数量，下达信息保持为空。 */
     private void normalize(PlProdPlan entity) {
         entity.setProdQty(BusinessValueUtils.zero(entity.getProdQty()));
-        if (entity.getStatus() == null) entity.setStatus(PLAN_STATUS_INITIAL);
+        if (entity.getStatus() == null) entity.setStatus(BizEnums.ProdPlanStatus.DRAFT.getCode());
     }
 
     /** 校验生产计划的关联订单、开工完工日期和数量（>0 且不超过订单数量）。 */
@@ -559,7 +535,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             task.setProcessStage(stage);
             // 执行组按工序落到具体车间组（裁剪整烫/缝制车缝/剪线包装/质检），拿不到才回落到计划部门。
             task.setDeptId(resolveStageDept(stage, plan.getDeptId()));
-            task.setStatus(PLAN_STATUS_INITIAL);
+            task.setStatus(BizEnums.ProdTaskStatus.DRAFT.getCode());
             task.setQtyPlan(plan.getProdQty());
             task.setQtyDone(BigDecimal.ZERO);
             task.setStartDatePlan(plan.getStartDate());
@@ -648,7 +624,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             row.setQtyPlan(plan.getProdQty() == null ? BigDecimal.ZERO : plan.getProdQty());
             row.setQtyDone(BigDecimal.ZERO);
             row.setPrice(price);
-            row.setStatus(1);
+            row.setStatus(BizEnums.ProdProcessStatus.WAITING.getCode());
             row.setRemark("由生产计划 " + plan.getProdPlanNo() + " 下发自动生成");
             return row;
         }
@@ -684,7 +660,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             sub.setQtyPlan(plan.getProdQty());
             sub.setQtyDone(BigDecimal.ZERO);
             sub.setPrice(row.getPiecePrice() == null ? BigDecimal.ZERO : row.getPiecePrice());
-            sub.setStatus(1);
+            sub.setStatus(BizEnums.TaskSubStatus.WAIT.getCode());
             sub.setRemark("由款式工序自动生成");
             subMapper.insertBusiness(sub, userId);
         }
@@ -796,7 +772,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
                 tp.setSubs(subs);
                 planTotal = planTotal.add(tp.getQtyPlan());
                 doneTotal = doneTotal.add(tp.getQtyDone());
-                if (Integer.valueOf(5).equals(task.getStatus())) {
+                if (BizEnums.ProdTaskStatus.DONE.matches(task.getStatus())) {
                     doneCount++;
                 }
                 taskProgresses.add(tp);
@@ -849,12 +825,12 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (order == null) {
             return;
         }
-        if (Objects.equals(order.getStatus(), ORDER_STATUS_PRODUCING)) {
+        if (Objects.equals(order.getStatus(), BizEnums.OrderStatus.PRODUCING.getCode())) {
             return;
         }
-        orderMapper.updateStatus(order.getId(), ORDER_STATUS_PRODUCING);
+        orderMapper.updateStatus(order.getId(), BizEnums.OrderStatus.PRODUCING.getCode());
         orderMapper.insertStatusLog(order.getId(), order.getDeptId(), order.getStatus(),
-                ORDER_STATUS_PRODUCING, userId, "生产计划已下发：" + plan.getProdPlanNo());
+                BizEnums.OrderStatus.PRODUCING.getCode(), userId, "生产计划已下发：" + plan.getProdPlanNo());
     }
 
     /** 领料行的材料展示名：优先材料名称，其次材料编码，最后按 ID 兜底。 */

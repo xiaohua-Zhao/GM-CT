@@ -2,6 +2,7 @@ package com.chengtai.fashionmgmt.module.fin.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.fin.entity.FinFlow;
 import com.chengtai.fashionmgmt.module.fin.entity.FinSettle;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinFlowMapper;
@@ -27,14 +28,14 @@ public class FinanceIntegrationService {
     @Transactional
     public FinFlow createReceivable(Long deptId, Long orderId, String orderNo, Long unitId, String unitName,
                                     String bizDate, BigDecimal amount, String sourceNo) {
-        return createBusinessFlow(1, 1, unitId, unitName, 1, orderId, sourceNo,
+        return createBusinessFlow(BizEnums.FinFlowType.RECEIVABLE.getCode(), 1, unitId, unitName, 1, orderId, sourceNo,
                 "AR:ORDER:" + orderId + ":" + sourceNo, deptId, bizDate, amount, 1);
     }
 
     @Transactional
     public FinFlow createPayable(Long deptId, Long poId, String poNo, Long supplierId, String supplierName,
                                  String bizDate, BigDecimal amount, String sourceNo) {
-        return createBusinessFlow(2, 2, supplierId, supplierName, 2, poId, sourceNo,
+        return createBusinessFlow(BizEnums.FinFlowType.PAYABLE.getCode(), 2, supplierId, supplierName, 2, poId, sourceNo,
                 "AP:PURCHASE:" + poId + ":" + sourceNo, deptId, bizDate, amount, 2);
     }
 
@@ -65,7 +66,7 @@ public class FinanceIntegrationService {
         settle.setSettleAmount(amount);
         settle.setPaidAmount(BigDecimal.ZERO);
         settle.setSettleDate(bizDate);
-        settle.setStatus(1);
+        settle.setStatus(BizEnums.FinSettleStatus.WAIT_CONFIRM.getCode());
         settle.setRemark("业务单据自动生成");
         settleMapper.insert(settle);
 
@@ -86,7 +87,7 @@ public class FinanceIntegrationService {
         flow.setSettledAmount(BigDecimal.ZERO);
         flow.setSettleStatus(0);
         flow.setFinSettleId(settle.getId());
-        flow.setStatus(2);
+        flow.setStatus(BizEnums.FinFlowStatus.AUDITED.getCode());
         flow.setRemark("业务单据自动生成");
         flowMapper.insert(flow);
         log.info("[FIN][AUTO_GENERATE] type={} sourceNo={} amount={} flowNo={} settleNo={}",

@@ -1,6 +1,7 @@
 package com.chengtai.fashionmgmt.module.od.controller;
 
 import com.chengtai.fashionmgmt.common.Result;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderAuditRequest;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderCloseRequest;
 import com.chengtai.fashionmgmt.module.od.dto.OrderCreateProductionPlanRequest;
@@ -38,9 +39,9 @@ public class OrderActionController {
     @PutMapping("/{id}/audit")
     public Result<OdOrder> audit(@PathVariable Long id, @RequestBody OdOrderAuditRequest request) {
         OdOrder order = service.audit(id, request);
-        String message = Integer.valueOf(8).equals(order.getStatus())
+        String message = Integer.valueOf(BizEnums.OrderStatus.CLOSED.getCode()).equals(order.getStatus())
                 ? "审核完成，可做性评审不通过，订单已关闭"
-                : Integer.valueOf(9).equals(order.getStatus())
+                : Integer.valueOf(BizEnums.OrderStatus.REAUDIT.getCode()).equals(order.getStatus())
                 ? "审核不通过，订单待复议"
                 : "审核及可做性评审完成，订单进入待样衣";
         return Result.success(message, order);

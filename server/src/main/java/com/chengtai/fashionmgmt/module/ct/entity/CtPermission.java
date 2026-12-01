@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.chengtai.fashionmgmt.common.BaseEntity;
+import com.chengtai.fashionmgmt.common.Constants;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -20,7 +21,7 @@ public class CtPermission extends BaseEntity {
     private Integer subjectType = 1; // 主体类型
     private Long subjectId; // 主体ID
     private Long pageId; // 页面ID
-    private String actionCode = "view"; // 动作码
+    private String actionCode = Constants.PermissionAction.VIEW; // 动作码
     private Integer operState = 1; // 操作状态
     private Integer grantSource = 1; // 授权来源
     private String effTime; // 生效时间

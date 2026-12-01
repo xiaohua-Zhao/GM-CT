@@ -2,6 +2,7 @@ package com.chengtai.fashionmgmt.module.wg.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
@@ -54,19 +55,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class WgReportEntryServiceImpl implements WgReportEntryService {
 
-    private static final int PLAN_STATUS_WAIT_PRODUCE = 2;
-    private static final int PLAN_STATUS_PRODUCING = 3;
-    private static final int TASK_STATUS_PICKED = 3;
-    private static final int TASK_STATUS_PRODUCING = 4;
-    private static final int TASK_STATUS_DONE = 5;
     /** 任务状态：已驳回。 */
-    private static final int TASK_STATUS_REJECTED = 8;
-    private static final int PROCESS_STATUS_PRODUCING = 2;
-    private static final int PROCESS_STATUS_DONE = 3;
     /** 报工状态：录入即生效，直接计入工资与进度。 */
-    private static final int REPORT_STATUS_POSTED = 2;
-    private static final int[] STAGES = {1, 2, 3, 4, 5, 6};
-    private static final String[] STAGE_NAMES = {"", "裁剪", "缝制", "剪线", "整烫", "包装", "质检"};
 
     private final PlProdPlanMapper planMapper;
     private final PlTaskMapper taskMapper;
@@ -82,7 +72,7 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
     public WgReportEntryContext buildContext(Long deptId) {
         QueryWrapper<PlProdPlan> query = new QueryWrapper<PlProdPlan>()
                 .eq("is_del", 0)
-                .in("status", PLAN_STATUS_WAIT_PRODUCE, PLAN_STATUS_PRODUCING)
+                .in("status", BizEnums.ProdPlanStatus.RELEASED.getCode(), BizEnums.ProdPlanStatus.PRODUCING.getCode())
                 .orderByAsc("created_at", "prod_plan_id");
         if (deptId != null) {
             query.eq("dept_id", deptId);
@@ -255,14 +245,14 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
             PlTask task = taskMapper.selectByPlanStage(plan.getId(), stage);
             // 任务状态与报工联动：已驳回/已完工的任务不允许再报工；待下发任务在报工时自动视为组长已领取。
             if (task != null) {
-                if (Integer.valueOf(TASK_STATUS_REJECTED).equals(task.getStatus())) {
+                if (Integer.valueOf(BizEnums.ProdTaskStatus.REJECTED.getCode()).equals(task.getStatus())) {
                     throw new BusinessValidationException("任务 " + task.getTaskNo()
                             + " 已被驳回，请先在计划页撤销驳回后再报工");
                 }
-                if (Integer.valueOf(TASK_STATUS_DONE).equals(task.getStatus())) {
+                if (Integer.valueOf(BizEnums.ProdTaskStatus.DONE.getCode()).equals(task.getStatus())) {
                     throw new BusinessValidationException("任务 " + task.getTaskNo() + " 已完成，不能再报工");
                 }
-                if (Integer.valueOf(1).equals(task.getStatus())) {
+                if (BizEnums.ProdTaskStatus.DRAFT.matches(task.getStatus())) {
                     taskMapper.updateStatus(task.getId(), 3, null);
                 }
             }
@@ -380,7 +370,7 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
                 report.setQtyReject(approveQty);
                 report.setPrice(price);
                 report.setAmount(amount);
-                report.setStatus(REPORT_STATUS_POSTED);
+                report.setStatus(BizEnums.PieceReportStatus.AUDITED.getCode());
                 report.setRemark(StringUtils.hasText(line.getRemark()) ? line.getRemark() : request.getRemark());
                 report.setCreatedBy(createdBy);
                 reportMapper.insert(report);
@@ -475,7 +465,7 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
             created.setBonus(BigDecimal.ZERO);
             created.setDeduct(BigDecimal.ZERO);
             created.setAmountPayable(piece);
-            created.setStatus(1);
+            created.setStatus(BizEnums.PieceReportStatus.WAIT_AUDIT.getCode());
             created.setRemark("由每日报工自动汇总");
             billMapper.insert(created);
             log.info("[WG_BILL][AUTO][CREATE] staffId={} period={} qty={} piece={}",
@@ -516,7 +506,7 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
                 return;
             }
         }
-        if (!Integer.valueOf(4).equals(plan.getStatus())) {
+        if (!BizEnums.ProdPlanStatus.DONE.matches(plan.getStatus())) {
             planMapper.markFinished(plan.getId());
             log.info("[PL_PROD_PLAN][FINISH] planId={} planNo={} 全部工序完成，计划置完工",
                     plan.getId(), plan.getProdPlanNo());
@@ -528,12 +518,12 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
         }
         for (PlProdPlan item : orderPlans) {
             boolean thisPlan = item.getId().equals(plan.getId());
-            if (!thisPlan && !Integer.valueOf(4).equals(item.getStatus())) {
+            if (!thisPlan && !BizEnums.ProdProcessStatus.REJECTED.matches(item.getStatus())) {
                 return;
             }
         }
         OdOrder order = orderMapper.selectActiveById(plan.getOrderId());
-        if (order == null || Integer.valueOf(5).equals(order.getStatus())) {
+        if (order == null || BizEnums.OrderStatus.DONE.matches(order.getStatus())) {
             return;
         }
         orderMapper.updateStatus(order.getId(), 5);
@@ -573,9 +563,9 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
     private Integer processStatus(PlPlanProcess process, BigDecimal done) {
         BigDecimal plan = zero(process.getQtyPlan());
         if (plan.signum() > 0 && done.compareTo(plan) >= 0) {
-            return PROCESS_STATUS_DONE;
+            return BizEnums.ProdProcessStatus.DONE.getCode();
         }
-        return done.signum() > 0 ? PROCESS_STATUS_PRODUCING : 1;
+        return done.signum() > 0 ? BizEnums.ProdProcessStatus.RUNNING.getCode() : 1;
     }
 
     /**
@@ -636,13 +626,13 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
     private Integer taskStatus(PlTask task, BigDecimal done) {
         BigDecimal plan = zero(task.getQtyPlan());
         if (plan.signum() > 0 && done.compareTo(plan) >= 0) {
-            return TASK_STATUS_DONE;
+            return BizEnums.ProdTaskStatus.DONE.getCode();
         }
         Integer current = task.getStatus();
-        if (current != null && current == TASK_STATUS_DONE) {
-            return TASK_STATUS_PRODUCING;
+        if (current != null && current == BizEnums.ProdTaskStatus.DONE.getCode()) {
+            return BizEnums.ProdTaskStatus.PRODUCING.getCode();
         }
-        return done.signum() > 0 ? TASK_STATUS_PRODUCING : (current == null ? 1 : current);
+        return done.signum() > 0 ? BizEnums.ProdTaskStatus.PRODUCING.getCode() : (current == null ? 1 : current);
     }
 
     private String orderNo(Long orderId) {
@@ -651,7 +641,11 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
     }
 
     private String stageName(int stage) {
-        return stage >= 1 && stage < STAGE_NAMES.length ? STAGE_NAMES[stage] : "工序" + stage;
+        return java.util.Arrays.stream(BizEnums.ProcessStage.values())
+                .filter(item -> item.matches(stage))
+                .map(BizEnums.ProcessStage::getLabel)
+                .findFirst()
+                .orElse("工序" + stage);
     }
 
     private BigDecimal zero(BigDecimal value) {

@@ -41,6 +41,17 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+
     }
 
     /** 订单可做性评审结论。 */
@@ -64,6 +75,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -94,6 +115,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 生产计划状态。 */
@@ -121,6 +152,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -153,6 +194,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 计划内工序行状态。 */
@@ -177,6 +228,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -207,6 +268,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 领料单状态。 */
@@ -234,6 +305,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 物料领用申请状态。 */
@@ -258,6 +339,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -288,6 +379,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 采购到货单状态。 */
@@ -312,6 +413,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -341,6 +452,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 结算单状态。 */
@@ -366,6 +487,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -394,6 +525,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 资金流水审核状态。 */
@@ -417,6 +558,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -445,6 +596,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 库存流水记账状态。 */
@@ -468,6 +629,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -494,6 +665,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 仓库状态。 */
@@ -516,6 +697,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -549,6 +740,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 工资发放批次状态。 */
@@ -577,6 +778,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 工资发放明细状态。 */
@@ -600,6 +811,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -626,6 +847,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -655,6 +886,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 设备日志状态。 */
@@ -678,6 +919,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -706,6 +957,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 部门状态。 */
@@ -732,6 +993,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 通用启用/停用状态。 */
@@ -754,6 +1025,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -781,6 +1062,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 供应商合作状态。 */
@@ -806,6 +1097,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 单位合作状态。 */
@@ -829,6 +1130,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -859,6 +1170,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 委外加工单状态。 */
@@ -887,6 +1208,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 委外排产执行状态。 */
@@ -910,6 +1241,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -940,6 +1281,51 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
+
+    /** 发货签收状态。 */
+    public enum DeliverySignStatus implements CodeEnum {
+        UNSIGNED(0, "未签收"),
+        SIGNED(1, "已签收"),
+        ABNORMAL(2, "异常");
+
+        private final int value;
+        private final String text;
+
+        DeliverySignStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 质检录入状态。 */
@@ -963,6 +1349,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -989,6 +1385,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -1018,6 +1424,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 样衣客户确认结果。 */
@@ -1041,6 +1457,16 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }
@@ -1068,6 +1494,16 @@ public final class BizEnums {
         public String label() {
             return text;
         }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
     }
 
     /** 人员/角色/部门类关系状态。 */
@@ -1090,6 +1526,301 @@ public final class BizEnums {
 
         @Override
         public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
+
+    /** 质检结论。 */
+    public enum QcInspectionResult implements CodeEnum {
+        PASSED(1, "合格"),
+        FAILED(2, "不合格");
+
+        private final int value;
+        private final String text;
+
+        QcInspectionResult(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
+
+    /** 返修复检结果。 */
+    public enum QcRecheckResult implements CodeEnum {
+        WAIT(0, "待复检"),
+        PASSED(1, "合格"),
+        FAILED(2, "仍不合格");
+
+        private final int value;
+        private final String text;
+
+        QcRecheckResult(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
+
+    /** 资金流水类型。 */
+    public enum FinFlowType implements CodeEnum {
+        RECEIVABLE(1, "应收"),
+        PAYABLE(2, "应付"),
+        RECEIPT(3, "收款"),
+        PAYMENT(4, "付款"),
+        EXPENSE(5, "费用支出"),
+        OTHER_INCOME(6, "其他收入");
+
+        private final int value;
+        private final String text;
+
+        FinFlowType(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
+
+    /** 领料行类型。 */
+    public enum MaterialReqType implements CodeEnum {
+        MAIN(1, "主料"),
+        AUXILIARY(2, "辅料"),
+        SUPPLEMENT(3, "补料");
+
+        private final int value;
+        private final String text;
+
+        MaterialReqType(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
+
+    /** 库存流水方向。 */
+    public enum StockDirection implements CodeEnum {
+        IN(1, "入库"),
+        OUT(2, "出库");
+
+        private final int value;
+        private final String text;
+
+        StockDirection(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
+
+    /** 库存物品类型。 */
+    public enum StockItemType implements CodeEnum {
+        MATERIAL(1, "材料"),
+        FINISHED(2, "成品");
+
+        private final int value;
+        private final String text;
+
+        StockItemType(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
+
+    /** 库存流水业务类型。 */
+    public enum StockBizType implements CodeEnum {
+        PURCHASE_OR_PICK(1, "采购/领料"),
+        FINISHED_OR_DELIVERY(2, "成品/销售"),
+        RETURN_OR_OUTSOURCE(3, "退货/委外发料"),
+        OTHER(4, "其他"),
+        INVENTORY_PROFIT_LOSS(5, "盘盈/盘亏");
+
+        private final int value;
+        private final String text;
+
+        StockBizType(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
+
+    /** 库存流水来源类型。 */
+    public enum StockSourceType implements CodeEnum {
+        PURCHASE(1, "采购单"),
+        PRODUCTION_PLAN(2, "生产计划"),
+        OUTSOURCE(3, "委外单"),
+        REQUISITION(4, "领料单"),
+        DELIVERY(5, "发货单"),
+        NONE(6, "无来源");
+
+        private final int value;
+        private final String text;
+
+        StockSourceType(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
             return text;
         }
     }

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.ForbiddenException;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.auth.security.DataScopeService;
 import com.chengtai.fashionmgmt.module.fin.service.FinanceIntegrationService;
@@ -72,7 +73,7 @@ public class ShDeliveryService extends AbstractBaseService<ShDeliveryMapper, ShD
         delivery.setDeliveryNo(codeGeneratorService.generate("DELIVERY").getPreviewCode());
         delivery.setOrderId(order.getId());
         delivery.setUnitId(order.getUnitId());
-        delivery.setStatus(1);
+        delivery.setStatus(BizEnums.DeliveryStatus.DRAFT.getCode());
         delivery.setTransportType(request.getTransportType() == null ? 1 : request.getTransportType());
         delivery.setLogisticsCompany(request.getLogisticsCompany());
         delivery.setTrackingNo(request.getTrackingNo());
@@ -117,7 +118,7 @@ public class ShDeliveryService extends AbstractBaseService<ShDeliveryMapper, ShD
         ShDelivery delivery = deliveryMapper.selectById(deliveryId);
         if (delivery == null) throw new BusinessValidationException("发货单不存在");
         if (!dataScopeService.canAccess(delivery)) throw new ForbiddenException("无权操作该发货单");
-        if (!Integer.valueOf(1).equals(delivery.getStatus())) throw new BusinessValidationException("只有草稿发货单可以确认出库");
+        if (!BizEnums.DeliveryStatus.DRAFT.matches(delivery.getStatus())) throw new BusinessValidationException("只有草稿发货单可以确认出库");
         List<ShDeliveryItem> items = items(deliveryId);
         if (items.isEmpty()) throw new BusinessValidationException("发货明细为空");
         StWarehouse warehouse = warehouseMapper.selectOne(new QueryWrapper<StWarehouse>()
@@ -147,13 +148,13 @@ public class ShDeliveryService extends AbstractBaseService<ShDeliveryMapper, ShD
             flow.setSourceNo(delivery.getDeliveryNo());
             flow.setFlowDate(LocalDate.now().toString());
             flow.setOperatorId(currentUserId());
-            flow.setStatus(0);
+            flow.setStatus(BizEnums.StockFlowStatus.WAIT_CONFIRM.getCode());
             flow.setRemark("成品发货出库");
             flowMapper.insert(flow);
         }
         flowService.confirm(flowNo);
         delivery.setStockOutNo(flowNo);
-        delivery.setStatus(2);
+        delivery.setStatus(BizEnums.DeliveryStatus.OUT.getCode());
         deliveryMapper.updateById(delivery);
 
         BigDecimal amount = BigDecimal.ZERO;
@@ -176,12 +177,12 @@ public class ShDeliveryService extends AbstractBaseService<ShDeliveryMapper, ShD
         ShDelivery delivery = deliveryMapper.selectById(deliveryId);
         if (delivery == null) throw new BusinessValidationException("发货单不存在");
         if (!dataScopeService.canAccess(delivery)) throw new ForbiddenException("无权操作该发货单");
-        if (!Integer.valueOf(2).equals(delivery.getStatus()) && !Integer.valueOf(3).equals(delivery.getStatus())) {
+        if (!BizEnums.DeliveryStatus.OUT.matches(delivery.getStatus()) && !BizEnums.DeliveryStatus.SENT.matches(delivery.getStatus())) {
             throw new BusinessValidationException("当前发货单不能签收");
         }
         String now = LocalDateTime.now().format(DATE_TIME);
-        delivery.setStatus(4);
-        delivery.setSignStatus(1);
+        delivery.setStatus(BizEnums.DeliveryStatus.SIGNED.getCode());
+        delivery.setSignStatus(BizEnums.DeliverySignStatus.SIGNED.getCode());
         delivery.setSignDate(now);
         deliveryMapper.updateById(delivery);
         refreshOrderProgress(delivery.getOrderId(), now.substring(0, 10));
@@ -196,8 +197,9 @@ public class ShDeliveryService extends AbstractBaseService<ShDeliveryMapper, ShD
         boolean allShipped = !items.isEmpty() && items.stream().allMatch(item -> value(item.getQtyShipped()).compareTo(value(item.getQty())) >= 0);
         List<ShDelivery> deliveries = deliveryMapper.selectList(new QueryWrapper<ShDelivery>()
                 .eq("order_id", orderId).eq("is_del", 0));
-        boolean allSigned = !deliveries.isEmpty() && deliveries.stream().allMatch(item -> Integer.valueOf(4).equals(item.getStatus()));
-        order.setStatus(allShipped && allSigned ? 5 : allShipped ? 4 : 3);
+        boolean allSigned = !deliveries.isEmpty() && deliveries.stream().allMatch(item -> BizEnums.DeliveryStatus.SIGNED.matches(item.getStatus()));
+        order.setStatus(allShipped && allSigned ? BizEnums.OrderStatus.DONE.getCode()
+                : allShipped ? BizEnums.OrderStatus.PART_DELIVERED.getCode() : BizEnums.OrderStatus.PRODUCING.getCode());
         if (deliveryDateAct != null) order.setDeliveryDateAct(deliveryDateAct);
         orderMapper.updateById(order);
     }

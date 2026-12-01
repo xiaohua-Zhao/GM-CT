@@ -6,7 +6,9 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.Constants;
 import com.chengtai.fashionmgmt.common.ForbiddenException;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.auth.security.DataScopeService;
 import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
@@ -67,17 +69,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    private static final int STATUS_INITIAL = 1;
-    private static final int STATUS_WAIT_SAMPLE = 2;
-    private static final int STATUS_PRODUCING = 3;
-    private static final int STATUS_PART_DELIVERED = 4;
-    private static final int STATUS_DONE = 5;
-    private static final int STATUS_DELAYED = 6;
-    private static final int STATUS_PAUSED = 7;
-    private static final int STATUS_CLOSED = 8;
-    private static final int STATUS_REAUDIT = 9;
-    private static final int STATUS_SAMPLE_GENERATING = 10;
-    private static final int STATUS_WAIT_PRODUCING = 11;
 
     private final OdOrderMapper orderMapper;
     private final OdOrderItemMapper itemMapper;
@@ -153,8 +144,8 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Override
     @Transactional
     public OdOrder audit(Long orderId, OdOrderAuditRequest request) {
-        boolean pass = "pass".equalsIgnoreCase(request.getAuditResult());
-        boolean reject = "reject".equalsIgnoreCase(request.getAuditResult());
+        boolean pass = Constants.AuditResult.PASS.equalsIgnoreCase(request.getAuditResult());
+        boolean reject = Constants.AuditResult.REJECT.equalsIgnoreCase(request.getAuditResult());
         if (!pass && !reject) throw new BusinessValidationException("审核结果只能为 pass 或 reject");
         return unifiedAuditAndReview(orderId, pass, null, request.getAuditRemark(),
                 request.getCloseReasonType(), request.getCloseReason(), false);
@@ -165,10 +156,10 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Transactional
     public List<SmSample> createSamples(Long orderId, OrderCreateSamplesRequest request) {
         OdOrder order = requireOrder(orderId);
-        if (!Objects.equals(order.getStatus(), STATUS_WAIT_SAMPLE)) {
+        if (!Objects.equals(order.getStatus(), BizEnums.OrderStatus.AUDITED.getCode())) {
             throw new BusinessValidationException("只有已审核订单可以生成样衣");
         }
-        if (!Integer.valueOf(1).equals(order.getReviewResult())) {
+        if (!Integer.valueOf(BizEnums.OrderReview.PRODUCIBLE.getCode()).equals(order.getReviewResult())) {
             throw new BusinessValidationException("订单尚未完成可做性评审，不能制作样衣");
         }
         List<Long> ids = request == null ? null : request.getSelectedItemIds();
@@ -189,12 +180,12 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
             sample.setRoundNo(exists == null || exists == 0 ? 1 : exists.intValue() + 1);
             sample.setQty(1);
             sample.setConfirmResult(0);
-            sample.setStatus(1);
+            sample.setStatus(BizEnums.SampleStatus.MAKING.getCode());
             sampleMapper.insert(sample);
         }
         Long userId = currentUserId();
-        orderMapper.updateStatus(orderId, STATUS_SAMPLE_GENERATING);
-        orderMapper.insertStatusLog(orderId, order.getDeptId(), STATUS_WAIT_SAMPLE, STATUS_SAMPLE_GENERATING, userId, "已生成样衣 " + selected.size() + " 件");
+        orderMapper.updateStatus(orderId, BizEnums.OrderStatus.SAMPLE_GENERATING.getCode());
+        orderMapper.insertStatusLog(orderId, order.getDeptId(), BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), userId, "已生成样衣 " + selected.size() + " 件");
         return sampleMapper.selectList(new QueryWrapper<SmSample>().eq("order_id", orderId).eq("is_del", 0).orderByAsc("created_at"));
     }
 
@@ -240,7 +231,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         plan.setStartDate(start);
         plan.setEndDate(end);
         // 待下发：下达人/下达时间由下发动作写入，状态不在这里跳到已下发。
-        plan.setStatus(1);
+        plan.setStatus(BizEnums.ProdPlanStatus.DRAFT.getCode());
         plan.setPlannerId(userId);
         plan.setRemark("由订单 " + order.getOrderNo() + " 创建");
         prodPlanMapper.insertBusiness(plan, userId);
@@ -289,7 +280,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         if (existing == null) {
             // 订单号一律后台生成，忽略客户端传入值。
             order.setOrderNo(codeGeneratorService.generate("ORDER").getPreviewCode());
-            order.setStatus(STATUS_INITIAL);
+            order.setStatus(BizEnums.OrderStatus.INITIAL.getCode());
             order.setReviewResult(0);
             order.setIsProducible(0);
             order.setDepositAmount(BigDecimal.ZERO);
@@ -349,11 +340,11 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Override
     @Transactional
     public OdOrder review(Long orderId, OdOrderReviewRequest request) {
-        if (!Integer.valueOf(1).equals(request.getReviewResult()) && !Integer.valueOf(2).equals(request.getReviewResult())) {
+        if (!Integer.valueOf(BizEnums.OrderReview.PRODUCIBLE.getCode()).equals(request.getReviewResult()) && !Integer.valueOf(BizEnums.OrderReview.NOT_PRODUCIBLE.getCode()).equals(request.getReviewResult())) {
             throw new BusinessValidationException("评审结论只能选择可做或不可做");
         }
         // 兼容旧接口：旧“评审”入口与新“审核/评审”使用同一套业务规则。
-        String remark = Integer.valueOf(1).equals(request.getReviewResult())
+        String remark = Integer.valueOf(BizEnums.OrderReview.PRODUCIBLE.getCode()).equals(request.getReviewResult())
                 ? "审核及可做性评审通过"
                 : request.getCloseReason();
         return unifiedAuditAndReview(orderId, true, request.getReviewResult(), remark,
@@ -368,9 +359,9 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
                                            String auditRemark, Integer closeReasonType, String closeReason,
                                            boolean allowAlreadyApproved) {
         OdOrder order = requireOrder(orderId);
-        boolean allowedStatus = Objects.equals(order.getStatus(), STATUS_INITIAL)
-                || Objects.equals(order.getStatus(), STATUS_REAUDIT)
-                || (allowAlreadyApproved && Objects.equals(order.getStatus(), STATUS_WAIT_SAMPLE));
+        boolean allowedStatus = Objects.equals(order.getStatus(), BizEnums.OrderStatus.INITIAL.getCode())
+                || Objects.equals(order.getStatus(), BizEnums.OrderStatus.REAUDIT.getCode())
+                || (allowAlreadyApproved && Objects.equals(order.getStatus(), BizEnums.OrderStatus.AUDITED.getCode()));
         if (!allowedStatus) {
             throw new BusinessValidationException("只有初始、待复议或已审核状态的订单可以审核/评审");
         }
@@ -379,7 +370,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         int fromStatus = order.getStatus();
         if (!auditPass) {
             orderMapper.updateAuditRejected(orderId, userId, now, auditRemark);
-            orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, STATUS_REAUDIT, userId,
+            orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, BizEnums.OrderStatus.REAUDIT.getCode(), userId,
                     StringUtils.hasText(auditRemark) ? auditRemark : "订单审核不通过，待复议");
             return refreshCostAndMetrics(orderId);
         }
@@ -391,18 +382,18 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         order.setLaborCost(calculatedCost.labor());
         orderMapper.updateBusiness(order);
         OdOrderMetrics metrics = calculateMetrics(order);
-        boolean reviewPass = !Integer.valueOf(2).equals(explicitReviewResult) && metrics.isViable();
+        boolean reviewPass = !Integer.valueOf(BizEnums.OrderReview.NOT_PRODUCIBLE.getCode()).equals(explicitReviewResult) && metrics.isViable();
         if (!reviewPass) {
             CloseReason reason = normalizeCloseReason(closeReasonType, closeReason, metrics, true);
             String rejectedRemark = StringUtils.hasText(auditRemark) ? auditRemark : reason.text;
             orderMapper.updateAuditReviewRejected(orderId, userId, now, rejectedRemark, reason.type, reason.text);
-            orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, STATUS_CLOSED, userId,
+            orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, BizEnums.OrderStatus.CLOSED.getCode(), userId,
                     "审核/评审不通过，订单关闭：" + reason.text);
         } else {
             orderMapper.updateAuditReviewPassed(orderId, userId, now,
                     StringUtils.hasText(auditRemark) ? auditRemark : "审核及可做性评审通过");
-            if (fromStatus != STATUS_WAIT_SAMPLE) {
-                orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, STATUS_WAIT_SAMPLE, userId,
+            if (fromStatus != BizEnums.OrderStatus.AUDITED.getCode()) {
+                orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, BizEnums.OrderStatus.AUDITED.getCode(), userId,
                         "审核及可做性评审通过，进入待样衣");
             }
         }
@@ -414,12 +405,12 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Transactional
     public OdOrder pause(Long orderId) {
         OdOrder order = requireOrder(orderId);
-        if (!List.of(STATUS_WAIT_SAMPLE, STATUS_PRODUCING, STATUS_PART_DELIVERED, STATUS_SAMPLE_GENERATING, STATUS_WAIT_PRODUCING).contains(order.getStatus())) {
+        if (!List.of(BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.PRODUCING.getCode(), BizEnums.OrderStatus.PART_DELIVERED.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode()).contains(order.getStatus())) {
             throw new BusinessValidationException("当前状态不允许暂停");
         }
         Long userId = currentUserId();
-        orderMapper.updateStatus(orderId, STATUS_PAUSED);
-        orderMapper.insertStatusLog(orderId, order.getDeptId(), order.getStatus(), STATUS_PAUSED, userId, "人工暂停订单");
+        orderMapper.updateStatus(orderId, BizEnums.OrderStatus.PAUSED.getCode());
+        orderMapper.insertStatusLog(orderId, order.getDeptId(), order.getStatus(), BizEnums.OrderStatus.PAUSED.getCode(), userId, "人工暂停订单");
         return requireOrder(orderId);
     }
 
@@ -428,14 +419,14 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Transactional
     public OdOrder resume(Long orderId) {
         OdOrder order = requireOrder(orderId);
-        if (!Objects.equals(order.getStatus(), STATUS_PAUSED)) {
+        if (!Objects.equals(order.getStatus(), BizEnums.OrderStatus.PAUSED.getCode())) {
             throw new BusinessValidationException("只有暂停状态订单可以恢复");
         }
         Integer previous = orderMapper.selectPreviousStatus(orderId);
-        int target = previous == null || previous == STATUS_PAUSED ? STATUS_WAIT_SAMPLE : previous;
+        int target = previous == null || previous == BizEnums.OrderStatus.PAUSED.getCode() ? BizEnums.OrderStatus.AUDITED.getCode() : previous;
         Long userId = currentUserId();
         orderMapper.updateStatus(orderId, target);
-        orderMapper.insertStatusLog(orderId, order.getDeptId(), STATUS_PAUSED, target, userId, "恢复订单");
+        orderMapper.insertStatusLog(orderId, order.getDeptId(), BizEnums.OrderStatus.PAUSED.getCode(), target, userId, "恢复订单");
         return requireOrder(orderId);
     }
 
@@ -444,17 +435,17 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Transactional
     public OdOrder close(Long orderId, OdOrderCloseRequest request) {
         OdOrder order = requireOrder(orderId);
-        if (Objects.equals(order.getStatus(), STATUS_DONE) || Objects.equals(order.getStatus(), STATUS_CLOSED)) {
+        if (Objects.equals(order.getStatus(), BizEnums.OrderStatus.DONE.getCode()) || Objects.equals(order.getStatus(), BizEnums.OrderStatus.CLOSED.getCode())) {
             throw new BusinessValidationException("已完成或已关闭订单不能关闭");
         }
-        if (List.of(STATUS_PRODUCING, STATUS_PART_DELIVERED, STATUS_DELAYED, STATUS_PAUSED).contains(order.getStatus())) {
+        if (List.of(BizEnums.OrderStatus.PRODUCING.getCode(), BizEnums.OrderStatus.PART_DELIVERED.getCode(), BizEnums.OrderStatus.DELAYED.getCode(), BizEnums.OrderStatus.PAUSED.getCode()).contains(order.getStatus())) {
             throw new BusinessValidationException("订单已进入生产或交付阶段，不能直接关闭");
         }
         CloseReason reason = normalizeCloseReason(request.getCloseReasonType(), request.getCloseReason(), calculateMetrics(order), false);
         Long userId = currentUserId();
         String now = LocalDateTime.now().format(DATE_TIME_FORMATTER);
         orderMapper.updateClose(orderId, reason.type, reason.text, userId, now);
-        orderMapper.insertStatusLog(orderId, order.getDeptId(), order.getStatus(), STATUS_CLOSED, userId, "关闭订单：" + reason.text);
+        orderMapper.insertStatusLog(orderId, order.getDeptId(), order.getStatus(), BizEnums.OrderStatus.CLOSED.getCode(), userId, "关闭订单：" + reason.text);
         return requireOrder(orderId);
     }
 
@@ -462,14 +453,14 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Override
     public void assertCanCreatePlan(Long orderId) {
         OdOrder order = requireOrder(orderId);
-        if (Objects.equals(order.getStatus(), STATUS_CLOSED) || !Integer.valueOf(1).equals(order.getReviewResult())) {
+        if (Objects.equals(order.getStatus(), BizEnums.OrderStatus.CLOSED.getCode()) || !Integer.valueOf(BizEnums.OrderReview.PRODUCIBLE.getCode()).equals(order.getReviewResult())) {
             throw new BusinessValidationException("订单未评审通过或已关闭，不能排产");
         }
-        if (!Integer.valueOf(1).equals(order.getIsProducible())) {
+        if (!Integer.valueOf(BizEnums.EnableStatus.ENABLED.getCode()).equals(order.getIsProducible())) {
             throw new BusinessValidationException("样衣尚未确认，订单未放行，不能排产");
         }
-        if (!Objects.equals(order.getStatus(), STATUS_WAIT_PRODUCING)
-                && !Objects.equals(order.getStatus(), STATUS_PRODUCING)) {
+        if (!Objects.equals(order.getStatus(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode())
+                && !Objects.equals(order.getStatus(), BizEnums.OrderStatus.PRODUCING.getCode())) {
             throw new BusinessValidationException("只有待生产或生产中的订单可以创建生产计划");
         }
     }
@@ -483,12 +474,12 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
 
     /** 判断订单是否处于生产开始前，可编辑初始、待样衣/待排产及生产前暂停状态。 */
     private boolean isOrderEditable(OdOrder order) {
-        if (List.of(STATUS_INITIAL, STATUS_WAIT_SAMPLE, STATUS_REAUDIT, STATUS_SAMPLE_GENERATING, STATUS_WAIT_PRODUCING).contains(order.getStatus())) {
+        if (List.of(BizEnums.OrderStatus.INITIAL.getCode(), BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.REAUDIT.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode()).contains(order.getStatus())) {
             return true;
         }
-        if (Objects.equals(order.getStatus(), STATUS_PAUSED)) {
+        if (Objects.equals(order.getStatus(), BizEnums.OrderStatus.PAUSED.getCode())) {
             Integer previous = orderMapper.selectPreviousStatus(order.getId());
-            return previous == null || List.of(STATUS_INITIAL, STATUS_WAIT_SAMPLE, STATUS_REAUDIT, STATUS_SAMPLE_GENERATING, STATUS_WAIT_PRODUCING).contains(previous);
+            return previous == null || List.of(BizEnums.OrderStatus.INITIAL.getCode(), BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.REAUDIT.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode()).contains(previous);
         }
         return false;
     }
@@ -512,7 +503,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     /** 补齐订单头默认值和创建人部门。 */
     private void normalizeHeader(OdOrder order) {
         if (order.getOrderType() == null) order.setOrderType(1);
-        if (!StringUtils.hasText(order.getCurrency())) order.setCurrency("CNY");
+        if (!StringUtils.hasText(order.getCurrency())) order.setCurrency(Constants.DefaultValue.CURRENCY_CNY);
         if (order.getDeptId() == null) {
             LoginUserContext.LoginUser user = LoginUserContext.get();
             if (user != null) {
@@ -525,7 +516,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         if (order.getCostPlan() == null) order.setCostPlan(BigDecimal.ZERO);
         if (order.getDepositAmount() == null) order.setDepositAmount(BigDecimal.ZERO);
         if (order.getCostAct() == null) order.setCostAct(BigDecimal.ZERO);
-        if (order.getStatus() == null) order.setStatus(STATUS_INITIAL);
+        if (order.getStatus() == null) order.setStatus(BizEnums.OrderStatus.INITIAL.getCode());
         if (order.getDelayDays() == null) order.setDelayDays(0);
     }
 
@@ -707,19 +698,19 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     /** 构建订单流程进度。 */
     private List<OdOrderProgressNode> buildProgress(OdOrder order) {
         List<OdOrderProgressNode> nodes = new ArrayList<>();
-        nodes.add(new OdOrderProgressNode("订单创建", "done"));
-        int status = order.getStatus() == null ? STATUS_INITIAL : order.getStatus();
-        if (status == STATUS_CLOSED) {
-            nodes.add(new OdOrderProgressNode("审核/评审", "closed"));
-            nodes.add(new OdOrderProgressNode("样衣确认 / 放行", "pending"));
-            nodes.add(new OdOrderProgressNode("生产与交付", "pending"));
+        nodes.add(new OdOrderProgressNode("订单创建", Constants.ProgressState.DONE));
+        int status = order.getStatus() == null ? BizEnums.OrderStatus.INITIAL.getCode() : order.getStatus();
+        if (status == BizEnums.OrderStatus.CLOSED.getCode()) {
+            nodes.add(new OdOrderProgressNode("审核/评审", Constants.ProgressState.CLOSED));
+            nodes.add(new OdOrderProgressNode("样衣确认 / 放行", Constants.ProgressState.PENDING));
+            nodes.add(new OdOrderProgressNode("生产与交付", Constants.ProgressState.PENDING));
             return nodes;
         }
-        nodes.add(new OdOrderProgressNode("审核/评审", status == STATUS_REAUDIT ? "closed"
-                : Integer.valueOf(1).equals(order.getReviewResult()) ? "done" : "current"));
-        nodes.add(new OdOrderProgressNode("样衣确认 / 放行", Integer.valueOf(1).equals(order.getIsProducible()) ? "done" : (List.of(STATUS_SAMPLE_GENERATING, STATUS_WAIT_PRODUCING).contains(status) ? "current" : "pending")));
-        nodes.add(new OdOrderProgressNode("生产与交付", status == STATUS_DONE ? "done" : (status >= STATUS_PRODUCING && status <= STATUS_PART_DELIVERED ? "current" : "pending")));
-        nodes.add(new OdOrderProgressNode("订单完成", status == STATUS_DONE ? "done" : "pending"));
+        nodes.add(new OdOrderProgressNode("审核/评审", status == BizEnums.OrderStatus.REAUDIT.getCode() ? Constants.ProgressState.CLOSED
+                : Integer.valueOf(BizEnums.OrderReview.PRODUCIBLE.getCode()).equals(order.getReviewResult()) ? Constants.ProgressState.DONE : Constants.ProgressState.CURRENT));
+        nodes.add(new OdOrderProgressNode("样衣确认 / 放行", Integer.valueOf(BizEnums.EnableStatus.ENABLED.getCode()).equals(order.getIsProducible()) ? Constants.ProgressState.DONE : (List.of(BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode()).contains(status) ? Constants.ProgressState.CURRENT : Constants.ProgressState.PENDING)));
+        nodes.add(new OdOrderProgressNode("生产与交付", status == BizEnums.OrderStatus.DONE.getCode() ? Constants.ProgressState.DONE : (status >= BizEnums.OrderStatus.PRODUCING.getCode() && status <= BizEnums.OrderStatus.PART_DELIVERED.getCode() ? Constants.ProgressState.CURRENT : Constants.ProgressState.PENDING)));
+        nodes.add(new OdOrderProgressNode("订单完成", status == BizEnums.OrderStatus.DONE.getCode() ? Constants.ProgressState.DONE : Constants.ProgressState.PENDING));
         return nodes;
     }
 
