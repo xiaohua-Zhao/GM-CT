@@ -46,7 +46,7 @@ file:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:chengtai-fashion-mgmt-jwt-secret-2026-local-dev-only}
+    secret: ${JWT_SECRET:}
     expiration-seconds: ${JWT_EXPIRATION_SECONDS:28800}
     issuer: ${JWT_ISSUER:chengtai-fashion-mgmt}
     header-name: Authorization

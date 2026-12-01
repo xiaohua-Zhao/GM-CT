@@ -6,9 +6,12 @@ import com.chengtai.fashionmgmt.module.auth.config.JwtProperties;
 import com.chengtai.fashionmgmt.module.auth.dto.LoginRequest;
 import com.chengtai.fashionmgmt.module.auth.dto.LoginResponse;
 import com.chengtai.fashionmgmt.module.auth.dto.LoginUserInfo;
+import com.chengtai.fashionmgmt.module.auth.dto.PasswordChangeRequest;
+import com.chengtai.fashionmgmt.module.auth.dto.PasswordResetRequest;
 import com.chengtai.fashionmgmt.module.auth.exception.AuthException;
 import com.chengtai.fashionmgmt.module.auth.filter.AuthTraceFilter;
 import com.chengtai.fashionmgmt.module.auth.jwt.JwtService;
+import com.chengtai.fashionmgmt.module.auth.security.AuthorizationService;
 import com.chengtai.fashionmgmt.module.auth.service.AuthService;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.entity.CtPage;
@@ -24,12 +27,14 @@ import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffRoleMapper;
 import com.chengtai.fashionmgmt.module.sys.entity.SysLoginLog;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysLoginLogMapper;
+import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
@@ -64,6 +69,7 @@ public class AuthServiceImpl implements AuthService {
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
     private final AuthLogProperties authLogProperties;
+    private final AuthorizationService authorizationService;
 
     /**
      * 校验账号、密码和员工状态，成功后生成 JWT 并记录登录日志。
@@ -104,7 +110,7 @@ public class AuthServiceImpl implements AuthService {
 
         List<CtRole> roles = loadRoles(staff.getId());
         LoginUserInfo user = buildUserInfo(staff, roles);
-        List<String> permissions = buildPermissions(staff, roles);
+        List<String> permissions = new ArrayList<>(authorizationService.permissions(staff.getId()));
         String token = jwtService.generateToken(staff);
         LocalDateTime tokenExpireAt = LocalDateTime.now().plusSeconds(jwtProperties.getExpirationSeconds());
 
@@ -137,6 +143,43 @@ public class AuthServiceImpl implements AuthService {
         return buildUserInfo(staff, loadRoles(staffId));
     }
 
+    @Override
+    @Transactional
+    public void changePassword(Long staffId, PasswordChangeRequest request) {
+        CtStaff staff = staffMapper.selectById(staffId);
+        if (staff == null) throw new AuthException("登录状态已失效");
+        if (!StringUtils.hasText(staff.getPasswordHash())
+                || !passwordEncoder.matches(request.getOldPassword(), staff.getPasswordHash())) {
+            throw new BusinessValidationException("原密码不正确");
+        }
+        validateNewPassword(request.getNewPassword());
+        CtStaff update = new CtStaff();
+        update.setId(staffId);
+        update.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        staffMapper.updateById(update);
+        log.info("[AUTH][PASSWORD_CHANGED] staffId={} loginName={}", staffId, staff.getLoginName());
+    }
+
+    @Override
+    @Transactional
+    public void resetPassword(Long staffId, PasswordResetRequest request) {
+        CtStaff staff = staffMapper.selectById(staffId);
+        if (staff == null) throw new BusinessValidationException("员工不存在");
+        validateNewPassword(request.getNewPassword());
+        CtStaff update = new CtStaff();
+        update.setId(staffId);
+        update.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        staffMapper.updateById(update);
+        log.info("[AUTH][PASSWORD_RESET] staffId={} loginName={}", staffId, staff.getLoginName());
+    }
+
+    private void validateNewPassword(String password) {
+        if (!StringUtils.hasText(password) || password.length() < 8
+                || !password.matches(".*[A-Za-z].*") || !password.matches(".*\\d.*")) {
+            throw new BusinessValidationException("新密码至少8位，且必须同时包含字母和数字");
+        }
+    }
+
     /**
      * 统一记录登录失败日志并抛出认证异常，避免泄露具体校验细节。
      */
@@ -159,16 +202,7 @@ public class AuthServiceImpl implements AuthService {
      * 加载员工当前有效且启用的角色列表。
      */
     private List<CtRole> loadRoles(Long staffId) {
-        List<CtStaffRole> relations = staffRoleMapper.selectList(new LambdaQueryWrapper<CtStaffRole>()
-                .eq(CtStaffRole::getStaffId, staffId)
-                .eq(CtStaffRole::getStatus, 1));
-        if (relations.isEmpty()) {
-            return Collections.emptyList();
-        }
-        List<Long> roleIds = relations.stream().map(CtStaffRole::getRoleId).distinct().toList();
-        return roleMapper.selectBatchIds(roleIds).stream()
-                .filter(role -> Objects.equals(role.getStatus(), 1))
-                .toList();
+        return authorizationService.effectiveRoles(staffId);
     }
 
     /**
@@ -190,6 +224,7 @@ public class AuthServiceImpl implements AuthService {
                 .post(staff.getPost())
                 .roles(roles.stream().map(CtRole::getRoleCode).toList())
                 .roleNames(roles.stream().map(CtRole::getRoleName).toList())
+                .permissions(new ArrayList<>(authorizationService.permissions(staff.getId())))
                 .build();
     }
 
@@ -197,36 +232,7 @@ public class AuthServiceImpl implements AuthService {
      * 聚合员工所属角色、部门和个人的页面权限，生成前端可用的权限标识。
      */
     private List<String> buildPermissions(CtStaff staff, List<CtRole> roles) {
-        if (roles.stream().anyMatch(role -> "ADMIN".equals(role.getRoleCode()))) {
-            return List.of("*");
-        }
-        Set<Long> roleIds = roles.stream().map(CtRole::getId).collect(Collectors.toSet());
-        List<CtPermission> permissions = permissionMapper.selectList(new LambdaQueryWrapper<CtPermission>()
-                .eq(CtPermission::getOperState, 1));
-        if (permissions.isEmpty()) {
-            return Collections.emptyList();
-        }
-
-        Map<Long, CtPage> pageMap = pageMapper.selectList(new LambdaQueryWrapper<CtPage>()
-                        .eq(CtPage::getStatus, 1))
-                .stream()
-                .collect(Collectors.toMap(CtPage::getId, Function.identity(), (left, right) -> left));
-
-        LinkedHashSet<String> result = new LinkedHashSet<>();
-        for (CtPermission permission : permissions) {
-            boolean matched =
-                    (Objects.equals(permission.getSubjectType(), 1) && roleIds.contains(permission.getSubjectId()))
-                    || (Objects.equals(permission.getSubjectType(), 2) && Objects.equals(permission.getSubjectId(), staff.getDeptId()))
-                    || (Objects.equals(permission.getSubjectType(), 3) && Objects.equals(permission.getSubjectId(), staff.getId()));
-            if (!matched) {
-                continue;
-            }
-            CtPage page = pageMap.get(permission.getPageId());
-            if (page != null) {
-                result.add(page.getRoutePath() + ":" + permission.getActionCode());
-            }
-        }
-        return new ArrayList<>(result);
+        return new ArrayList<>(authorizationService.permissions(staff.getId()));
     }
 
     /**

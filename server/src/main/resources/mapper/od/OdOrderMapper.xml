@@ -134,10 +134,45 @@ UPDATE ct_gm.t_od_order
         UPDATE ct_gm.t_od_order
         SET audit_remark=#{auditRemark},
             status=9,
+            review_result=0,
+            review_by=NULL,
+            review_time=NULL,
             close_reason_type=NULL,
             close_reason=NULL,
             close_by=NULL,
             close_time=NULL,
+            updated_at=NOW()
+        WHERE order_id = #{orderId}
+          AND is_del = 0
+    </update>
+    <!-- 用途：审核与可做性评审统一通过，一次写入商务审核和评审留痕。 -->
+    <update id="updateAuditReviewPassed">
+        UPDATE ct_gm.t_od_order
+        SET audit_remark=#{auditRemark},
+            review_result=1,
+            review_by=#{reviewBy},
+            review_time=#{reviewTime},
+            status=2,
+            close_reason_type=NULL,
+            close_reason=NULL,
+            close_by=NULL,
+            close_time=NULL,
+            updated_at=NOW()
+        WHERE order_id = #{orderId}
+          AND is_del = 0
+    </update>
+    <!-- 用途：审核动作已提交，但成本/毛利不满足可做条件，统一评审为不可做并关闭。 -->
+    <update id="updateAuditReviewRejected">
+        UPDATE ct_gm.t_od_order
+        SET audit_remark=#{auditRemark},
+            review_result=2,
+            review_by=#{reviewBy},
+            review_time=#{reviewTime},
+            status=8,
+            close_reason_type=#{closeReasonType},
+            close_reason=#{closeReason},
+            close_by=#{reviewBy},
+            close_time=#{reviewTime},
             updated_at=NOW()
         WHERE order_id = #{orderId}
           AND is_del = 0

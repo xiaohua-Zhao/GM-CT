@@ -16,6 +16,14 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    /** 无权限访问资源时返回 403，而不是把越权请求包装成成功响应。 */
+    @ExceptionHandler(ForbiddenException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public Result<Void> handleForbidden(ForbiddenException ex) {
+        log.warn("访问被拒绝: {}", ex.getMessage());
+        return Result.fail(403, ex.getMessage());
+    }
+
     /**
      * 将认证异常转换为统一的未授权响应。
      */

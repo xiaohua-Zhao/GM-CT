@@ -12,13 +12,12 @@
  */
 
 export const FLOWS = {
-  // 销售订单：审核(1,9) → 可做性评审(1,2 且未评审) → 制作样衣(2) → 生产计划(11) → 关闭
+  // 订单：审核与可做性评审合并为一个动作(1,9) → 制作样衣(2) → 生产计划(11) → 关闭
   ORDER: {
     enumKey: 'ORDER_STATUS',
     tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'warning', 5: 'success', 6: 'danger', 7: 'warning', 8: 'danger', 9: 'warning', 10: 'primary', 11: 'warning' },
     actions: [
-      { key: 'audit', btn: 'warning', only: [1, 9], text: row => (Number(row.status) === 9 ? '重新审核' : '订单审核') },
-      { key: 'review', btn: 'primary', only: [1, 2], label: '可做性评审', when: row => Number(row.reviewResult) !== 1 },
+      { key: 'audit', btn: 'warning', only: [1, 9], text: row => (Number(row.status) === 9 ? '重新审核/评审' : '订单审核/评审') },
       { key: 'samples', btn: 'primary', only: [2], label: '制作样衣' },
       { key: 'plan', btn: 'primary', only: [11], label: '生产计划' },
       { key: 'close', btn: 'danger', hide: [5, 8], label: '关闭订单' }

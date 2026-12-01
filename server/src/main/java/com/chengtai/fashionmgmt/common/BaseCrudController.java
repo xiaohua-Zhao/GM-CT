@@ -1,6 +1,7 @@
 package com.chengtai.fashionmgmt.common;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.chengtai.fashionmgmt.module.auth.security.DataScopeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.extern.slf4j.Slf4j;
@@ -22,6 +23,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 public abstract class BaseCrudController<T extends BaseEntity> {
     @Autowired
     private BusinessLogJson logJson;
+    @Autowired
+    private DataScopeService dataScopeService;
 
     /** 当前模块对应的业务 Service。 */
     protected abstract BaseService<T> service();
@@ -71,6 +74,9 @@ public abstract class BaseCrudController<T extends BaseEntity> {
                     moduleName(), controllerClassName(), "get", id);
             return Result.fail(404, "数据不存在");
         }
+        if (!dataScopeService.canAccess(entity)) {
+            throw new ForbiddenException("无权查看该数据");
+        }
         log.info("[CONTROLLER][{}][GET][OUT] class={} method={} id={} result={}",
                 moduleName(), controllerClassName(), "get", id, logJson.toJson(entity));
         return Result.success(entity);
@@ -85,6 +91,9 @@ public abstract class BaseCrudController<T extends BaseEntity> {
         log.info("[CONTROLLER][{}][CREATE][IN] class={} method={} request={}",
                 moduleName(), controllerClassName(), "create", logJson.toJson(entity));
         entity.setId(null);
+        if (!dataScopeService.canAccess(entity)) {
+            throw new ForbiddenException("无权在该数据范围内新增");
+        }
         boolean success = service().create(entity);
         if (!success) {
             log.error("[CONTROLLER][{}][CREATE][FAILED] class={} method={} request={}",
@@ -106,6 +115,11 @@ public abstract class BaseCrudController<T extends BaseEntity> {
             @RequestBody T entity) {
         log.info("[CONTROLLER][{}][UPDATE][IN] class={} method={} id={} request={}",
                 moduleName(), controllerClassName(), "update", id, logJson.toJson(entity));
+        T existing = service().findById(id);
+        if (existing == null) return Result.fail(404, "数据不存在");
+        if (!dataScopeService.canAccess(existing)) {
+            throw new ForbiddenException("无权修改该数据");
+        }
         entity.setId(id);
         boolean success = service().update(entity);
         if (!success) {
@@ -127,6 +141,11 @@ public abstract class BaseCrudController<T extends BaseEntity> {
     public Result<Void> delete(@Parameter(description = "主键ID") @PathVariable Long id) {
         log.info("[CONTROLLER][{}][DELETE][IN] class={} method={} id={}",
                 moduleName(), controllerClassName(), "delete", id);
+        T existing = service().findById(id);
+        if (existing == null) return Result.fail(404, "数据不存在");
+        if (!dataScopeService.canAccess(existing)) {
+            throw new ForbiddenException("无权删除该数据");
+        }
         boolean success = service().delete(id);
         if (!success) {
             log.error("[CONTROLLER][{}][DELETE][FAILED] class={} method={} id={}",

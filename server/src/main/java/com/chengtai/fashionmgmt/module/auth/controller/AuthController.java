@@ -5,6 +5,7 @@ import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.auth.dto.LoginRequest;
 import com.chengtai.fashionmgmt.module.auth.dto.LoginResponse;
 import com.chengtai.fashionmgmt.module.auth.dto.LoginUserInfo;
+import com.chengtai.fashionmgmt.module.auth.dto.PasswordChangeRequest;
 import com.chengtai.fashionmgmt.module.auth.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -15,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -59,6 +61,14 @@ public class AuthController {
         log.info("[AUTH][LOGOUT] staffId={} loginName={} ip={} userAgent={}",
                 current.id(), current.loginName(), clientIp(request), request.getHeader("User-Agent"));
         return Result.success("退出成功", null);
+    }
+
+    /** 当前员工修改自己的登录密码。 */
+    @Operation(summary = "修改密码")
+    @PutMapping("/password")
+    public Result<Void> changePassword(@Valid @RequestBody PasswordChangeRequest request) {
+        authService.changePassword(LoginUserContext.get().id(), request);
+        return Result.success("密码修改成功，请使用新密码重新登录", null);
     }
 
     /**

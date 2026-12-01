@@ -24,6 +24,8 @@ D:\DevelopSoftware\maven\apache-maven-3.6.3\bin\mvn.cmd spring-boot:run
 
 健康检查：`http://localhost:8080/api/health`
 
+生产环境必须设置 `JWT_SECRET`（至少32个字符）。本地执行 `start.sh` 或 IDEA 启动时会优先读取根目录下不入库的 `.jwt-secret.local` 文件；正式服务器请通过环境变量注入，不要将密钥写入源码。
+
 ## 前端启动
 
 ```powershell

@@ -32,6 +32,15 @@ public interface OdOrderMapper extends BaseMapper<OdOrder> {
     /** 写入审核不通过及待复议结果。 */
     int updateAuditRejected(@Param("orderId") Long orderId, @Param("reviewBy") Long reviewBy, @Param("reviewTime") String reviewTime, @Param("auditRemark") String auditRemark);
 
+    /** 审核与可做性评审统一通过。 */
+    int updateAuditReviewPassed(@Param("orderId") Long orderId, @Param("reviewBy") Long reviewBy,
+                                @Param("reviewTime") String reviewTime, @Param("auditRemark") String auditRemark);
+
+    /** 审核通过但可做性评审不通过，直接关闭订单。 */
+    int updateAuditReviewRejected(@Param("orderId") Long orderId, @Param("reviewBy") Long reviewBy,
+                                  @Param("reviewTime") String reviewTime, @Param("auditRemark") String auditRemark,
+                                  @Param("closeReasonType") Integer closeReasonType, @Param("closeReason") String closeReason);
+
     /** 写入订单关闭结果。 */
     int updateClose(@Param("orderId") Long orderId, @Param("closeReasonType") Integer closeReasonType, @Param("closeReason") String closeReason, @Param("closeBy") Long closeBy, @Param("closeTime") String closeTime);
 

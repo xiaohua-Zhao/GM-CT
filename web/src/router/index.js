@@ -11,9 +11,13 @@ import ModuleView from '../views/ModuleView.vue'
 import ProductionPlanView from '../views/ProductionPlanView.vue'
 import SampleView from '../views/SampleView.vue'
 import StyleDetailView from '../views/StyleDetailView.vue'
+import PurchaseReceiptView from '../views/PurchaseReceiptView.vue'
+import QualityView from '../views/QualityView.vue'
+import ShippingView from '../views/ShippingView.vue'
 import { crudConfigs } from '../config/crudConfigs'
 import { workspacePathForKey } from '../config/workspaceConfigs'
 import { isAuthenticated } from '../utils/auth'
+import { canAccessRoute } from '../utils/permissions'
 
 const legacyRoutes = crudConfigs.map(config => ({
   path: config.path,
@@ -30,7 +34,10 @@ const routes = [
   { path: '/purchases', name: 'purchases', component: WorkspaceView, props: { workspace: 'purchases' }, meta: { title: '采购管理' } },
   { path: '/purchases/new', name: 'purchase-create', component: PurchaseCreateView, meta: { title: '新增采购订单' } },
   { path: '/purchases/:id', name: 'purchase-detail', component: PurchaseDetailView, meta: { title: '采购订单详情' } },
+  { path: '/purchases/receipts', name: 'purchase-receipts', component: PurchaseReceiptView, meta: { title: '采购入库' } },
   { path: '/samples', name: 'samples', component: SampleView, meta: { title: '样衣管理' } },
+  { path: '/quality', name: 'quality', component: QualityView, meta: { title: '质检管理' } },
+  { path: '/shipping', name: 'shipping', component: ShippingView, meta: { title: '成品发货' } },
   { path: '/production', name: 'production', component: ProductionPlanView, meta: { title: '生产计划' } },
   { path: '/production/cutting', name: 'production-cutting', component: ModuleView, props: { workspace: 'production', configKey: 'cutting-tasks' }, meta: { title: '裁剪任务' } },
   { path: '/production/sewing', name: 'production-sewing', component: ModuleView, props: { workspace: 'production', configKey: 'sewing-tasks' }, meta: { title: '缝制任务' } },
@@ -68,6 +75,7 @@ router.beforeEach(to => {
   if (!authenticated) {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
+  if (!canAccessRoute(to.path, to.query)) return '/'
   return true
 })
 

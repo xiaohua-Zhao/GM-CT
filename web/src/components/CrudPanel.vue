@@ -13,7 +13,7 @@
           :plain="btn.plain === true"
           @click="toolbarHandlers[btn.key] && toolbarHandlers[btn.key]()"
         >{{ btn.text }}</el-button>
-        <el-button type="primary" @click="openCreate">
+        <el-button v-if="canAction('add')" type="primary" @click="openCreate">
           <el-icon><Plus /></el-icon>
           {{ createButtonLabel }}
         </el-button>
@@ -307,10 +307,11 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { createOne, deleteOne, getPage, updateOne } from '../api/crud'
+import http from '../api/http'
 import { confirmPickBatch, getMaterialReqs, rejectPlan, pickupTask, startTask, finishTask } from '../api/productionPlans'
 import { generateWageBills } from '../api/wageReports'
 import { resolveOptions, loadOptions, enumOptions, dictOptions } from '../utils/options'
@@ -321,11 +322,16 @@ import {
 } from '../api/lookups'
 import RolePermissionDialog from './RolePermissionDialog.vue'
 import StaffRoleDialog from './StaffRoleDialog.vue'
+import { hasPermission } from '../utils/auth'
+import { permissionResource } from '../utils/permissions'
 
 const props = defineProps({
   config: { type: Object, required: true }
 })
 const router = useRouter()
+const route = useRoute()
+const currentResource = computed(() => permissionResource(route.path, route.query))
+const canAction = action => hasPermission(currentResource.value, action)
 
 const rows = ref([])
 const total = ref(0)
@@ -407,8 +413,12 @@ const operationWidth = computed(() => props.config.operationWidth
 function rowActions(row) {
   const list = []
   if (props.config.detailPath) list.push({ key: 'detail', text: '查看详情', btn: 'primary' })
-  if (!props.config.hideEdit) list.push({ key: 'edit', text: '编辑', btn: 'primary' })
-  for (const action of props.config.rowActions || []) {
+  if (!props.config.hideEdit && canAction('edit')) list.push({ key: 'edit', text: '编辑', btn: 'primary' })
+  if (props.config.key === 'staffs' && canAction('edit')) list.push({ key: 'resetPassword', text: '重置密码', btn: 'warning' })
+  if (props.config.key === 'finance-flows' && canAction('approve') && Number(row.status) === 1 && [3, 4].includes(Number(row.flowType))) {
+    list.push({ key: 'confirmFinanceFlow', text: '确认核销', btn: 'success' })
+  }
+  for (const action of (canAction('edit') ? props.config.rowActions || [] : [])) {
     list.push({ key: action.key, text: typeof action.text === 'function' ? action.text(row) : action.text, btn: action.btn || 'primary' })
   }
   if (isStageTaskPanel.value) {
@@ -416,7 +426,7 @@ function rowActions(row) {
       list.push({ key: action.key, text: action.text, btn: action.btn })
     }
   }
-  list.push({ key: 'remove', text: '删除', btn: 'danger' })
+  if (canAction('delete')) list.push({ key: 'remove', text: '删除', btn: 'danger' })
   return list
 }
 
@@ -425,6 +435,8 @@ const rowHandlers = {
   edit: openEdit,
   permission: openRolePermission,
   roles: openStaffRoles,
+  resetPassword,
+  confirmFinanceFlow: row => confirmFinanceFlow(row),
   material: openMaterialPanel,
   pickup: row => changeTaskStatus(row, 'pickup'),
   start: row => changeTaskStatus(row, 'start'),
@@ -436,6 +448,39 @@ const rowHandlers = {
 // 顶部工具条按钮同样走配置：模块在配置里声明 toolbarActions，这里只登记处理函数。
 const toolbarHandlers = {
   generateWageBillsByMonth
+}
+
+// 管理员为员工设置新的临时密码。
+async function resetPassword(row) {
+  try {
+    const result = await ElMessageBox.prompt(
+      `为 ${row.staffName || row.loginName} 设置新密码（至少8位，包含字母和数字）`,
+      '重置员工密码',
+      { inputType: 'password', inputPlaceholder: '新密码', closeOnClickModal: false }
+    )
+    const response = await http.put(`/ct/staffs/${row.id}/password`, { newPassword: result.value })
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '重置密码失败')
+    ElMessage.success('密码已重置，请通知员工使用新密码登录')
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error(error?.response?.data?.message || error?.message || '重置密码失败')
+    }
+  }
+}
+
+// 财务确认收款/付款流水并核销应收应付。
+async function confirmFinanceFlow(row) {
+  try {
+    await ElMessageBox.confirm('确认审核该收付款流水并完成核销？', '确认核销', { type: 'warning' })
+    const response = await http.post(`/fin/flows/${row.id}/confirm`)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '核销失败')
+    ElMessage.success('核销成功')
+    await load()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error(error?.response?.data?.message || error?.message || '核销失败')
+    }
+  }
 }
 
 const fieldLabelMap = {

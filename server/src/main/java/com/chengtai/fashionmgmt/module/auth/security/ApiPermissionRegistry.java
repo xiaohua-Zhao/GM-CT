@@ -1,0 +1,94 @@
+package com.chengtai.fashionmgmt.module.auth.security;
+
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpMethod;
+import org.springframework.stereotype.Component;
+
+import java.util.Set;
+
+/** API 到页面资源的统一映射，未知 API 默认拒绝。 */
+@Component
+public class ApiPermissionRegistry {
+    private static final Set<String> EXEMPT_APIS = Set.of(
+            "/api/health", "/api/auth/login", "/api/auth/me", "/api/auth/logout", "/api/auth/password",
+            "/api/sys/options", "/api/files/upload", "/api/files"
+    );
+    private static final Set<String> APPROVE_SUFFIXES = Set.of(
+            "audit", "review", "approve", "confirm", "release", "reject", "close",
+            "pickup", "finish", "sign", "settle", "cancel", "void"
+    );
+
+    /** 返回接口所需权限；免权限接口返回 null，未知接口返回显式拒绝资源。 */
+    public RequiredPermission resolve(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        if (EXEMPT_APIS.contains(uri)) return null;
+        String resource = resourceOf(uri);
+        if (resource == null) return new RequiredPermission("__DENY__", "__DENY__");
+        return new RequiredPermission(resource, actionOf(request));
+    }
+
+    private String resourceOf(String uri) {
+        if (uri.startsWith("/api/ct/depts")) return "/organization?tab=depts";
+        if (uri.startsWith("/api/ct/staffs")) return "/organization?tab=staffs";
+        if (uri.startsWith("/api/ct/staff-depts")) return "/organization?tab=staff-depts";
+        if (uri.startsWith("/api/ct/roles")) return "/organization?tab=roles";
+        if (uri.startsWith("/api/ct/pages")) return "/organization?tab=pages";
+        if (uri.startsWith("/api/ct/staff-roles")) return "/organization?tab=staff-roles";
+        if (uri.startsWith("/api/ct/dept-roles")) return "/organization?tab=dept-roles";
+        if (uri.startsWith("/api/ct/permissions")) return "/organization?tab=permissions";
+        if (uri.startsWith("/api/sys/code-rules")) return "/basic?tab=code-rules";
+        if (uri.startsWith("/api/sys/style-processes")) return "/basic?tab=style-processes";
+        if (uri.startsWith("/api/sys/style-materials")) return "/basic?tab=style-materials";
+        if (uri.startsWith("/api/sys/attachments")) return "/basic?tab=attachments";
+        if (uri.startsWith("/api/sys/units")) return "/basic?tab=units";
+        if (uri.startsWith("/api/sys/suppliers")) return "/basic?tab=suppliers";
+        if (uri.startsWith("/api/sys/banks")) return "/basic?tab=banks";
+        if (uri.startsWith("/api/sys/commons")) return "/basic?tab=commons";
+        if (uri.startsWith("/api/sys/styles")) return "/basic?tab=styles";
+        if (uri.startsWith("/api/sys/processes")) return "/basic?tab=processes";
+        if (uri.startsWith("/api/sys/materials")) return "/basic?tab=materials";
+        if (uri.startsWith("/api/od") || uri.startsWith("/api/orders")) return "/orders";
+        if (uri.startsWith("/api/sm/samples") || uri.startsWith("/api/samples") || uri.startsWith("/api/sm/sample-")) return "/samples";
+        if (uri.startsWith("/api/pu/receipts")) return "/purchases?tab=purchase-receipts";
+        if (uri.startsWith("/api/pu")) return "/purchases";
+        if (uri.startsWith("/api/pl/tasks")) return "/production/tasks";
+        if (uri.startsWith("/api/pl")) return "/production";
+        if (uri.startsWith("/api/qc")) return "/quality";
+        if (uri.startsWith("/api/sh")) return "/shipping";
+        if (uri.startsWith("/api/ms")) return "/misc";
+        if (uri.startsWith("/api/fin/settles")) return "/finance?tab=finance-settles";
+        if (uri.startsWith("/api/fin/flows")) return "/finance?tab=finance-flows";
+        if (uri.startsWith("/api/fin/plans")) return "/finance?tab=finance-plans";
+        if (uri.startsWith("/api/fin/invoices")) return "/finance?tab=finance-invoices";
+        if (uri.startsWith("/api/wg/reports/entry-context") || uri.startsWith("/api/wg/reports/batch")) {
+            return "/wage?tab=wage-report-entry";
+        }
+        if (uri.startsWith("/api/wg/reports")) return "/wage?tab=wage-reports";
+        if (uri.startsWith("/api/wg/bills")) return "/wage?tab=wage-bills";
+        if (uri.startsWith("/api/wg/payment-batches")) return "/wage?tab=wage-batches";
+        if (uri.startsWith("/api/wg/payment-items")) return "/wage?tab=wage-payment-items";
+        if (uri.startsWith("/api/wg")) return "/wage";
+        if (uri.startsWith("/api/st/warehouses")) return "/warehouse?tab=warehouses";
+        if (uri.startsWith("/api/st/stocks")) return "/warehouse?tab=stocks";
+        if (uri.startsWith("/api/st/flows")) return "/warehouse?tab=stock-flows";
+        if (uri.startsWith("/api/st")) return "/warehouse";
+        if (uri.startsWith("/api/dv/devices")) return "/equipment?tab=devices";
+        if (uri.startsWith("/api/dv/device-logs")) return "/equipment?tab=device-logs";
+        return null;
+    }
+
+    private String actionOf(HttpServletRequest request) {
+        String method = request.getMethod();
+        if (HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method)) return "view";
+        if (HttpMethod.DELETE.matches(method)) return "delete";
+        String uri = request.getRequestURI().toLowerCase();
+        for (String suffix : APPROVE_SUFFIXES) {
+            if (uri.endsWith("/" + suffix)) return "approve";
+        }
+        if (HttpMethod.POST.matches(method)) {
+            String[] segments = request.getRequestURI().split("/");
+            return segments.length <= 4 ? "add" : "edit";
+        }
+        return "edit";
+    }
+}

@@ -1,0 +1,76 @@
+import { hasPermission } from './auth'
+
+const WORKSPACE_BASE = {
+  organization: '/organization',
+  purchases: '/purchases',
+  misc: '/misc',
+  finance: '/finance',
+  wage: '/wage',
+  warehouse: '/warehouse',
+  equipment: '/equipment',
+  basic: '/basic'
+}
+
+const WORKSPACE_TABS = {
+  '/organization': ['depts', 'pages', 'roles', 'staffs', 'staff-depts', 'staff-roles', 'dept-roles', 'permissions'],
+  '/purchases': ['purchase-orders', 'purchase-receipts'],
+  '/misc': ['misc-orders', 'misc-order-items'],
+  '/finance': ['finance-settles', 'finance-flows', 'finance-plans', 'finance-invoices'],
+  '/wage': ['wage-report-entry', 'wage-reports', 'wage-bills', 'wage-batches', 'wage-payment-items'],
+  '/warehouse': ['warehouses', 'stocks', 'stock-flows'],
+  '/equipment': ['devices', 'device-logs'],
+  '/basic': ['units', 'suppliers', 'banks', 'commons', 'styles', 'processes', 'materials', 'style-processes', 'style-materials', 'attachments', 'code-rules']
+}
+
+// 把前端路由转换为页面管理中的权限资源地址。
+export function permissionResource(path, query = {}) {
+  if (!path) return '/'
+  if (path === '/') return '/'
+  if (path.startsWith('/orders')) return '/orders'
+  if (path === '/purchases/receipts') return '/purchases?tab=purchase-receipts'
+  if (path.startsWith('/purchases')) {
+    return query.tab ? `/purchases?tab=${query.tab}` : '/purchases'
+  }
+  if (path.startsWith('/samples')) return '/samples'
+  if (path.startsWith('/quality')) return '/quality'
+  if (path.startsWith('/shipping')) return '/shipping'
+  if (path.startsWith('/styles/')) return '/basic?tab=styles'
+  if (path === '/production/tasks') return '/production/tasks'
+  if (path === '/production/cutting') return '/production/cutting'
+  if (path === '/production/sewing') return '/production/sewing'
+  if (path === '/production/trimming') return '/production/trimming'
+  if (path === '/production/ironing') return '/production/ironing'
+  if (path === '/production/packing') return '/production/packing'
+  if (path === '/production/qc') return '/production/qc'
+  if (path.startsWith('/production')) return '/production'
+  const workspace = Object.entries(WORKSPACE_BASE)
+    .find(([, base]) => path === base || path.startsWith(base + '/'))
+  if (workspace) return query.tab ? `${workspace[1]}?tab=${query.tab}` : workspace[1]
+  return path
+}
+
+// 判断当前路由是否允许访问。
+export function canAccessRoute(path, query = {}, action = 'view') {
+  const resource = permissionResource(path, query)
+  if (resource === '/') return true
+  return hasPermission(resource, action)
+}
+
+// 工作区菜单只要拥有任意一个页签权限即可显示。
+export function canAccessMenuPath(path) {
+  if (path === '/') return true
+  const tabs = WORKSPACE_TABS[path]
+  if (!tabs) return hasPermission(permissionResource(path), 'view')
+  return hasPermission(path, 'view') || tabs.some(tab => hasPermission(`${path}?tab=${tab}`, 'view'))
+}
+
+// 工作区页签对应的权限资源。
+export function workspaceTabResource(workspace, tabKey) {
+  const base = WORKSPACE_BASE[workspace]
+  return base ? `${base}?tab=${tabKey}` : `/${workspace}?tab=${tabKey}`
+}
+
+// 过滤当前角色无权查看的工作区页签。
+export function allowedWorkspaceTabs(workspace, tabs) {
+  return (tabs || []).filter(tab => hasPermission(workspaceTabResource(workspace, tab.key), 'view'))
+}
