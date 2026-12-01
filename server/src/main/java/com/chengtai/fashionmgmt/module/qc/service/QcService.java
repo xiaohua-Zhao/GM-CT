@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.qc.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.ForbiddenException;
@@ -59,19 +58,15 @@ public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
     private final DataScopeService dataScopeService;
 
     public List<QcDefect> defects() {
-        return defectMapper.selectList(new QueryWrapper<QcDefect>().eq("status", 1).eq("is_del", 0).orderByAsc("sort_no"));
+        return defectMapper.listEnabled();
     }
 
     public List<QcRepair> repairs(Long recordId) {
-        return repairMapper.selectList(new QueryWrapper<QcRepair>()
-                .eq("qc_record_id", recordId).eq("is_del", 0).orderByAsc("qc_repair_id"));
+        return repairMapper.listByRecordId(recordId);
     }
 
     public List<PlTask> eligibleTasks() {
-        QueryWrapper<PlTask> query = new QueryWrapper<PlTask>()
-                .eq("qc_need", 1).in("status", List.of(3, 4, 5)).orderByDesc("created_at").last("LIMIT 200");
-        dataScopeService.apply(query, PlTask.class);
-        return taskMapper.selectList(query);
+        return taskMapper.listEligibleTasks(dataScopeService.filter(PlTask.class, "t"));
     }
 
     @Transactional
@@ -99,8 +94,7 @@ public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
         if (plan == null) throw new BusinessValidationException("生产计划不存在");
         OdOrder order = orderMapper.selectById(plan.getOrderId());
         if (order == null) throw new BusinessValidationException("订单不存在");
-        List<OdOrderItem> items = orderItemMapper.selectList(new QueryWrapper<OdOrderItem>()
-                .eq("order_id", order.getId()).eq("is_del", 0).orderByAsc("item_no"));
+        List<OdOrderItem> items = orderItemMapper.listByOrderId(order.getId());
         OdOrderItem firstItem = items.isEmpty() ? null : items.get(0);
 
         QcRecord record = new QcRecord();
@@ -193,8 +187,7 @@ public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
         if (item == null || item.getStyleId() == null) return;
         Long finalWarehouseId = warehouseId;
         if (finalWarehouseId == null) {
-            StWarehouse warehouse = warehouseMapper.selectOne(new QueryWrapper<StWarehouse>()
-                    .eq("wh_type", 3).eq("status", 1).eq("is_del", 0).orderByAsc("warehouse_id").last("LIMIT 1"));
+            StWarehouse warehouse = warehouseMapper.findFirstEnabledFinished();
             finalWarehouseId = warehouse == null ? null : warehouse.getId();
         }
         if (finalWarehouseId == null) {

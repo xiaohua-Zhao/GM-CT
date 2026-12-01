@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.sh.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.ForbiddenException;
@@ -56,8 +55,7 @@ public class ShDeliveryService extends AbstractBaseService<ShDeliveryMapper, ShD
     private final DataScopeService dataScopeService;
 
     public List<ShDeliveryItem> items(Long deliveryId) {
-        return itemMapper.selectList(new QueryWrapper<ShDeliveryItem>()
-                .eq("delivery_id", deliveryId).eq("is_del", 0).orderByAsc("delivery_item_id"));
+        return itemMapper.listByDeliveryId(deliveryId);
     }
 
     @Transactional
@@ -121,8 +119,7 @@ public class ShDeliveryService extends AbstractBaseService<ShDeliveryMapper, ShD
         if (!BizEnums.DeliveryStatus.DRAFT.matches(delivery.getStatus())) throw new BusinessValidationException("只有草稿发货单可以确认出库");
         List<ShDeliveryItem> items = items(deliveryId);
         if (items.isEmpty()) throw new BusinessValidationException("发货明细为空");
-        StWarehouse warehouse = warehouseMapper.selectOne(new QueryWrapper<StWarehouse>()
-                .eq("wh_type", 3).eq("status", 1).eq("is_del", 0).orderByAsc("warehouse_id").last("LIMIT 1"));
+        StWarehouse warehouse = warehouseMapper.findFirstEnabledFinished();
         if (warehouse == null) throw new BusinessValidationException("请先维护成品仓库");
         String flowNo = codeGeneratorService.generate("STOCK_FLOW").getPreviewCode();
         int seq = 1;
@@ -192,11 +189,9 @@ public class ShDeliveryService extends AbstractBaseService<ShDeliveryMapper, ShD
     private void refreshOrderProgress(Long orderId, String deliveryDateAct) {
         OdOrder order = orderMapper.selectById(orderId);
         if (order == null) return;
-        List<OdOrderItem> items = orderItemMapper.selectList(new QueryWrapper<OdOrderItem>()
-                .eq("order_id", orderId).eq("is_del", 0));
+        List<OdOrderItem> items = orderItemMapper.listByOrderId(orderId);
         boolean allShipped = !items.isEmpty() && items.stream().allMatch(item -> value(item.getQtyShipped()).compareTo(value(item.getQty())) >= 0);
-        List<ShDelivery> deliveries = deliveryMapper.selectList(new QueryWrapper<ShDelivery>()
-                .eq("order_id", orderId).eq("is_del", 0));
+        List<ShDelivery> deliveries = deliveryMapper.listByOrderId(orderId);
         boolean allSigned = !deliveries.isEmpty() && deliveries.stream().allMatch(item -> BizEnums.DeliveryStatus.SIGNED.matches(item.getStatus()));
         order.setStatus(allShipped && allSigned ? BizEnums.OrderStatus.DONE.getCode()
                 : allShipped ? BizEnums.OrderStatus.PART_DELIVERED.getCode() : BizEnums.OrderStatus.PRODUCING.getCode());

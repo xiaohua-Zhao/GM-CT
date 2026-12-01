@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.fin.mapper.FinFlowMapper">
+    <!--
+        【模块】资金流水（fin）
+        【表】t_fin_flow（主键 fin_flow_id）
+        【说明】business_key 是业务幂等键（业务类型 + 来源单据 + 单号），同一业务只生成一条流水；
+                核销与结算通过 source_flow_id / fin_settle_id / fin_plan_id 关联。
+    -->
+    <!-- 用途：按幂等业务键取已生成的流水（唯一命中，等值匹配，不做模糊）。 -->
+    <select id="findByBusinessKey" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
+        SELECT fin_flow_id, dept_id, flow_no, business_key, flow_type, partner_type, partner_id,
+               partner_name, source_type, source_id, source_no, biz_date, due_date, amount,
+               settled_amount, settle_status, source_flow_id, fin_settle_id, fin_plan_id,
+               account_id, pay_method, invoice_no, operator_id, status, remark,
+               created_at, updated_at, created_by, is_del
+        FROM ct_gm.t_fin_flow
+        WHERE business_key = #{businessKey}
+          AND is_del = 0
+        ORDER BY fin_flow_id DESC
+        LIMIT 1
+    </select>
+</mapper>

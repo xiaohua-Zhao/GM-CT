@@ -5,6 +5,8 @@ import com.chengtai.fashionmgmt.module.fin.entity.FinPlan;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
+
 /** 收款计划持久层。 */
 @Mapper
 public interface FinPlanMapper extends BaseMapper<FinPlan> {
@@ -24,4 +26,8 @@ public interface FinPlanMapper extends BaseMapper<FinPlan> {
      * 检查同一来源单据下是否存在相同节点序号。
      */
     int countBySourceSeq(@Param("sourceType") Integer sourceType, @Param("sourceId") Long sourceId, @Param("seqNo") Integer seqNo, @Param("excludeId") Long excludeId);
+    /**
+     * 按来源类型与来源单据 ID 取收付款计划列表，使用自定义 SQL。
+     */
+    List<FinPlan> listBySource(@Param("sourceType") Integer sourceType, @Param("sourceId") Long sourceId);
 }

@@ -1,13 +1,33 @@
 package com.chengtai.fashionmgmt.module.pl.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.chengtai.fashionmgmt.module.auth.security.DataScopeFilter;
 import com.chengtai.fashionmgmt.module.pl.entity.PlTask;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
+
 /** 生产工序任务持久层。 */
 @Mapper
 public interface PlTaskMapper extends BaseMapper<PlTask> {
+
+    /** 取可质检的任务列表（需质检、状态 3/4/5），按创建时间倒序取前 200 条，按数据范围过滤。 */
+    List<PlTask> listEligibleTasks(@Param("scope") DataScopeFilter scope);
+
+    /** 取指定计划下的全部未删除工序任务，按工序阶段、序号升序。 */
+    List<PlTask> listByPlanId(@Param("prodPlanId") Long prodPlanId);
+
+    /** 工序任务分页列表，可按工序阶段过滤。 */
+    com.baomidou.mybatisplus.core.metadata.IPage<PlTask> pageTasks(
+            com.baomidou.mybatisplus.core.metadata.IPage<PlTask> page,
+            @Param("keyword") String keyword,
+            @Param("keywordColumn") String keywordColumn,
+            @Param("processStage") Integer processStage);
+
+    /** 按主键取一条未删除工序任务。 */
+    PlTask findByIdForBusiness(@Param("taskId") Long taskId);
+
     /**
      * 执行工序任务自定义新增 SQL。
      */

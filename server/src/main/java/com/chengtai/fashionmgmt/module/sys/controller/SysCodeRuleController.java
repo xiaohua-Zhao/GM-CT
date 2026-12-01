@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.sys.controller;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.chengtai.fashionmgmt.common.BaseCrudController;
 import com.chengtai.fashionmgmt.common.BaseService;
 import com.chengtai.fashionmgmt.common.Result;
@@ -56,10 +55,7 @@ public class SysCodeRuleController extends BaseCrudController<SysCodeRule> {
     @Operation(summary = "按业务类型查询规则")
     @GetMapping("/by-biz/{bizType}")
     public Result<SysCodeRule> byBizType(@PathVariable String bizType) {
-        return Result.success(ruleMapper.selectOne(new LambdaQueryWrapper<SysCodeRule>()
-                .eq(SysCodeRule::getBizType, bizType)
-                .eq(SysCodeRule::getIsDel, 0)
-                .last("LIMIT 1")));
+        return Result.success(ruleMapper.findByBizType(bizType));
     }
 
     /**

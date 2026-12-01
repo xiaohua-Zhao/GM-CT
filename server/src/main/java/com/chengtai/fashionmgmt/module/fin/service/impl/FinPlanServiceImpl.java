@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.fin.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
@@ -84,11 +83,11 @@ public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPl
     public List<FinPlan> listByPurchaseOrderId(Long poId) { return listBySource(2, poId); }
 
     /**
-     * 按来源类型和来源单据 ID 查询收付款计划列表。
+     * 按来源类型和来源单据 ID 查询收付款计划列表，走自定义 SQL（排除逻辑删除，按节点序号升序）。
      */
     @Override
     public List<FinPlan> listBySource(Integer sourceType, Long sourceId) {
-        return list(new LambdaQueryWrapper<FinPlan>().eq(FinPlan::getSourceType, sourceType).eq(FinPlan::getSourceId, sourceId).orderByAsc(FinPlan::getSeqNo));
+        return mapper.listBySource(sourceType, sourceId);
     }
 
     /** 填充默认值并重新计算当前模块的业务金额和汇总字段。 */

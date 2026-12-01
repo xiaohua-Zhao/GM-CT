@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.sys.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.chengtai.fashionmgmt.module.sys.code.CodeGenerationException;
 import com.chengtai.fashionmgmt.module.sys.code.CodeTargetRegistry;
 import com.chengtai.fashionmgmt.module.sys.dto.CodeGenerateResponse;
@@ -38,10 +37,7 @@ public class CodeGeneratorServiceImpl implements CodeGeneratorService {
     public CodeGenerateResponse preview(String bizType) {
         SysCodeRule rule = requireRule(bizType);
         String periodKey = periodKey(rule);
-        SysCodeSequence sequence = sequenceMapper.selectOne(new LambdaQueryWrapper<SysCodeSequence>()
-                .eq(SysCodeSequence::getRuleId, rule.getId())
-                .eq(SysCodeSequence::getPeriodKey, periodKey)
-                .eq(SysCodeSequence::getIsDel, 0));
+        SysCodeSequence sequence = sequenceMapper.findByRulePeriod(rule.getId(), periodKey);
         long current = sequence == null ? initialCurrent(rule) : sequence.getCurrentValue();
         long next = nextAvailableValue(rule, current);
         return response(rule, periodKey, current, next, composeCode(rule, next));
@@ -96,10 +92,7 @@ public class CodeGeneratorServiceImpl implements CodeGeneratorService {
      * 按业务类型读取已启用的编码规则，不存在或停用时抛出业务异常。
      */
     private SysCodeRule requireRule(String bizType) {
-        SysCodeRule rule = ruleMapper.selectOne(new LambdaQueryWrapper<SysCodeRule>()
-                .eq(SysCodeRule::getBizType, bizType)
-                .eq(SysCodeRule::getIsDel, 0)
-                .last("LIMIT 1"));
+        SysCodeRule rule = ruleMapper.findByBizType(bizType);
         if (rule == null) {
             throw new CodeGenerationException("未配置业务类型 " + bizType + " 的编码规则");
         }

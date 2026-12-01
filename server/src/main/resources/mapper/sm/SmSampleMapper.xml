@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.sm.mapper.SmSampleMapper">
+    <!--
+        【模块】样衣管理（sm）
+        【表】t_sm_sample
+        【主键】sample_id，查询别名固定为 s
+        【状态】1 待制作 / 2 待寄出 / 3 已寄出 / 4 已确认 / 5 待修正 / 6 已作废
+    -->
+
+    <!-- 【公共列】样衣全字段，别名 s，主键别名为 id。 -->
+    <sql id="SampleColumns">
+        s.sample_id AS id,
+        s.dept_id,
+        s.sample_no,
+        s.order_id,
+        s.style_id,
+        s.sample_type,
+        s.round_no,
+        s.qty,
+        s.maker_id,
+        s.send_date,
+        s.expect_back_date,
+        s.back_date,
+        s.confirm_result,
+        s.confirm_date,
+        s.confirm_by,
+        s.fee,
+        s.courier_no,
+        s.status,
+        s.remark,
+        s.created_at,
+        s.updated_at,
+        s.created_by,
+        s.is_del
+    </sql>
+
+    <!-- 用途：样衣编号唯一性校验（后台生成后可复核），等值匹配。 -->
+    <select id="countBySampleNo" resultType="int">
+        SELECT COUNT(1)
+        FROM ct_gm.t_sm_sample s
+        WHERE s.is_del = 0
+          AND s.sample_no = #{sampleNo}
+        <if test="excludeId != null">AND s.sample_id != #{excludeId}</if>
+    </select>
+
+    <!-- 用途：样衣分页列表；keywordColumn 由接口层常量指定，只做前后模糊。 -->
+    <select id="pageSamples" resultType="com.chengtai.fashionmgmt.module.sm.entity.SmSample">
+        SELECT
+        <include refid="SampleColumns"/>
+        FROM ct_gm.t_sm_sample s
+        WHERE s.is_del = 0
+        <if test="keyword != null and keyword != ''">
+            AND s.${keywordColumn} LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+        ORDER BY s.created_at DESC
+    </select>
+
+    <!-- 用途：按订单 ID 取该订单全部样衣（判断"每个款式最新一轮是否都确认通过"），
+         按轮次倒序、创建时间倒序；整单取数须等值匹配。 -->
+    <select id="listByOrderId" resultType="com.chengtai.fashionmgmt.module.sm.entity.SmSample">
+        SELECT
+        <include refid="SampleColumns"/>
+        FROM ct_gm.t_sm_sample s
+        WHERE s.is_del = 0
+          AND s.order_id = #{orderId}
+        ORDER BY s.round_no DESC, s.created_at DESC
+    </select>
+
+    <!-- 用途：订单详情页取该订单全部样衣，按创建时间升序（与录入先后一致）；整单取数须等值匹配。 -->
+    <select id="listByOrderIdAsc" resultType="com.chengtai.fashionmgmt.module.sm.entity.SmSample">
+        SELECT
+        <include refid="SampleColumns"/>
+        FROM ct_gm.t_sm_sample s
+        WHERE s.is_del = 0
+          AND s.order_id = #{orderId}
+        ORDER BY s.created_at ASC
+    </select>
+
+    <!-- 用途：统计同订单同款式已有样衣轮数（打样轮次递增依据）；按业务键等值计数。 -->
+    <select id="countByOrderAndStyle" resultType="int">
+        SELECT COUNT(1)
+        FROM ct_gm.t_sm_sample s
+        WHERE s.is_del = 0
+          AND s.order_id = #{orderId}
+          AND s.style_id = #{styleId}
+    </select>
+</mapper>

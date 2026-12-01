@@ -69,13 +69,25 @@
     </update>
     <!-- 用途：计划单号唯一性校验。 -->
     <select id="countByPlanNo" resultType="int">
-SELECT COUNT(*) FROM ct_gm.t_fin_plan WHERE plan_no=#{planNo} AND
+SELECT COUNT(1) FROM ct_gm.t_fin_plan WHERE plan_no=#{planNo} AND
         is_del=0
         <if test="excludeId != null">AND fin_plan_id != #{excludeId}</if>
     </select>
-    <!-- 用途：同一来源单据内节点序号唯一性校验，防止重复生成同一节点计划。 -->
-    <select id="countBySourceSeq" resultType="int">SELECT COUNT(*) FROM ct_gm.t_fin_plan WHERE source_type=#{sourceType}
+    <!-- 用途：同一来源单据内节点序号唯一性校验，防止重复生成同一节点计划（唯一性判断走等值）。 -->
+    <select id="countBySourceSeq" resultType="int">SELECT COUNT(1) FROM ct_gm.t_fin_plan WHERE source_type=#{sourceType}
         AND source_id=#{sourceId} AND seq_no=#{seqNo} AND is_del=0
         <if test="excludeId != null">AND fin_plan_id != #{excludeId}</if>
+    </select>
+    <!-- 用途：按来源类型 + 来源单据 ID 取收付款计划，排除逻辑删除，按节点序号升序。 -->
+    <select id="listBySource" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinPlan">
+        SELECT fin_plan_id, dept_id, plan_no, direction, source_type, source_id, source_no,
+               partner_type, partner_id, partner_name, seq_no, node_type, ratio,
+               plan_date, plan_amount, paid_amount, paid_date, status, remark,
+               created_at, updated_at, created_by, is_del
+        FROM ct_gm.t_fin_plan
+        WHERE source_type = #{sourceType}
+          AND source_id = #{sourceId}
+          AND is_del = 0
+        ORDER BY seq_no ASC, fin_plan_id ASC
     </select>
 </mapper>

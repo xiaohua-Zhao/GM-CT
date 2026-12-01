@@ -4,8 +4,38 @@
     <!--
         【模块】采购订单（pu）明细行
         【表】t_pu_order_item
+        【主键】po_item_id，查询别名固定为 pi
         【说明】收料时回写 qty_received 与 arrive_date；金额由 数量 × 单价 在业务层计算。
     -->
+
+    <!-- 【公共列】采购明细全字段，别名 pi，主键别名为 id。 -->
+    <sql id="ItemColumns">
+        pi.po_item_id AS id,
+        pi.dept_id,
+        pi.po_id,
+        pi.material_id,
+        pi.part,
+        pi.unit,
+        pi.qty,
+        pi.price,
+        pi.amount,
+        pi.qty_received,
+        pi.arrive_date,
+        pi.remark,
+        pi.created_at,
+        pi.updated_at
+    </sql>
+
+    <!-- 用途：按采购单 ID 取全部未删除明细（整单取数，须等值匹配）。 -->
+    <select id="listByPoId" resultType="com.chengtai.fashionmgmt.module.pu.entity.PuOrderItem">
+        SELECT
+        <include refid="ItemColumns"/>
+        FROM ct_gm.t_pu_order_item pi
+        WHERE pi.is_del = 0
+          AND pi.po_id = #{poId}
+        ORDER BY pi.po_item_id ASC
+    </select>
+
     <!-- 用途：新增采购明细（材料、部位、单位、数量、单价、金额）。 -->
     <insert id="insertBusiness" useGeneratedKeys="true"
             keyProperty="entity.id">

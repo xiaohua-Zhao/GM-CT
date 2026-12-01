@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.sys.mapper.SysStyleMaterialMapper">
+    <!--
+        【模块】系统（sys）款式用料 BOM
+        【表】t_sys_style_material
+        【主键】style_material_id，查询别名固定为 sm
+    -->
+
+    <!-- 【公共列】款式用料全字段，别名 sm，主键别名为 id。 -->
+    <sql id="StyleMaterialColumns">
+        sm.style_material_id AS id,
+        sm.style_id,
+        sm.material_id,
+        sm.part,
+        sm.unit,
+        sm.unit_consume,
+        sm.loss_rate,
+        sm.is_main,
+        sm.seq_no,
+        sm.remark,
+        sm.created_at,
+        sm.updated_at
+    </sql>
+
+    <!-- 用途：按款式取有效用料行，按序号、主键升序（与页面录入顺序一致）。 -->
+    <select id="listByStyle" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysStyleMaterial">
+        SELECT
+        <include refid="StyleMaterialColumns"/>
+        FROM ct_gm.t_sys_style_material sm
+        WHERE sm.is_del = 0
+          AND sm.style_id = #{styleId}
+        ORDER BY sm.seq_no ASC, sm.style_material_id ASC
+    </select>
+</mapper>

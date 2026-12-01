@@ -5,6 +5,8 @@ import com.chengtai.fashionmgmt.module.od.entity.OdOrderItem;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
+
 /** 订单明细持久层。 */
 @Mapper
 public interface OdOrderItemMapper extends BaseMapper<OdOrderItem> {
@@ -36,4 +38,16 @@ public interface OdOrderItemMapper extends BaseMapper<OdOrderItem> {
 
     /** 按款式汇总单件工序用工成本。 */
     java.math.BigDecimal selectLaborCostByStyleId(@Param("styleId") Long styleId);
+
+    /** 按订单 ID 取全部未删除明细，按行号升序。 */
+    List<OdOrderItem> listByOrderId(@Param("orderId") Long orderId);
+
+    /** 按订单 ID + 明细主键集合勾选明细。 */
+    List<OdOrderItem> listByOrderIdAndItemIds(@Param("orderId") Long orderId, @Param("itemIds") List<Long> itemIds);
+
+    /** 统计订单下未删除明细条数。 */
+    Long countByOrderId(@Param("orderId") Long orderId);
+
+    /** 校验某款式是否属于该订单明细（存在性校验）。 */
+    int countByOrderAndStyle(@Param("orderId") Long orderId, @Param("styleId") Long styleId);
 }

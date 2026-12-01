@@ -4,8 +4,61 @@
     <!--
         【模块】其他出入库单据（ms）明细行
         【表】t_ms_order_item
+        【主键】ms_order_item_id，查询别名固定为 mi
         【说明】单据保存时整表替换：先逻辑删除旧行再按新行号插入；行号在同一单据内唯一。
     -->
+
+    <!-- 【公共列】其他订单明细全字段，别名 mi，主键别名为 id。 -->
+    <sql id="ItemColumns">
+        mi.ms_order_item_id AS id,
+        mi.dept_id,
+        mi.ms_order_id,
+        mi.seq_no,
+        mi.item_name,
+        mi.spec,
+        mi.unit,
+        mi.qty,
+        mi.price,
+        mi.amount,
+        mi.asset_flag,
+        mi.use_dept_id,
+        mi.remark,
+        mi.created_at,
+        mi.updated_at
+    </sql>
+
+    <!-- 用途：按其他订单 ID 查未删除明细，按行号升序（整单取数，须等值匹配）。 -->
+    <select id="listByMsOrderId" resultType="com.chengtai.fashionmgmt.module.ms.entity.MsOrderItem">
+        SELECT
+        <include refid="ItemColumns"/>
+        FROM ct_gm.t_ms_order_item mi
+        WHERE mi.is_del = 0
+          AND mi.ms_order_id = #{msOrderId}
+        ORDER BY mi.seq_no ASC
+    </select>
+
+    <!-- 用途：按主键查单条未删除明细，供修改/删除前取原记录。 -->
+    <select id="findByIdForBusiness" resultType="com.chengtai.fashionmgmt.module.ms.entity.MsOrderItem">
+        SELECT
+        <include refid="ItemColumns"/>
+        FROM ct_gm.t_ms_order_item mi
+        WHERE mi.is_del = 0
+          AND mi.ms_order_item_id = #{itemId}
+        LIMIT 1
+    </select>
+
+    <!-- 用途：明细分页列表；keywordColumn 由接口层常量指定（item_name），只做前后模糊。 -->
+    <select id="pageItems" resultType="com.chengtai.fashionmgmt.module.ms.entity.MsOrderItem">
+        SELECT
+        <include refid="ItemColumns"/>
+        FROM ct_gm.t_ms_order_item mi
+        WHERE mi.is_del = 0
+        <if test="keyword != null and keyword != ''">
+            AND mi.${keywordColumn} LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+        ORDER BY mi.created_at DESC
+    </select>
+
     <!-- 用途：新增单据明细行，created_by 由业务层传入。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
         INSERT INTO ct_gm.t_ms_order_item(dept_id, ms_order_id, seq_no, item_name, spec, unit, qty,
@@ -37,7 +90,7 @@
 
     <!-- 用途：同一单据内行号唯一性校验。 -->
     <select id="countBySeqNo" resultType="int">
-        SELECT COUNT(*) FROM ct_gm.t_ms_order_item
+        SELECT COUNT(1) FROM ct_gm.t_ms_order_item
         WHERE ms_order_id=#{msOrderId} AND seq_no=#{seqNo} AND is_del=0
         <if test="excludeId != null">AND ms_order_item_id != #{excludeId}</if>
     </select>

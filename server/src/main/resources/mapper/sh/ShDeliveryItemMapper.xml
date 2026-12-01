@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.sh.mapper.ShDeliveryItemMapper">
+    <!--
+        【模块】成品发货（sh）明细行
+        【表】t_sh_delivery_item
+        【主键】delivery_item_id，查询别名固定为 di
+    -->
+
+    <!-- 【公共列】发货明细全字段，别名 di，主键别名为 id。 -->
+    <sql id="ItemColumns">
+        di.delivery_item_id AS id,
+        di.dept_id,
+        di.delivery_id,
+        di.order_id,
+        di.order_item_id,
+        di.style_code,
+        di.color,
+        di.size,
+        di.qty,
+        di.stock_out_no,
+        di.remark,
+        di.created_at,
+        di.updated_at,
+        di.created_by,
+        di.is_del
+    </sql>
+
+    <!-- 用途：按发货单 ID 取全部未删除明细（整单取数，须等值匹配），按明细主键升序。 -->
+    <select id="listByDeliveryId" resultType="com.chengtai.fashionmgmt.module.sh.entity.ShDeliveryItem">
+        SELECT
+        <include refid="ItemColumns"/>
+        FROM ct_gm.t_sh_delivery_item di
+        WHERE di.is_del = 0
+          AND di.delivery_id = #{deliveryId}
+        ORDER BY di.delivery_item_id ASC
+    </select>
+</mapper>

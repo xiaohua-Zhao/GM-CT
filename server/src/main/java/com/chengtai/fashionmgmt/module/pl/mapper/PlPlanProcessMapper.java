@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /** 生产计划工序持久层。 */
 @Mapper
@@ -29,4 +30,14 @@ public interface PlPlanProcessMapper extends BaseMapper<PlPlanProcess> {
 
     /** 撤销驳回：把该计划下被驳回的工序行按实际进度恢复（完工 3 / 生产中 2 / 待生产 1）。 */
     int restoreByPlan(@Param("prodPlanId") Long prodPlanId);
+
+    /** 按生产计划取工序行，按工序顺序、主键升序。 */
+    List<PlPlanProcess> listByPlanId(@Param("prodPlanId") Long prodPlanId);
+
+    /** 按生产计划 + 工序阶段取工序行，供驳回前报工进度校验。 */
+    List<PlPlanProcess> listByPlanStage(@Param("prodPlanId") Long prodPlanId,
+                                        @Param("processStage") Integer processStage);
+
+    /** 存在性计数：计划下有效工序行条数。 */
+    int countByPlanId(@Param("prodPlanId") Long prodPlanId);
 }

@@ -105,14 +105,33 @@ public class AuthorizationService {
         Set<Long> roleIds = roles.stream().map(CtRole::getId).collect(Collectors.toSet());
         Set<Long> deptIds = departmentChain(staff.getDeptId());
 
+        // 主体条件先下推到 SQL：权限表只返回「能管到这个人」的记录，
+        // 早期写法是把整张权限表拉回内存再逐条比对主体，鉴权在每次请求都会走，代价很高。
+        QueryWrapper<CtPermission> permissionQuery = new QueryWrapper<CtPermission>()
+                .eq("is_del", 0)
+                .in("oper_state", List.of(0, 1));
+        permissionQuery.and(subject -> {
+            subject.eq("subject_type", 3).eq("subject_id", staff.getId());
+            if (!roleIds.isEmpty()) {
+                subject.or(role -> role.eq("subject_type", 1).in("subject_id", roleIds));
+            }
+            if (!deptIds.isEmpty()) {
+                subject.or(dept -> dept.eq("subject_type", 2).in("subject_id", deptIds));
+            }
+        });
+        List<CtPermission> permissions = permissionMapper.selectList(permissionQuery);
+        if (permissions.isEmpty()) return Collections.emptySet();
+
+        // 页面表也只取被权限引用到的那些，不再整表加载。
+        Set<Long> pageIds = permissions.stream().map(CtPermission::getPageId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        if (pageIds.isEmpty()) return Collections.emptySet();
         Map<Long, CtPage> pageMap = pageMapper.selectList(new QueryWrapper<CtPage>()
-                        .eq("status", 1).eq("is_del", 0))
+                        .eq("status", 1).eq("is_del", 0).in("page_id", pageIds))
                 .stream().collect(Collectors.toMap(CtPage::getId, page -> page, (left, right) -> left));
-        if (pageMap.isEmpty()) return Collections.emptySet();
 
         Map<String, PermissionDecision> decisions = new HashMap<>();
-        for (CtPermission permission : permissionMapper.selectList(new QueryWrapper<CtPermission>()
-                .eq("is_del", 0).in("oper_state", List.of(0, 1)))) {
+        for (CtPermission permission : permissions) {
             if (!permissionActive(permission)) continue;
             int priority = subjectPriority(permission, staff, roleIds, deptIds);
             if (priority <= 0) continue;

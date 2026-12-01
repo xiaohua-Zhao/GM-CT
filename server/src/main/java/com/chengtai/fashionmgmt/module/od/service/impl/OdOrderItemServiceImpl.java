@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.od.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
@@ -74,7 +73,7 @@ public class OdOrderItemServiceImpl extends AbstractBaseService<OdOrderItemMappe
      */
     @Override
     public List<OdOrderItem> listByOrderId(Long orderId) {
-        return list(new LambdaQueryWrapper<OdOrderItem>().eq(OdOrderItem::getOrderId, orderId).orderByAsc(OdOrderItem::getItemNo));
+        return mapper.listByOrderId(orderId);
     }
 
     /** 判断订单是否处于允许维护明细的生产前状态。 */

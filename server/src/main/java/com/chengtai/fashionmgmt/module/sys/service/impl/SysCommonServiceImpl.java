@@ -1,9 +1,9 @@
 package com.chengtai.fashionmgmt.module.sys.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
+import com.chengtai.fashionmgmt.common.ColumnNames;
 import com.chengtai.fashionmgmt.module.sys.entity.SysCommon;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysCommonMapper;
 import com.chengtai.fashionmgmt.module.sys.service.SysCommonService;
@@ -19,11 +19,7 @@ public class SysCommonServiceImpl extends AbstractBaseService<SysCommonMapper, S
      */
     @Override
     public IPage<SysCommon> page(long current, long size, String keyword, String keywordColumn) {
-        QueryWrapper<SysCommon> query = new QueryWrapper<>();
-        if (StringUtils.hasText(keyword)) {
-            query.like(keywordColumn, keyword.trim());
-        }
-        query.orderByAsc("dict_type").orderByAsc("sort_no").orderByAsc("dict_id");
-        return page(new Page<>(current, size), query);
+        return baseMapper.pageDicts(new Page<>(current, size), StringUtils.hasText(keyword) ? keyword.trim() : null,
+                ColumnNames.check(keywordColumn));
     }
 }

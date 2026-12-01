@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    只存放跨模块复用的 SQL 片段，不注册业务接口。
+    引用方式（跨 namespace）：
+    <include refid="com.chengtai.fashionmgmt.common.DataScopeSql.Filter"/>
+    参数名固定为 scope（DataScopeFilter 类型），由 Service 层传入。
+-->
+<mapper namespace="com.chengtai.fashionmgmt.common.DataScopeSql">
+
+    <!--
+        数据范围条件片段。
+        ${scope.alias} 与 ${scope.column} 的内容全部由服务端白名单产生
+        （alias 经正则校验、column 取自实体列名集合），不接受前端输入。
+    -->
+    <sql id="Filter">
+        <if test="scope != null">
+            <if test="scope.mode == 'OWN'">
+                AND ${scope.alias}.${scope.column} = #{scope.value}
+            </if>
+            <if test="scope.mode == 'DEPT'">
+                AND ${scope.alias}.dept_id IN
+                <foreach collection="scope.deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+            <if test="scope.mode == 'DEPT_EMPTY'">
+                AND ${scope.alias}.dept_id = -1
+            </if>
+        </if>
+    </sql>
+</mapper>

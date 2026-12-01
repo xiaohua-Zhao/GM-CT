@@ -8,9 +8,37 @@
                 颜色为空的行单独用 IS NULL OR '' 匹配，不要改用等号。
     -->
 
-    <!-- 按 仓库+材料+颜色 查询材料库存行，颜色为空时匹配 color 为空的记录；主键 stock_id 须别名为 id。 -->
+    <!-- 【公共列】库存行全字段，别名 s，主键别名为 id（resultType 自动映射依赖 id 映射主键）。 -->
+    <sql id="StockColumns">
+        s.stock_id AS id,
+        s.dept_id,
+        s.warehouse_id,
+        s.item_type,
+        s.item_id,
+        s.item_code,
+        s.item_name,
+        s.spec,
+        s.color,
+        s.size,
+        s.unit,
+        s.qty_on_hand,
+        s.locked_qty,
+        s.avg_price,
+        s.safety_qty,
+        s.last_in_date,
+        s.last_out_date,
+        s.status,
+        s.remark,
+        s.created_at,
+        s.updated_at,
+        s.created_by,
+        s.is_del
+    </sql>
+
+    <!-- 用途：按 仓库+材料+颜色 查询材料库存行，颜色为空时匹配 color 为空的记录；只取一行。 -->
     <select id="selectByWarehouseMaterialColor" resultType="com.chengtai.fashionmgmt.module.st.entity.StStock">
-        SELECT s.*, s.stock_id AS id
+        SELECT
+        <include refid="StockColumns"/>
         FROM ct_gm.t_st_stock s
         WHERE s.is_del = 0
         AND s.item_type = 1
@@ -18,10 +46,10 @@
         AND s.item_id = #{materialId}
         <choose>
             <when test="color != null and color != ''">
-                AND color = #{color}
+                AND s.color = #{color}
             </when>
             <otherwise>
-                AND (color IS NULL OR color = '')
+                AND (s.color IS NULL OR s.color = '')
             </otherwise>
         </choose>
         LIMIT 1
@@ -38,9 +66,10 @@
           AND qty_on_hand &gt;= #{qty}
     </update>
 
-    <!-- 按 仓库+物品类型+物品ID+颜色 查询库存行（材料与成品通用）；颜色为空时匹配空颜色行。 -->
+    <!-- 用途：按 仓库+物品类型+物品ID+颜色 查询库存行（材料与成品通用）；颜色为空时匹配空颜色行，只取一行。 -->
     <select id="selectByWarehouseItem" resultType="com.chengtai.fashionmgmt.module.st.entity.StStock">
-        SELECT s.*, s.stock_id AS id
+        SELECT
+        <include refid="StockColumns"/>
         FROM ct_gm.t_st_stock s
         WHERE s.is_del = 0
         AND s.warehouse_id = #{warehouseId}

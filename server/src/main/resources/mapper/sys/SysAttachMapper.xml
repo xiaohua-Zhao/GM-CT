@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.sys.mapper.SysAttachMapper">
+    <!--
+        【模块】系统（sys）业务附件
+        【表】t_sys_attach，按 biz_type + biz_id 归属到某张业务单据
+        【主键】attach_id，查询别名固定为 a
+        【说明】附件采用逻辑删除并保留版本历史；版本号基于全部历史记录（含已删除）递增，
+                因此取最大版本号的语句不能加 is_del 过滤，否则删除附件后版本号会回退被复用。
+    -->
+
+    <!-- 【公共列】附件全字段，别名 a，主键别名为 id。 -->
+    <sql id="AttachColumns">
+        a.attach_id AS id,
+        a.dept_id,
+        a.biz_type,
+        a.biz_id,
+        a.category,
+        a.file_name,
+        a.file_ext,
+        a.file_size,
+        a.mime_type,
+        a.file_url,
+        a.file_hash,
+        a.version_no,
+        a.is_public,
+        a.uploader_id,
+        a.upload_time,
+        a.sort_no,
+        a.status,
+        a.remark,
+        a.created_at,
+        a.updated_at
+    </sql>
+
+    <!-- 用途：取某业务对象下未删除的附件，按版本号倒序、创建时间倒序。 -->
+    <select id="listByBiz" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysAttach">
+        SELECT
+        <include refid="AttachColumns"/>
+        FROM ct_gm.t_sys_attach a
+        WHERE a.is_del = 0
+          AND a.biz_type = #{bizType}
+          AND a.biz_id = #{bizId}
+        ORDER BY a.version_no DESC, a.created_at DESC
+    </select>
+
+    <!-- 用途：取某业务对象下最大版本号的附件（含已删除记录），供新版本号递增使用。 -->
+    <select id="findLatestVersion" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysAttach">
+        SELECT
+        <include refid="AttachColumns"/>
+        FROM ct_gm.t_sys_attach a
+        WHERE a.biz_type = #{bizType}
+          AND a.biz_id = #{bizId}
+        ORDER BY a.version_no DESC, a.attach_id DESC
+        LIMIT 1
+    </select>
+
+    <!-- 用途：统计某业务对象下未删除附件数量（标记已制作前校验是否已上传）。 -->
+    <select id="countByBiz" resultType="int">
+        SELECT COUNT(1)
+        FROM ct_gm.t_sys_attach a
+        WHERE a.is_del = 0
+          AND a.biz_type = #{bizType}
+          AND a.biz_id = #{bizId}
+    </select>
+
+    <!-- 用途：逻辑删除指定附件（校验业务类型与业务主键，避免误删其他单据的附件）。 -->
+    <update id="logicalDelete">
+        UPDATE ct_gm.t_sys_attach
+        SET is_del = 1,
+            updated_at = NOW()
+        WHERE attach_id = #{attachId}
+          AND biz_type = #{bizType}
+          AND biz_id = #{bizId}
+          AND is_del = 0
+    </update>
+</mapper>

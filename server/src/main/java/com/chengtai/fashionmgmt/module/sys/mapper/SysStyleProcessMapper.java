@@ -31,4 +31,7 @@ public interface SysStyleProcessMapper extends BaseMapper<SysStyleProcess> {
             + " /* 排序：款式内工序顺序升序，同序按主键兜底保证结果稳定 */"
             + " ORDER BY sp.seq_no ASC, sp.style_process_id ASC")
     List<SysStyleProcess> selectByOrderId(@Param("orderId") Long orderId);
+
+    /** 按款式取有效工序行，按工序顺序、主键升序。 */
+    List<SysStyleProcess> listByStyle(@Param("styleId") Long styleId);
 }

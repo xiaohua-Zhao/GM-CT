@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.pu.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
@@ -67,7 +66,7 @@ public class PuOrderItemServiceImpl extends AbstractBaseService<PuOrderItemMappe
      */
     @Override
     public List<PuOrderItem> listByPoId(Long poId) {
-        return list(new LambdaQueryWrapper<PuOrderItem>().eq(PuOrderItem::getPoId, poId));
+        return mapper.listByPoId(poId);
     }
 
     /** 填充默认值并重新计算当前模块的业务金额和汇总字段。 */

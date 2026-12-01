@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.wg.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
@@ -12,7 +11,6 @@ import com.chengtai.fashionmgmt.module.pl.entity.PlTask;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlPlanProcessMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlProdPlanMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlTaskMapper;
-import com.chengtai.fashionmgmt.module.sys.entity.SysProcess;
 import com.chengtai.fashionmgmt.module.sys.entity.SysStyleProcess;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysProcessMapper;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysStyleProcessMapper;
@@ -70,14 +68,7 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
 
     @Override
     public WgReportEntryContext buildContext(Long deptId) {
-        QueryWrapper<PlProdPlan> query = new QueryWrapper<PlProdPlan>()
-                .eq("is_del", 0)
-                .in("status", BizEnums.ProdPlanStatus.RELEASED.getCode(), BizEnums.ProdPlanStatus.PRODUCING.getCode())
-                .orderByAsc("created_at", "prod_plan_id");
-        if (deptId != null) {
-            query.eq("dept_id", deptId);
-        }
-        List<PlProdPlan> plans = planMapper.selectList(query);
+        List<PlProdPlan> plans = planMapper.listReleased(deptId);
 
         Map<Long, List<PlProdPlan>> byOrder = new LinkedHashMap<>();
         for (PlProdPlan plan : plans) {
@@ -450,8 +441,7 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
             return;
         }
         String period = workDate.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM"));
-        WgBill bill = billMapper.selectOne(new QueryWrapper<WgBill>()
-                .eq("staff_id", staffId).eq("period", period).eq("is_del", 0).last("LIMIT 1"));
+        WgBill bill = billMapper.selectActiveByStaffPeriod(staffId, period);
         BigDecimal piece = amount.setScale(2, RoundingMode.HALF_UP);
         if (bill == null) {
             WgBill created = new WgBill();
@@ -511,8 +501,7 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
             log.info("[PL_PROD_PLAN][FINISH] planId={} planNo={} 全部工序完成，计划置完工",
                     plan.getId(), plan.getProdPlanNo());
         }
-        List<PlProdPlan> orderPlans = planMapper.selectList(new QueryWrapper<PlProdPlan>()
-                .eq("order_id", plan.getOrderId()).eq("is_del", 0));
+        List<PlProdPlan> orderPlans = planMapper.listByOrderId(plan.getOrderId());
         if (orderPlans.isEmpty()) {
             return;
         }
@@ -538,15 +527,12 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
         if (plan.getProdProcess() != null) {
             return plan.getProdProcess();
         }
-        List<PlTask> tasks = taskMapper.selectList(new QueryWrapper<PlTask>()
-                .eq("prod_plan_id", plan.getId()).eq("is_del", 0).orderByAsc("process_stage", "seq_no"));
+        List<PlTask> tasks = taskMapper.listByPlanId(plan.getId());
         return tasks.isEmpty() ? null : tasks.get(0).getProcessStage();
     }
 
     private List<PlPlanProcess> loadProcesses(Long prodPlanId) {
-        return planProcessMapper.selectList(new QueryWrapper<PlPlanProcess>()
-                .eq("prod_plan_id", prodPlanId).eq("is_del", 0)
-                .orderByAsc("seq_no", "plan_process_id"));
+        return planProcessMapper.listByPlanId(prodPlanId);
     }
 
     /** 齐套完成量：计划下各工序完成件数的最小值。 */
@@ -585,13 +571,17 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
                 return styleProcess.getPiecePrice().multiply(rate).setScale(4, RoundingMode.HALF_UP);
             }
         }
-        for (SysProcess item : processMapper.selectList(new QueryWrapper<SysProcess>().eq("status", 1))) {
-            if (matchStage(item.getProcessType(), item.getProcessName(), stage) && item.getBasePrice() != null
-                    && item.getBasePrice().signum() > 0) {
-                return item.getBasePrice();
-            }
-        }
-        return BigDecimal.ZERO;
+        BigDecimal fallback = basePriceByStage(stage);
+        return fallback == null ? BigDecimal.ZERO : fallback;
+    }
+
+    /**
+     * 取该阶段的工序基础价：阶段匹配条件集中在 SysProcessMapper.xml 的 findBasePriceByStage，
+     * 条件全部下推到 SQL，只回表命中价最低排序的第一行。
+     * 早期写法是每次报工都把整张启用工序表拉回内存再逐行 matchStage，工序越多越浪费。
+     */
+    private BigDecimal basePriceByStage(int stage) {
+        return processMapper.findBasePriceByStage(stage);
     }
 
     /** 工序归类：优先按工序字典的类别（裁剪1/车缝2/整烫4/包装5/检验6），再按名称兜底（剪线等）。 */

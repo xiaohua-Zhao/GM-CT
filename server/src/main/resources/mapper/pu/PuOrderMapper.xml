@@ -42,7 +42,7 @@
     </update>
     <!-- 用途：采购单号唯一性校验，编辑时用 excludeId 排除自身。 -->
     <select id="countByPoNo" resultType="int">
-        SELECT COUNT(*) FROM ct_gm.t_pu_order WHERE po_no=#{poNo} AND is_del=0
+        SELECT COUNT(1) FROM ct_gm.t_pu_order WHERE po_no=#{poNo} AND is_del=0
         <if test="excludeId != null">AND po_id != #{excludeId}
         </if>
     </select>

@@ -19,7 +19,8 @@
             6. 同工序重复由保存时按「订单 + 工序」校验，这里不再整体排除已排产订单。
             额外将 order_id 别名为 id，保证前端拿到的 row.id 与实体主键一致。
         -->
-        SELECT o.*, o.order_id AS id
+        SELECT
+        <include refid="com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper.OrderColumns"/>
         FROM ct_gm.t_od_order o
         WHERE o.is_del = 0
         AND o.review_result = 1
@@ -90,21 +91,21 @@
 
     <!-- 用途：计划号唯一性校验。 -->
     <select id="countByPlanNo" resultType="int">
-        SELECT COUNT(*) FROM ct_gm.t_pl_prod_plan
+        SELECT COUNT(1) FROM ct_gm.t_pl_prod_plan
         WHERE prod_plan_no=#{prodPlanNo} AND is_del=0
         <if test="excludeId != null">AND prod_plan_id != #{excludeId}</if>
     </select>
 
     <!-- 用途：统计订单下有效计划数。 -->
     <select id="countByOrderId" resultType="int">
-        SELECT COUNT(*) FROM ct_gm.t_pl_prod_plan
+        SELECT COUNT(1) FROM ct_gm.t_pl_prod_plan
         WHERE order_id=#{orderId} AND is_del=0
         <if test="excludeId != null">AND prod_plan_id != #{excludeId}</if>
     </select>
 
     <!-- 一个计划只走一道工序：同一订单同一工序只允许一条有效计划。 -->
     <select id="countByOrderProcess" resultType="int">
-        SELECT COUNT(*) FROM ct_gm.t_pl_prod_plan
+        SELECT COUNT(1) FROM ct_gm.t_pl_prod_plan
         WHERE order_id=#{orderId} AND prod_process=#{prodProcess} AND is_del=0
         <if test="excludeId != null">AND prod_plan_id != #{excludeId}</if>
     </select>
@@ -154,28 +155,96 @@
           AND is_del = 0
     </update>
 
+    <!-- 【公共列】生产计划全字段，别名 p，主键别名为 id。 -->
+    <sql id="PlanColumns">
+        p.prod_plan_id AS id,
+        p.dept_id,
+        p.prod_plan_no,
+        p.order_id,
+        p.prod_qty,
+        p.prod_process,
+        p.start_date,
+        p.end_date,
+        p.status,
+        p.planner_id,
+        p.release_by,
+        p.release_time,
+        p.remark,
+        p.reject_stage,
+        p.reject_reason,
+        p.reject_by,
+        p.reject_at,
+        p.created_at,
+        p.updated_at,
+        p.is_del
+    </sql>
+
+    <!-- 用途：生产计划分页列表，可按生产工序过滤；关键字列由 ColumnNames 白名单校验后传入，关键字前后模糊。 -->
+    <select id="pagePlans" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan">
+        SELECT
+        <include refid="PlanColumns"/>
+        FROM ct_gm.t_pl_prod_plan p
+        WHERE p.is_del = 0
+        <if test="keyword != null and keyword != ''">
+            AND p.${keywordColumn} LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+        <if test="prodProcess != null">
+            AND p.prod_process = #{prodProcess}
+        </if>
+        ORDER BY p.created_at DESC
+    </select>
+
+    <!-- 用途：按主键取一条未删除生产计划（主键等值，整行定位）。 -->
+    <select id="findByIdForBusiness" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan">
+        SELECT
+        <include refid="PlanColumns"/>
+        FROM ct_gm.t_pl_prod_plan p
+        WHERE p.is_del = 0
+          AND p.prod_plan_id = #{prodPlanId}
+    </select>
+
+    <!-- 用途：订单详情页取该订单全部生产计划，按创建时间倒序。 -->
+    <select id="listByOrderIdDesc" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan">
+        SELECT
+        <include refid="PlanColumns"/>
+        FROM ct_gm.t_pl_prod_plan p
+        WHERE p.is_del = 0
+          AND p.order_id = #{orderId}
+        ORDER BY p.created_at DESC
+    </select>
+
+    <!-- 用途：取同一订单下全部未删除计划（不限状态），用于判断该订单所有计划是否都已完工。 -->
+    <select id="listByOrderId" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan">
+        SELECT
+        <include refid="PlanColumns"/>
+        FROM ct_gm.t_pl_prod_plan p
+        WHERE p.is_del = 0
+          AND p.order_id = #{orderId}
+        ORDER BY p.created_at ASC, p.prod_plan_id ASC
+    </select>
+
+    <!-- 用途：报工录入页取全部「已下发/生产中」计划，可选按部门过滤；按创建先后排序，先建的先累计。 -->
+    <select id="listReleased" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan">
+        SELECT
+        <include refid="PlanColumns"/>
+        FROM ct_gm.t_pl_prod_plan p
+        WHERE p.is_del = 0
+          AND p.status IN (2, 3)
+        <if test="deptId != null">
+            AND p.dept_id = #{deptId}
+        </if>
+        ORDER BY p.created_at ASC, p.prod_plan_id ASC
+    </select>
+
     <!-- 报工累计用：同一订单下已下发（待生产/生产中）的计划，按创建先后排序，先建的先累计。 -->
     <!-- 主键必须别名为 id，否则 resultType 自动映射拿不到实体 id（报工会误判为"没有计划工序"）。 -->
     <select id="selectReleasedByOrderId" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan">
-        SELECT prod_plan_id AS id,
-               dept_id,
-               prod_plan_no,
-               order_id,
-               prod_qty,
-               prod_process,
-               start_date,
-               end_date,
-               status,
-               planner_id,
-               release_by,
-               release_time,
-               remark,
-               created_at,
-               updated_at
-        FROM ct_gm.t_pl_prod_plan
-        WHERE order_id = #{orderId}
-          AND is_del = 0
-          AND status IN (2, 3)
-        ORDER BY created_at ASC, prod_plan_id ASC
+        SELECT
+        <include refid="PlanColumns"/>
+        FROM ct_gm.t_pl_prod_plan p
+        WHERE p.order_id = #{orderId}
+          AND p.is_del = 0
+          AND p.status IN (2, 3)
+        ORDER BY p.created_at ASC, p.prod_plan_id ASC
     </select>
 </mapper>

@@ -1,12 +1,12 @@
 package com.chengtai.fashionmgmt.module.pl.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.ColumnNames;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
@@ -155,9 +155,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (prodPlanId == null) {
             return new ArrayList<>();
         }
-        return planProcessMapper.selectList(new QueryWrapper<PlPlanProcess>()
-                .eq("prod_plan_id", prodPlanId).eq("is_del", 0)
-                .orderByAsc("seq_no", "plan_process_id"));
+        return planProcessMapper.listByPlanId(prodPlanId);
     }
 
     /**
@@ -349,8 +347,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         // 已有报工进度的工序不允许驳回：驳回会把工序行/任务覆盖成驳回态，已报工和已领料的数据就对不上，
         // 这类情况应走计划取消或重排，而不是"驳回"。
         BigDecimal done = BigDecimal.ZERO;
-        for (PlPlanProcess row : planProcessMapper.selectList(new QueryWrapper<PlPlanProcess>()
-                .eq("prod_plan_id", prodPlanId).eq("process_stage", stage).eq("is_del", 0))) {
+        for (PlPlanProcess row : planProcessMapper.listByPlanStage(prodPlanId, stage)) {
             done = done.add(zero(row.getQtyDone()));
         }
         if (done.signum() > 0) {
@@ -414,8 +411,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (code == null) {
             return fallbackDeptId;
         }
-        CtDept dept = deptMapper.selectOne(new QueryWrapper<CtDept>()
-                .eq("dept_code", code).eq("is_del", 0).last("LIMIT 1"));
+        CtDept dept = deptMapper.selectActiveByCode(code);
         return dept == null || dept.getId() == null ? fallbackDeptId : dept.getId();
     }
 
@@ -429,16 +425,9 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
     @Override
     public IPage<PlProdPlan> page(long current, long size, String keyword, String keywordColumn,
                                   Integer prodProcess) {
-        QueryWrapper<PlProdPlan> query = new QueryWrapper<>();
-        query.eq("is_del", 0);
-        if (StringUtils.hasText(keyword)) {
-            query.like(keywordColumn, keyword.trim());
-        }
-        if (prodProcess != null) {
-            query.eq("prod_process", prodProcess);
-        }
-        query.orderByDesc("created_at");
-        return page(new Page<>(current, size), query);
+        return mapper.pagePlans(new Page<>(current, size),
+                StringUtils.hasText(keyword) ? keyword.trim() : null,
+                ColumnNames.check(keywordColumn), prodProcess);
     }
 
     /** 按主键查询未删除的生产计划。 */
@@ -447,7 +436,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (id == null) {
             return null;
         }
-        return mapper.selectOne(new QueryWrapper<PlProdPlan>().eq("prod_plan_id", id).eq("is_del", 0));
+        return mapper.findByIdForBusiness(id);
     }
 
     /**
@@ -560,8 +549,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
      * 款式工艺没配置该工序时，退化成一行以工序名命名的默认记录，保证报工始终有可选工序。
      */
     private void createPlanProcesses(PlProdPlan plan, Integer stage, Long userId) {
-        int exists = Math.toIntExact(planProcessMapper.selectCount(new QueryWrapper<PlPlanProcess>()
-                .eq("prod_plan_id", plan.getId()).eq("is_del", 0)));
+        int exists = planProcessMapper.countByPlanId(plan.getId());
         if (exists > 0) {
             return;
         }
@@ -634,8 +622,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
      * 按款式工序拆出小工序任务：同一工序阶段的款式工序多条时才拆，一条或没有就按整道工序报工。
      */
     private void createSubTasks(PlProdPlan plan, PlTask task, Integer stage, Long userId) {
-        int exists = Math.toIntExact(subMapper.selectCount(new QueryWrapper<PlTaskSub>()
-                .eq("task_id", task.getId()).eq("is_del", 0)));
+        int exists = subMapper.countByTaskId(task.getId());
         if (exists > 0) {
             return;
         }
@@ -712,9 +699,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             if (plan == null) {
                 continue;
             }
-            List<PlTask> tasks = taskMapper.selectList(new QueryWrapper<PlTask>()
-                    .eq("prod_plan_id", planId).eq("is_del", 0)
-                    .orderByAsc("process_stage", "seq_no"));
+            List<PlTask> tasks = taskMapper.listByPlanId(planId);
             PlanProgress progress = new PlanProgress();
             progress.setProdPlanId(plan.getId());
             progress.setProdPlanNo(plan.getProdPlanNo());
@@ -723,8 +708,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             List<PlanProgress.ProcessProgress> processes = new ArrayList<>();
             BigDecimal processPlan = BigDecimal.ZERO;
             BigDecimal processDone = BigDecimal.ZERO;
-            List<PlPlanProcess> processRows = planProcessMapper.selectList(new QueryWrapper<PlPlanProcess>()
-                    .eq("prod_plan_id", planId).eq("is_del", 0).orderByAsc("seq_no", "plan_process_id"));
+            List<PlPlanProcess> processRows = planProcessMapper.listByPlanId(planId);
             for (PlPlanProcess row : processRows) {
                 PlanProgress.ProcessProgress pp = new PlanProgress.ProcessProgress();
                 pp.setPlanProcessId(row.getId());
@@ -756,8 +740,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
                 tp.setQtyDone(BusinessValueUtils.zero(task.getQtyDone()));
                 tp.setRate(rate(tp.getQtyDone(), tp.getQtyPlan()));
                 List<PlanProgress.SubProgress> subs = new ArrayList<>();
-                for (PlTaskSub sub : subMapper.selectList(new QueryWrapper<PlTaskSub>()
-                        .eq("task_id", task.getId()).eq("is_del", 0).orderByAsc("sub_seq", "sub_id"))) {
+                for (PlTaskSub sub : subMapper.listByTaskId(task.getId())) {
                     PlanProgress.SubProgress sp = new PlanProgress.SubProgress();
                     sp.setSubId(sub.getId());
                     sp.setSubName(sub.getSubName());

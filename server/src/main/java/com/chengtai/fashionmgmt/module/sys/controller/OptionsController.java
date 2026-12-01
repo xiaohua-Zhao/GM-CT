@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.sys.controller;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.Result;
 import com.chengtai.fashionmgmt.common.enums.EnumRegistry;
 import com.chengtai.fashionmgmt.module.sys.entity.SysCommon;
@@ -45,10 +44,7 @@ public class OptionsController {
 
     /** 按 t_sys_common 组装字典：key 为 dict_type，值为按 sort_no 排序的启用项。 */
     private Map<String, List<Map<String, Object>>> dictionaries() {
-        QueryWrapper<SysCommon> wrapper = new QueryWrapper<>();
-        wrapper.eq("status", 1).eq("is_del", 0)
-                .orderByAsc("dict_type").orderByAsc("sort_no").orderByAsc("dict_id");
-        List<SysCommon> rows = commonMapper.selectList(wrapper);
+        List<SysCommon> rows = commonMapper.listEnabledDicts();
         Map<String, List<Map<String, Object>>> dicts = new LinkedHashMap<>();
         for (SysCommon row : rows) {
             List<Map<String, Object>> list = dicts.computeIfAbsent(row.getDictType(), key -> new ArrayList<>());
