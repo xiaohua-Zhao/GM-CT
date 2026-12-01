@@ -1,4 +1,5 @@
 import { hasPermission } from './auth'
+import { PERMISSION_ACTION } from '../constants/business'
 
 const WORKSPACE_BASE = {
   organization: '/organization',
@@ -50,7 +51,7 @@ export function permissionResource(path, query = {}) {
 }
 
 // 判断当前路由是否允许访问。
-export function canAccessRoute(path, query = {}, action = 'view') {
+export function canAccessRoute(path, query = {}, action = PERMISSION_ACTION.VIEW) {
   const resource = permissionResource(path, query)
   if (resource === '/') return true
   return hasPermission(resource, action)
@@ -60,8 +61,8 @@ export function canAccessRoute(path, query = {}, action = 'view') {
 export function canAccessMenuPath(path) {
   if (path === '/') return true
   const tabs = WORKSPACE_TABS[path]
-  if (!tabs) return hasPermission(permissionResource(path), 'view')
-  return hasPermission(path, 'view') || tabs.some(tab => hasPermission(`${path}?tab=${tab}`, 'view'))
+  if (!tabs) return hasPermission(permissionResource(path), PERMISSION_ACTION.VIEW)
+  return hasPermission(path, PERMISSION_ACTION.VIEW) || tabs.some(tab => hasPermission(`${path}?tab=${tab}`, PERMISSION_ACTION.VIEW))
 }
 
 // 工作区页签对应的权限资源。
@@ -72,5 +73,5 @@ export function workspaceTabResource(workspace, tabKey) {
 
 // 过滤当前角色无权查看的工作区页签。
 export function allowedWorkspaceTabs(workspace, tabs) {
-  return (tabs || []).filter(tab => hasPermission(workspaceTabResource(workspace, tab.key), 'view'))
+  return (tabs || []).filter(tab => hasPermission(workspaceTabResource(workspace, tab.key), PERMISSION_ACTION.VIEW))
 }

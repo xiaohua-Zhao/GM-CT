@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.ForbiddenException;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.auth.security.DataScopeService;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
@@ -79,7 +80,7 @@ public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
         PlTask task = taskMapper.selectById(request.getTaskId());
         if (task == null) throw new BusinessValidationException("生产任务不存在");
         if (!dataScopeService.canAccess(task)) throw new ForbiddenException("无权质检该任务");
-        if (!Integer.valueOf(1).equals(task.getQcNeed())) throw new BusinessValidationException("该任务不需要质检");
+        if (!BizEnums.EnableStatus.ENABLED.matches(task.getQcNeed())) throw new BusinessValidationException("该任务不需要质检");
         BigDecimal sample = value(request.getQtySample());
         BigDecimal pass = value(request.getQtyPass());
         BigDecimal reject = value(request.getQtyReject());
@@ -87,8 +88,12 @@ public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
         if (pass.signum() < 0 || reject.signum() < 0 || pass.add(reject).compareTo(sample) != 0) {
             throw new BusinessValidationException("合格数量与不合格数量合计必须等于抽检数量");
         }
-        int result = request.getResult() == null || request.getResult() == 0 ? (reject.signum() > 0 ? 2 : 1) : request.getResult();
-        if (result == 1 && reject.signum() > 0) throw new BusinessValidationException("存在不合格数量时不能判定质检合格");
+        int result = request.getResult() == null || request.getResult() == 0
+                ? (reject.signum() > 0 ? BizEnums.QcInspectionResult.FAILED.getCode() : BizEnums.QcInspectionResult.PASSED.getCode())
+                : request.getResult();
+        if (BizEnums.QcInspectionResult.PASSED.matches(result) && reject.signum() > 0) {
+            throw new BusinessValidationException("存在不合格数量时不能判定质检合格");
+        }
 
         PlProdPlan plan = planMapper.selectById(task.getProdPlanId());
         if (plan == null) throw new BusinessValidationException("生产计划不存在");
@@ -119,15 +124,16 @@ public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
         record.setDefectName(request.getDefectName());
         record.setDefectLevel(request.getDefectLevel());
         record.setDefectQty(request.getDefectQty() == null ? reject : value(request.getDefectQty()));
-        record.setHandle(request.getHandle() == null ? (result == 1 ? 1 : 2) : request.getHandle());
+        record.setHandle(request.getHandle() == null ? (BizEnums.QcInspectionResult.PASSED.matches(result) ? 1 : 2) : request.getHandle());
         record.setResult(result);
         record.setInspectorId(currentUserId());
         record.setQcDate(StringUtils.hasText(request.getQcDate()) ? request.getQcDate() : LocalDate.now().toString());
-        record.setStatus(2);
+        record.setStatus(BizEnums.QcRecordStatus.SUBMITTED.getCode());
         record.setRemark(request.getRemark());
         recordMapper.insert(record);
 
-        task.setQcStatus(result == 1 ? 2 : 3);
+        task.setQcStatus(BizEnums.QcInspectionResult.PASSED.matches(result)
+                ? BizEnums.QcStatus.PASSED.getCode() : BizEnums.QcStatus.FAILED.getCode());
         task.setQcType(record.getQcType());
         task.setQcQtyCheck(value(task.getQcQtyCheck()).add(sample));
         task.setQcQtyPass(value(task.getQcQtyPass()).add(pass));
@@ -136,7 +142,7 @@ public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
         task.setQcLastDate(record.getQcDate());
         taskMapper.updateById(task);
 
-        if (result != 1 && reject.signum() > 0) {
+        if (!BizEnums.QcInspectionResult.PASSED.matches(result) && reject.signum() > 0) {
             QcRepair repair = new QcRepair();
             repair.setDeptId(task.getDeptId());
             repair.setRepairNo(codeGeneratorService.generate("QC_REPAIR").getPreviewCode());
@@ -151,12 +157,12 @@ public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
             repair.setReason(StringUtils.hasText(record.getDefectName()) ? record.getDefectName() : "质检不合格返修");
             repair.setRepairStage(task.getProcessStage());
             repair.setRepairDeptId(task.getDeptId());
-            repair.setStatus(1);
+            repair.setStatus(BizEnums.RepairStatus.WAIT_REPAIR.getCode());
             repair.setRecheckResult(0);
             repair.setRemark(request.getRemark());
             repairMapper.insert(repair);
         }
-        if (result == 1 && (task.getProcessStage() != null && task.getProcessStage() >= 5)) {
+        if (BizEnums.QcInspectionResult.PASSED.matches(result) && (task.getProcessStage() != null && task.getProcessStage() >= BizEnums.ProcessStage.PACKING.getCode())) {
             inboundFinishedGoods(record, order, firstItem, request.getWarehouseId());
         }
         return record;
@@ -173,9 +179,10 @@ public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
         if (StringUtils.hasText(request.getEndDate())) repair.setEndDate(request.getEndDate());
         if (request.getRecheckResult() != null && request.getRecheckResult() > 0) {
             repair.setRecheckResult(request.getRecheckResult());
-            repair.setStatus(request.getRecheckResult() == 1 ? 3 : 4);
+            repair.setStatus(BizEnums.QcRecheckResult.PASSED.matches(request.getRecheckResult())
+                    ? BizEnums.RepairStatus.DONE.getCode() : BizEnums.RepairStatus.SCRAPPED.getCode());
         } else {
-            repair.setStatus(2);
+            repair.setStatus(BizEnums.RepairStatus.REPAIRING.getCode());
         }
         if (StringUtils.hasText(request.getRemark())) repair.setRemark(request.getRemark());
         repairMapper.updateById(repair);
@@ -213,7 +220,7 @@ public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
         flow.setSourceNo(record.getQcNo());
         flow.setFlowDate(record.getQcDate());
         flow.setOperatorId(currentUserId());
-        flow.setStatus(0);
+        flow.setStatus(BizEnums.StockFlowStatus.WAIT_CONFIRM.getCode());
         flow.setRemark("质检合格成品入库");
         flowMapper.insert(flow);
         flowService.confirm(flowNo);

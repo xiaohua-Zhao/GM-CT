@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.ForbiddenException;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.auth.security.DataScopeService;
 import com.chengtai.fashionmgmt.module.fin.service.FinanceIntegrationService;
@@ -71,7 +72,7 @@ public class PuReceiptService extends AbstractBaseService<PuReceiptMapper, PuRec
         receipt.setSupplierId(po.getSupplierId());
         receipt.setWarehouseId(request.getWarehouseId());
         receipt.setReceiptDate(StringUtils.hasText(request.getReceiptDate()) ? request.getReceiptDate() : LocalDate.now().toString());
-        receipt.setStatus(1);
+        receipt.setStatus(BizEnums.ReceiptStatus.WAIT_CHECK.getCode());
         receipt.setInspectorId(request.getInspectorId() == null ? currentUserId() : request.getInspectorId());
         receipt.setRemark(request.getRemark());
         receiptMapper.insert(receipt);
@@ -115,7 +116,7 @@ public class PuReceiptService extends AbstractBaseService<PuReceiptMapper, PuRec
         PuReceipt receipt = receiptMapper.selectById(receiptId);
         if (receipt == null) throw new BusinessValidationException("采购到货单不存在");
         if (!dataScopeService.canAccess(receipt)) throw new ForbiddenException("无权操作该采购到货单");
-        if (!Integer.valueOf(1).equals(receipt.getStatus())) throw new BusinessValidationException("只有待入库到货单可以确认");
+        if (!BizEnums.ReceiptStatus.WAIT_CHECK.matches(receipt.getStatus())) throw new BusinessValidationException("只有待入库到货单可以确认");
         List<PuReceiptItem> items = items(receiptId);
         if (items.isEmpty()) throw new BusinessValidationException("到货明细为空");
         PuOrder po = poMapper.selectById(receipt.getPoId());
@@ -149,7 +150,7 @@ public class PuReceiptService extends AbstractBaseService<PuReceiptMapper, PuRec
                 flow.setSupplierId(receipt.getSupplierId());
                 flow.setFlowDate(receipt.getReceiptDate());
                 flow.setOperatorId(currentUserId());
-                flow.setStatus(0);
+                flow.setStatus(BizEnums.StockFlowStatus.WAIT_CONFIRM.getCode());
                 flow.setRemark("采购到货验收入库");
                 flowMapper.insert(flow);
                 payableAmount = payableAmount.add(value(item.getAmount()));
@@ -164,7 +165,7 @@ public class PuReceiptService extends AbstractBaseService<PuReceiptMapper, PuRec
         }
         if (seq > 1) flowService.confirm(stockFlowNo);
 
-        receipt.setStatus(hasReject ? 2 : 3);
+        receipt.setStatus(hasReject ? BizEnums.ReceiptStatus.PART_PASS.getCode() : BizEnums.ReceiptStatus.STORED.getCode());
         receipt.setStockInNo(stockFlowNo);
         receiptMapper.updateById(receipt);
 
@@ -183,7 +184,8 @@ public class PuReceiptService extends AbstractBaseService<PuReceiptMapper, PuRec
         BigDecimal totalReceived = items.stream().map(item -> value(item.getQtyReceived())).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalQty = items.stream().map(item -> value(item.getQty())).reduce(BigDecimal.ZERO, BigDecimal::add);
         po.setQtyReceived(totalReceived);
-        po.setStatus(totalReceived.compareTo(totalQty) >= 0 ? 5 : totalReceived.signum() > 0 ? 3 : 2);
+        po.setStatus(totalReceived.compareTo(totalQty) >= 0 ? BizEnums.PurchaseStatus.STORED.getCode()
+                : totalReceived.signum() > 0 ? BizEnums.PurchaseStatus.PART_ARRIVED.getCode() : BizEnums.PurchaseStatus.AUDITED.getCode());
         poMapper.updateById(po);
     }
 

@@ -1,5 +1,6 @@
 package com.chengtai.fashionmgmt.module.auth.security;
 
+import com.chengtai.fashionmgmt.common.Constants;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
@@ -79,16 +80,16 @@ public class ApiPermissionRegistry {
 
     private String actionOf(HttpServletRequest request) {
         String method = request.getMethod();
-        if (HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method)) return "view";
-        if (HttpMethod.DELETE.matches(method)) return "delete";
+        if (HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method)) return Constants.PermissionAction.VIEW;
+        if (HttpMethod.DELETE.matches(method)) return Constants.PermissionAction.DELETE;
         String uri = request.getRequestURI().toLowerCase();
         for (String suffix : APPROVE_SUFFIXES) {
-            if (uri.endsWith("/" + suffix)) return "approve";
+            if (uri.endsWith("/" + suffix)) return Constants.PermissionAction.APPROVE;
         }
         if (HttpMethod.POST.matches(method)) {
             String[] segments = request.getRequestURI().split("/");
-            return segments.length <= 4 ? "add" : "edit";
+            return segments.length <= 4 ? Constants.PermissionAction.ADD : Constants.PermissionAction.EDIT;
         }
-        return "edit";
+        return Constants.PermissionAction.EDIT;
     }
 }

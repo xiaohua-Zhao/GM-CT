@@ -1,5 +1,6 @@
 package com.chengtai.fashionmgmt.module.pl.service.impl;
 
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.pl.dto.PlMatReqTemplateItem;
@@ -39,7 +40,6 @@ import java.util.Objects;
 public class PlMaterialReqServiceImpl implements PlMaterialReqService {
 
     /** 生产计划状态：初始（新建未下发）。 */
-    private static final int PLAN_STATUS_INITIAL = 1;
 
     private final PlMaterialReqMapper reqMapper;
     private final PlProdPlanMapper planMapper;
@@ -75,7 +75,7 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
         if (plan == null) {
             throw new BusinessValidationException("生产计划不存在");
         }
-        if (!Integer.valueOf(PLAN_STATUS_INITIAL).equals(plan.getStatus())) {
+        if (!Integer.valueOf(BizEnums.ProdPlanStatus.DRAFT.getCode()).equals(plan.getStatus())) {
             throw new BusinessValidationException("计划已下发生产，不能再新增或修改领料单");
         }
         validate(request);
@@ -101,7 +101,7 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
             if (!Objects.equals(first.getProdPlanId(), prodPlanId)) {
                 throw new BusinessValidationException("领料单不属于该生产计划：" + reqNo);
             }
-            if (!Integer.valueOf(PlMaterialReq.STATUS_DRAFT).equals(first.getStatus())) {
+            if (!Integer.valueOf(BizEnums.MaterialReqStatus.NEW.getCode()).equals(first.getStatus())) {
                 throw new BusinessValidationException("计划已下发或领料单已作废，不能修改");
             }
             reqDate = first.getReqDate();
@@ -142,7 +142,7 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
     @Override
     @Transactional
     public PlMaterialReqGroup confirmPick(Long prodPlanId, String reqNo) {        List<PlMaterialReq> rows = requireRows(prodPlanId, reqNo);
-        if (!Integer.valueOf(PlMaterialReq.STATUS_OUT).equals(rows.get(0).getStatus())) {
+        if (!Integer.valueOf(BizEnums.MaterialReqStatus.OUT.getCode()).equals(rows.get(0).getStatus())) {
             throw new BusinessValidationException("仅已出库的领料单可确认领料");
         }
         List<String> problems = new ArrayList<>();
@@ -199,17 +199,17 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
     public PlMaterialReqGroup voidReq(Long prodPlanId, String reqNo) {
         List<PlMaterialReq> rows = requireRows(prodPlanId, reqNo);
         Integer status = rows.get(0).getStatus();
-        if (Integer.valueOf(PlMaterialReq.STATUS_OUT).equals(status)
-                || Integer.valueOf(PlMaterialReq.STATUS_PICKED).equals(status)) {
+        if (Integer.valueOf(BizEnums.MaterialReqStatus.OUT.getCode()).equals(status)
+                || Integer.valueOf(BizEnums.MaterialReqStatus.PICKED.getCode()).equals(status)) {
             throw new BusinessValidationException("已出库或已领料的领料单不能作废");
         }
-        if (Integer.valueOf(PlMaterialReq.STATUS_VOID).equals(status)) {
+        if (Integer.valueOf(BizEnums.MaterialReqStatus.VOID.getCode()).equals(status)) {
             throw new BusinessValidationException("领料单已作废");
         }
-        if (Integer.valueOf(PlMaterialReq.STATUS_WAIT_OUT).equals(status)) {
+        if (Integer.valueOf(BizEnums.MaterialReqStatus.WAIT_OUT.getCode()).equals(status)) {
             throw new BusinessValidationException("领料单已生成出库单，请先在出入库流水作废该出库单");
         }
-        reqMapper.updateStatusByReqNo(prodPlanId, reqNo, PlMaterialReq.STATUS_VOID);
+        reqMapper.updateStatusByReqNo(prodPlanId, reqNo, BizEnums.MaterialReqStatus.VOID.getCode());
         log.info("[MATERIAL_REQ][VOID] planId={} reqNo={}", prodPlanId, reqNo);
         return group(reqMapper.listByReqNo(reqNo)).stream().findFirst().orElse(null);
     }
@@ -243,7 +243,7 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
         row.setItemType(src.getItemType() == null ? request.getReqType() : src.getItemType());
         row.setReqDate(reqDate);
         row.setApplicantId(applicantId);
-        row.setStatus(PlMaterialReq.STATUS_DRAFT);
+        row.setStatus(BizEnums.MaterialReqStatus.NEW.getCode());
         row.setMaterialId(src.getMaterialId());
         row.setPart(StringUtils.hasText(src.getPart()) ? src.getPart().trim() : "整件");
         row.setColor(StringUtils.hasText(src.getColor()) ? src.getColor().trim() : null);
@@ -259,8 +259,8 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
     /** 校验领料单草稿：类型、明细非空、每行材料/数量/仓库必填，数量按 2 位小数归一。 */
     private void validate(PlMaterialReqGroup request) {
         if (request.getReqType() == null
-                || request.getReqType() < PlMaterialReq.TYPE_MAIN
-                || request.getReqType() > PlMaterialReq.TYPE_SUPPLEMENT) {
+                || request.getReqType() < BizEnums.MaterialReqType.MAIN.getCode()
+                || request.getReqType() > BizEnums.MaterialReqType.SUPPLEMENT.getCode()) {
             throw new BusinessValidationException("领料类型必须为主料、辅料或补料");
         }
         List<PlMaterialReq> items = request.getItems();
@@ -270,7 +270,7 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
         int seq = 1;
         for (PlMaterialReq item : items) {
             Integer itemType = item.getItemType() == null ? request.getReqType() : item.getItemType();
-            if (itemType < PlMaterialReq.TYPE_MAIN || itemType > PlMaterialReq.TYPE_SUPPLEMENT) {
+            if (itemType < BizEnums.MaterialReqType.MAIN.getCode() || itemType > BizEnums.MaterialReqType.SUPPLEMENT.getCode()) {
                 throw new BusinessValidationException("第 " + seq + " 行主料/辅料只能选择主料、辅料或补料");
             }
             item.setItemType(itemType);

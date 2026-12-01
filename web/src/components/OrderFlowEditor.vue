@@ -10,7 +10,7 @@
         <el-button @click="router.push('/orders')">返回订单列表</el-button>
         <el-button v-if="mode === 'detail' && form.editable" type="primary" @click="router.push('/orders/' + orderId + '/edit')">编辑订单</el-button>
         <el-button v-if="formEditable && mode !== 'detail'" type="primary" :loading="saving" @click="save">保存草稿</el-button>
-        <el-button v-if="canAudit" type="warning" @click="openAudit">{{ form.status === 9 ? '重新审核/评审' : '订单审核/评审' }}</el-button>
+        <el-button v-if="canAudit" type="warning" @click="openAudit">{{ form.status === ORDER_STATUS.REAUDIT ? '重新审核/评审' : '订单审核/评审' }}</el-button>
         <el-button v-if="canMakeSamples" type="primary" @click="openCreateSamples">制作样衣</el-button>
         <el-button v-if="canCreatePlan" type="primary" @click="openPlanManage">操作生产计划</el-button>
         <el-button v-if="canPause" @click="pause">暂停</el-button>
@@ -20,7 +20,7 @@
     </div>
 
     <section class="content-panel flow-panel">
-      <el-alert v-if="form.status === 8" title="订单已关闭，全链路锁定" :description="form.closeReason || '订单已关闭'" type="error" show-icon :closable="false" />
+      <el-alert v-if="form.status === ORDER_STATUS.CLOSED" title="订单已关闭，全链路锁定" :description="form.closeReason || '订单已关闭'" type="error" show-icon :closable="false" />
       <el-steps v-else :active="activeStep" finish-status="success" align-center>
         <el-step v-for="node in progress" :key="node.name" :title="node.name" :description="progressText(node.state)" />
       </el-steps>
@@ -77,8 +77,8 @@
           <el-form-item label="毛利额"><el-input :model-value="money(grossProfit)" readonly :class="profitClass(grossProfit)" /></el-form-item>
           <el-form-item label="毛利率"><el-input :model-value="percent(grossMarginRate)" readonly :class="profitClass(grossProfit)" /></el-form-item>
           <el-form-item label="可做性提示"><el-tag :type="viableNow ? 'success' : 'danger'">{{ viableNow ? '满足评审条件' : '不满足可做条件' }}</el-tag></el-form-item>
-          <el-form-item v-if="form.status === 8" label="关闭原因类型"><el-input :model-value="optionText(closeTypeOptions, form.closeReasonType)" readonly /></el-form-item>
-          <el-form-item v-if="form.status === 8" label="关闭原因" class="detail-wide"><el-input :model-value="form.closeReason || '—'" type="textarea" :rows="2" readonly /></el-form-item>
+          <el-form-item v-if="form.status === ORDER_STATUS.CLOSED" label="关闭原因类型"><el-input :model-value="optionText(closeTypeOptions, form.closeReasonType)" readonly /></el-form-item>
+          <el-form-item v-if="form.status === ORDER_STATUS.CLOSED" label="关闭原因" class="detail-wide"><el-input :model-value="form.closeReason || '—'" type="textarea" :rows="2" readonly /></el-form-item>
           <el-form-item label="备注" class="detail-wide"><el-input v-model="form.remark" type="textarea" :rows="3" maxlength="300" show-word-limit /></el-form-item>
         </div>
       </section>
@@ -140,7 +140,7 @@
             <el-table-column label="确认结果" width="100"><template #default="{ row }">{{ sampleConfirmText(row.confirmResult) }}</template></el-table-column>
             <el-table-column prop="sendDate" label="寄出日期" width="115" />
             <el-table-column prop="confirmDate" label="确认日期" width="115" />
-            <el-table-column label="操作" width="140"><template #default="{ row }"><el-button v-if="row.status === 2 || row.status === 3" link type="success" @click="openSampleConfirm(row)">客户确认</el-button><el-button link @click="goSamples">查看全部</el-button></template></el-table-column>
+            <el-table-column label="操作" width="140"><template #default="{ row }"><el-button v-if="row.status === SAMPLE_STATUS.SENT || row.status === SAMPLE_STATUS.CONFIRMING" link type="success" @click="openSampleConfirm(row)">客户确认</el-button><el-button link @click="goSamples">查看全部</el-button></template></el-table-column>
           </el-table>
         </section>
       </el-tab-pane>
@@ -155,9 +155,9 @@
         <el-descriptions-item label="预计毛利率">{{ percent(form.grossMarginRate) }}</el-descriptions-item>
       </el-descriptions>
       <el-form label-width="100px">
-        <el-form-item label="审核结果"><el-radio-group v-model="auditForm.auditResult"><el-radio value="pass">通过</el-radio><el-radio value="reject">不通过，待复议</el-radio></el-radio-group></el-form-item>
+          <el-form-item label="审核结果"><el-radio-group v-model="auditForm.auditResult"><el-radio :value="AUDIT_RESULT.PASS">通过</el-radio><el-radio :value="AUDIT_RESULT.REJECT">不通过，待复议</el-radio></el-radio-group></el-form-item>
         <el-form-item label="审核备注"><el-input v-model="auditForm.auditRemark" type="textarea" :rows="4" maxlength="200" show-word-limit /></el-form-item>
-        <el-form-item v-if="auditForm.auditResult === 'pass'" label="不可做关闭原因">
+        <el-form-item v-if="auditForm.auditResult === AUDIT_RESULT.PASS" label="不可做关闭原因">
           <el-select v-model="auditForm.closeReasonType" style="width:100%;margin-bottom:8px"><el-option v-for="item in closeTypeOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select>
           <el-input v-model="auditForm.closeReason" type="textarea" :rows="2" maxlength="200" show-word-limit placeholder="可留空，系统自动带出成本和毛利率说明" />
         </el-form-item>
@@ -226,6 +226,7 @@ import { auditOrder, closeOrderFlow, createOrderFlow, createOrderProductionPlan,
 import { confirmSample } from '../api/samples'
 import { loadLookupData } from '../api/lookups'
 import { dictOptions, enumOptions } from '../utils/options'
+import { AUDIT_RESULT, ORDER_STATUS, SAMPLE_STATUS } from '../constants/business'
 
 const props = defineProps({
   mode: { type: String, default: 'detail' },
@@ -247,7 +248,7 @@ const planManageVisible = ref(false)
 const planFormVisible = ref(false)
 const selectedItemIds = ref([])
 const activeSample = ref(null)
-const auditForm = reactive({ auditResult: 'pass', auditRemark: '', closeReasonType: 1, closeReason: '' })
+const auditForm = reactive({ auditResult: AUDIT_RESULT.PASS, auditRemark: '', closeReasonType: 1, closeReason: '' })
 const sampleConfirmForm = reactive({ confirmResult: 1, confirmDate: '', remark: '' })
 const planForm = reactive({ processId: null, planQty: 0 })
 const metrics = ref({ viable: false, grossProfit: 0, grossMarginRate: 0, costCompareBase: 0, minGrossMargin: 0 })
@@ -273,12 +274,12 @@ const planStatusOptions = computed(() => enumOptions('FIN_PLAN_STATUS'))
 const isCreate = computed(() => props.mode === 'create')
 const pageTitle = computed(() => isCreate.value ? '新增订单' : props.mode === 'edit' ? '编辑订单' : '订单详情')
 const formEditable = computed(() => isCreate.value || (props.mode === 'edit' && form.editable === true))
-const canAudit = computed(() => !isCreate.value && [1, 9].includes(form.status))
-const canMakeSamples = computed(() => !isCreate.value && form.status === 2)
-const canCreatePlan = computed(() => !isCreate.value && form.status === 11)
-const canPause = computed(() => !isCreate.value && [2, 3, 4, 10, 11].includes(form.status))
-const canResume = computed(() => !isCreate.value && form.status === 7)
-const canClose = computed(() => !isCreate.value && ![5, 8].includes(form.status))
+const canAudit = computed(() => !isCreate.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT].includes(form.status))
+const canMakeSamples = computed(() => !isCreate.value && form.status === ORDER_STATUS.AUDITED)
+const canCreatePlan = computed(() => !isCreate.value && form.status === ORDER_STATUS.WAIT_PRODUCING)
+const canPause = computed(() => !isCreate.value && [ORDER_STATUS.AUDITED, ORDER_STATUS.PRODUCING, ORDER_STATUS.PART_DELIVERED, ORDER_STATUS.SAMPLE_GENERATING, ORDER_STATUS.WAIT_PRODUCING].includes(form.status))
+const canResume = computed(() => !isCreate.value && form.status === ORDER_STATUS.PAUSED)
+const canClose = computed(() => !isCreate.value && ![ORDER_STATUS.DONE, ORDER_STATUS.CLOSED].includes(form.status))
 const taxRatePercent = computed({
   get: () => Number(((form.taxRate ?? 0.13) * 100).toFixed(2)),
   set: value => { form.taxRate = Number(value || 0) / 100; recalcTotals() }
@@ -387,9 +388,9 @@ async function save() {
   finally { saving.value = false }
 }
 // 打开订单审核对话框。
-function openAudit() { Object.assign(auditForm, { auditResult: 'pass', auditRemark: '', closeReasonType: 1, closeReason: '' }); auditVisible.value = true }
+function openAudit() { Object.assign(auditForm, { auditResult: AUDIT_RESULT.PASS, auditRemark: '', closeReasonType: 1, closeReason: '' }); auditVisible.value = true }
 // 提交订单审核。
-async function submitAudit() { saving.value = true; try { const r = await auditOrder(orderId, auditForm); if (r.data?.code !== 0) throw new Error(r.data?.message || '审核失败'); if (Number(r.data?.data?.status) === 8) ElMessage.warning(r.data?.message || '可做性评审不通过，订单已关闭'); else ElMessage.success(r.data?.message || '审核及可做性评审完成'); auditVisible.value = false; await loadDetail() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '审核失败') } finally { saving.value = false } }
+async function submitAudit() { saving.value = true; try { const r = await auditOrder(orderId, auditForm); if (r.data?.code !== 0) throw new Error(r.data?.message || '审核失败'); if (Number(r.data?.data?.status) === ORDER_STATUS.CLOSED) ElMessage.warning(r.data?.message || '可做性评审不通过，订单已关闭'); else ElMessage.success(r.data?.message || '审核及可做性评审完成'); auditVisible.value = false; await loadDetail() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '审核失败') } finally { saving.value = false } }
 // 打开制作样衣对话框。
 function openCreateSamples() { selectedItemIds.value = []; createSamplesVisible.value = true }
 // 按勾选明细生成样衣。

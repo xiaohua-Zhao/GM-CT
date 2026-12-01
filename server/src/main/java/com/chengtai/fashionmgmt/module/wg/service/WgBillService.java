@@ -3,6 +3,7 @@ package com.chengtai.fashionmgmt.module.wg.service;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.sys.service.CodeGeneratorService;
 import com.chengtai.fashionmgmt.module.wg.entity.WgBill;
 import com.chengtai.fashionmgmt.module.wg.mapper.WgBillMapper;
@@ -80,7 +81,7 @@ public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
                 bill.setBonus(BigDecimal.ZERO);
                 bill.setDeduct(BigDecimal.ZERO);
                 bill.setAmountPayable(piece);
-                bill.setStatus(1);
+                bill.setStatus(BizEnums.WageBillStatus.DRAFT.getCode());
                 bill.setRemark("按 " + period + " 报工汇总生成");
                 billMapper.insert(bill);
             } else {

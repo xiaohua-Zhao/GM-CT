@@ -190,6 +190,7 @@ import {
 import {uploadAttachment} from '../api/system'
 import {getOrderFlow} from '../api/orderDetail'
 import {loadLookupData} from '../api/lookups'
+import {SAMPLE_STATUS} from '../constants/business'
 import {dictOptions, enumOptions} from '../utils/options'
 import StatusTag from '../components/StatusTag.vue'
 import {actionsOf} from '../config/flowRules'
@@ -216,7 +217,7 @@ const attachments = ref([])
 const uploading = ref(false)
 const attachmentInputRef = ref(null)
 // 待制作、待修正状态可维护附件，其他状态（含待确认）仅允许查看。
-const canEditAttachments = computed(() => [1, 5].includes(attachmentSample.value?.status))
+const canEditAttachments = computed(() => [SAMPLE_STATUS.MAKING, SAMPLE_STATUS.REJECTED].includes(attachmentSample.value?.status))
 const orderOptions = ref([])
 const orderItems = ref([])
 const styleOptionsList = ref([])

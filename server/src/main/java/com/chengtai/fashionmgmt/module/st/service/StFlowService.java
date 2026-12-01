@@ -3,6 +3,8 @@ package com.chengtai.fashionmgmt.module.st.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.pl.entity.PlMaterialReq;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlMaterialReqMapper;
 import com.chengtai.fashionmgmt.module.st.entity.StFlow;
@@ -35,20 +37,6 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class StFlowService extends AbstractBaseService<StFlowMapper, StFlow> {
 
-    /** 记账状态：待确认（单据已生成，尚未过账，不影响库存）。 */
-    public static final int STATUS_WAIT = 0;
-    /** 记账状态：已记账（出库已扣库存 / 入库已加库存）。 */
-    public static final int STATUS_POSTED = 1;
-    /** 记账状态：作废。 */
-    public static final int STATUS_VOID = 2;
-
-    /** 方向：入库。 */
-    private static final int DIRECTION_IN = 1;
-    /** 方向：出库。 */
-    private static final int DIRECTION_OUT = 2;
-    /** 来源类型：领料单。 */
-    private static final int SOURCE_TYPE_REQUISITION = 4;
-
     private final StFlowMapper flowMapper;
     private final StStockMapper stockMapper;
     private final PlMaterialReqMapper materialReqMapper;
@@ -72,23 +60,23 @@ public class StFlowService extends AbstractBaseService<StFlowMapper, StFlow> {
             throw new BusinessValidationException("出入库单不存在：" + no);
         }
         for (StFlow row : rows) {
-            if (!Integer.valueOf(STATUS_WAIT).equals(row.getStatus())) {
+            if (!BizEnums.StockFlowStatus.WAIT_CONFIRM.matches(row.getStatus())) {
                 throw new BusinessValidationException("出入库单 " + no + " 已确认或已作废，不能重复操作");
             }
         }
         Integer direction = rows.get(0).getDirection();
-        if (Integer.valueOf(DIRECTION_OUT).equals(direction)) {
+        if (Integer.valueOf(BizEnums.StockDirection.OUT.getCode()).equals(direction)) {
             confirmOut(rows);
-        } else if (Integer.valueOf(DIRECTION_IN).equals(direction)) {
+        } else if (Integer.valueOf(BizEnums.StockDirection.IN.getCode()).equals(direction)) {
             confirmIn(rows);
         } else {
             throw new BusinessValidationException("出入库单方向异常，无法确认");
         }
         for (StFlow row : rows) {
-            row.setStatus(STATUS_POSTED);
+            row.setStatus(BizEnums.StockFlowStatus.BOOKED.getCode());
             flowMapper.updateById(row);
         }
-        if (Integer.valueOf(DIRECTION_OUT).equals(direction)) {
+        if (Integer.valueOf(BizEnums.StockDirection.OUT.getCode()).equals(direction)) {
             markRequisitionOut(rows);
         }
         log.info("[ST_FLOW][CONFIRM] flowNo={} direction={} lines={}", no, direction, rows.size());
@@ -160,7 +148,7 @@ public class StFlowService extends AbstractBaseService<StFlowMapper, StFlow> {
                 created.setAvgPrice(zero(row.getPrice()));
                 created.setSafetyQty(BigDecimal.ZERO);
                 created.setLastInDate(today);
-                created.setStatus(1);
+                created.setStatus(BizEnums.StockStatus.NORMAL.getCode());
                 stockMapper.insert(created);
             } else {
                 stockMapper.increaseOnHand(stock.getId(), zero(row.getQty()));
@@ -173,7 +161,7 @@ public class StFlowService extends AbstractBaseService<StFlowMapper, StFlow> {
         String today = LocalDate.now().toString();
         List<String> reqNos = new ArrayList<>();
         for (StFlow row : rows) {
-            if (Objects.equals(row.getSourceType(), SOURCE_TYPE_REQUISITION)
+            if (Objects.equals(row.getSourceType(), BizEnums.StockSourceType.REQUISITION.getCode())
                     && StringUtils.hasText(row.getSourceNo())
                     && !reqNos.contains(row.getSourceNo())) {
                 reqNos.add(row.getSourceNo());

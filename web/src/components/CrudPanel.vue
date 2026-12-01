@@ -13,7 +13,7 @@
           :plain="btn.plain === true"
           @click="toolbarHandlers[btn.key] && toolbarHandlers[btn.key]()"
         >{{ btn.text }}</el-button>
-        <el-button v-if="canAction('add')" type="primary" @click="openCreate">
+        <el-button v-if="canAction(PERMISSION_ACTION.ADD)" type="primary" @click="openCreate">
           <el-icon><Plus /></el-icon>
           {{ createButtonLabel }}
         </el-button>
@@ -324,6 +324,7 @@ import RolePermissionDialog from './RolePermissionDialog.vue'
 import StaffRoleDialog from './StaffRoleDialog.vue'
 import { hasPermission } from '../utils/auth'
 import { permissionResource } from '../utils/permissions'
+import { FIN_FLOW_STATUS, FIN_FLOW_TYPE, PERMISSION_ACTION } from '../constants/business'
 
 const props = defineProps({
   config: { type: Object, required: true }
@@ -413,12 +414,12 @@ const operationWidth = computed(() => props.config.operationWidth
 function rowActions(row) {
   const list = []
   if (props.config.detailPath) list.push({ key: 'detail', text: '查看详情', btn: 'primary' })
-  if (!props.config.hideEdit && canAction('edit')) list.push({ key: 'edit', text: '编辑', btn: 'primary' })
-  if (props.config.key === 'staffs' && canAction('edit')) list.push({ key: 'resetPassword', text: '重置密码', btn: 'warning' })
-  if (props.config.key === 'finance-flows' && canAction('approve') && Number(row.status) === 1 && [3, 4].includes(Number(row.flowType))) {
+  if (!props.config.hideEdit && canAction(PERMISSION_ACTION.EDIT)) list.push({ key: 'edit', text: '编辑', btn: 'primary' })
+  if (props.config.key === 'staffs' && canAction(PERMISSION_ACTION.EDIT)) list.push({ key: 'resetPassword', text: '重置密码', btn: 'warning' })
+  if (props.config.key === 'finance-flows' && canAction(PERMISSION_ACTION.APPROVE) && Number(row.status) === FIN_FLOW_STATUS.WAIT_AUDIT && [FIN_FLOW_TYPE.RECEIPT, FIN_FLOW_TYPE.PAYMENT].includes(Number(row.flowType))) {
     list.push({ key: 'confirmFinanceFlow', text: '确认核销', btn: 'success' })
   }
-  for (const action of (canAction('edit') ? props.config.rowActions || [] : [])) {
+  for (const action of (canAction(PERMISSION_ACTION.EDIT) ? props.config.rowActions || [] : [])) {
     list.push({ key: action.key, text: typeof action.text === 'function' ? action.text(row) : action.text, btn: action.btn || 'primary' })
   }
   if (isStageTaskPanel.value) {
@@ -426,7 +427,7 @@ function rowActions(row) {
       list.push({ key: action.key, text: action.text, btn: action.btn })
     }
   }
-  if (canAction('delete')) list.push({ key: 'remove', text: '删除', btn: 'danger' })
+  if (canAction(PERMISSION_ACTION.DELETE)) list.push({ key: 'remove', text: '删除', btn: 'danger' })
   return list
 }
 
@@ -605,7 +606,7 @@ function computedCell(column, row) {
   }
   if (column.compute === 'rolePageCount') {
     return new Set(lookupRecords('permissions')
-      .filter(item => Number(item.subjectType) === 1 && Number(item.subjectId) === Number(row.id) && item.actionCode === 'view' && Number(item.operState) === 1)
+      .filter(item => Number(item.subjectType) === 1 && Number(item.subjectId) === Number(row.id) && item.actionCode === PERMISSION_ACTION.VIEW && Number(item.operState) === 1)
       .map(item => Number(item.pageId))).size
   }
   if (column.compute === 'roleStaffCount') {

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.chengtai.fashionmgmt.common.BaseEntity;
+import com.chengtai.fashionmgmt.common.Constants;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -23,7 +24,7 @@ public class SysBank extends BaseEntity {
     private String branchName; // 开户支行
     private String accountName; // 账户名称
     private String accountNo; // 账号
-    private String currency = "CNY"; // 币种
+    private String currency = Constants.DefaultValue.CURRENCY_CNY; // 币种
     private Integer isDefault = 0; // 是否默认
     private Integer status = 1; // 状态
     private String effDate; // 启用日期

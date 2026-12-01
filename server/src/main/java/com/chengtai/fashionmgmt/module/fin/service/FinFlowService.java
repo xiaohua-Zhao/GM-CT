@@ -2,6 +2,7 @@ package com.chengtai.fashionmgmt.module.fin.service;
 
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.fin.entity.FinFlow;
 import com.chengtai.fashionmgmt.module.fin.entity.FinPlan;
 import com.chengtai.fashionmgmt.module.fin.entity.FinSettle;
@@ -30,8 +31,8 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
     public FinFlow confirm(Long flowId) {
         FinFlow flow = mapper.selectById(flowId);
         if (flow == null) throw new BusinessValidationException("资金流水不存在");
-        if (!Objects.equals(flow.getStatus(), 1)) throw new BusinessValidationException("只有待审流水可以确认");
-        if (!Objects.equals(flow.getFlowType(), 3) && !Objects.equals(flow.getFlowType(), 4)) {
+        if (!BizEnums.FinFlowStatus.WAIT_AUDIT.matches(flow.getStatus())) throw new BusinessValidationException("只有待审流水可以确认");
+        if (!BizEnums.FinFlowType.RECEIPT.matches(flow.getFlowType()) && !BizEnums.FinFlowType.PAYMENT.matches(flow.getFlowType())) {
             throw new BusinessValidationException("只有收款或付款流水需要手工确认");
         }
         if (flow.getSourceFlowId() == null) throw new BusinessValidationException("请先关联应收或应付流水");
@@ -51,7 +52,7 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         mapper.updateById(target);
 
         flow.setSettledAmount(applyAmount);
-        flow.setStatus(2);
+        flow.setStatus(BizEnums.FinFlowStatus.AUDITED.getCode());
         mapper.updateById(flow);
 
         if (flow.getFinPlanId() != null) {
@@ -59,7 +60,8 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
             if (plan != null) {
                 plan.setPaidAmount((plan.getPaidAmount() == null ? BigDecimal.ZERO : plan.getPaidAmount()).add(applyAmount));
                 plan.setPaidDate(flow.getBizDate());
-                plan.setStatus(plan.getPaidAmount().compareTo(plan.getPlanAmount()) >= 0 ? 2 : 1);
+                plan.setStatus(plan.getPaidAmount().compareTo(plan.getPlanAmount()) >= 0
+                        ? BizEnums.FinPlanStatus.SETTLED.getCode() : BizEnums.FinPlanStatus.PART.getCode());
                 planMapper.updateById(plan);
             }
         }
@@ -67,7 +69,8 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
             FinSettle settle = settleMapper.selectById(target.getFinSettleId());
             if (settle != null) {
                 settle.setPaidAmount((settle.getPaidAmount() == null ? BigDecimal.ZERO : settle.getPaidAmount()).add(applyAmount));
-                settle.setStatus(settle.getPaidAmount().compareTo(settle.getSettleAmount()) >= 0 ? 2 : 1);
+                settle.setStatus(settle.getPaidAmount().compareTo(settle.getSettleAmount()) >= 0
+                        ? BizEnums.FinSettleStatus.CONFIRMED.getCode() : BizEnums.FinSettleStatus.WAIT_CONFIRM.getCode());
                 settleMapper.updateById(settle);
             }
         }

@@ -5,6 +5,7 @@ import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrderItem;
@@ -78,10 +79,11 @@ public class OdOrderItemServiceImpl extends AbstractBaseService<OdOrderItemMappe
 
     /** 判断订单是否处于允许维护明细的生产前状态。 */
     private boolean isEditableStatus(OdOrder order) {
-        if (Integer.valueOf(1).equals(order.getStatus()) || Integer.valueOf(2).equals(order.getStatus())) return true;
-        if (Integer.valueOf(7).equals(order.getStatus())) {
+        if (BizEnums.OrderStatus.INITIAL.matches(order.getStatus())
+                || BizEnums.OrderStatus.AUDITED.matches(order.getStatus())) return true;
+        if (BizEnums.OrderStatus.PAUSED.matches(order.getStatus())) {
             Integer previous = orderMapper.selectPreviousStatus(order.getId());
-            return previous == null || Integer.valueOf(1).equals(previous) || Integer.valueOf(2).equals(previous);
+            return previous == null || BizEnums.OrderStatus.INITIAL.matches(previous) || BizEnums.OrderStatus.AUDITED.matches(previous);
         }
         return false;
     }

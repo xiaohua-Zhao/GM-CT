@@ -4,6 +4,8 @@ import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.Constants;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
@@ -32,9 +34,9 @@ public class OdOrderServiceImpl extends AbstractBaseService<OdOrderMapper, OdOrd
     public boolean create(OdOrder request) {
         log.info("[OD_ORDER][CREATE][IN] class={} method={} request={}", "OdOrderServiceImpl", "create", logJson.toJson(request));
         request.setId(null);
-        request.setStatus(1);
-        request.setReviewResult(0);
-        request.setIsProducible(0);
+        request.setStatus(BizEnums.OrderStatus.INITIAL.getCode());
+        request.setReviewResult(BizEnums.OrderReview.NONE.getCode());
+        request.setIsProducible(BizEnums.EnableStatus.DISABLED.getCode());
         request.setDepositAmount(java.math.BigDecimal.ZERO);
         request.setCostAct(java.math.BigDecimal.ZERO);
         normalize(request);
@@ -100,10 +102,13 @@ public class OdOrderServiceImpl extends AbstractBaseService<OdOrderMapper, OdOrd
 
     /** 判断通用接口是否允许修改该订单。 */
     private boolean isEditableStatus(OdOrder order) {
-        if (Integer.valueOf(1).equals(order.getStatus()) || Integer.valueOf(2).equals(order.getStatus())) return true;
-        if (Integer.valueOf(7).equals(order.getStatus())) {
+        if (Integer.valueOf(BizEnums.OrderStatus.INITIAL.getCode()).equals(order.getStatus())
+                || Integer.valueOf(BizEnums.OrderStatus.AUDITED.getCode()).equals(order.getStatus())) return true;
+        if (Integer.valueOf(BizEnums.OrderStatus.PAUSED.getCode()).equals(order.getStatus())) {
             Integer previous = mapper.selectPreviousStatus(order.getId());
-            return previous == null || Integer.valueOf(1).equals(previous) || Integer.valueOf(2).equals(previous);
+            return previous == null
+                    || Integer.valueOf(BizEnums.OrderStatus.INITIAL.getCode()).equals(previous)
+                    || Integer.valueOf(BizEnums.OrderStatus.AUDITED.getCode()).equals(previous);
         }
         return false;
     }
@@ -111,7 +116,7 @@ public class OdOrderServiceImpl extends AbstractBaseService<OdOrderMapper, OdOrd
     /** 填充默认值并重新计算当前模块的业务金额和汇总字段。 */
     private void normalize(OdOrder entity) {
         if (entity.getOrderType() == null) entity.setOrderType(1);
-        if (!StringUtils.hasText(entity.getCurrency())) entity.setCurrency("CNY");
+        if (!StringUtils.hasText(entity.getCurrency())) entity.setCurrency(Constants.DefaultValue.CURRENCY_CNY);
         entity.setQtyTotal(BusinessValueUtils.zero(entity.getQtyTotal()));
         entity.setAmountTotal(BusinessValueUtils.money(entity.getAmountTotal()));
         entity.setTaxRate(BusinessValueUtils.taxRate(entity.getTaxRate()));
@@ -119,8 +124,8 @@ public class OdOrderServiceImpl extends AbstractBaseService<OdOrderMapper, OdOrd
         entity.setCostPlan(BusinessValueUtils.money(entity.getCostPlan()));
         entity.setCostAct(BusinessValueUtils.money(entity.getCostAct()));
         entity.setDepositAmount(BusinessValueUtils.money(entity.getDepositAmount()));
-        if (entity.getIsProducible() == null) entity.setIsProducible(0);
-        if (entity.getStatus() == null) entity.setStatus(1);
+        if (entity.getIsProducible() == null) entity.setIsProducible(BizEnums.EnableStatus.DISABLED.getCode());
+        if (entity.getStatus() == null) entity.setStatus(BizEnums.OrderStatus.INITIAL.getCode());
         if (entity.getDelayDays() == null) entity.setDelayDays(0);
         if (entity.getDepositAmount().compareTo(entity.getAmountTax()) > 0) {
             throw new BusinessValidationException("已收定金不能大于价税合计");

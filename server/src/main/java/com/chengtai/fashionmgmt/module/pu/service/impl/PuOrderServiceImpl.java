@@ -4,6 +4,7 @@ import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.pu.entity.PuOrder;
 import com.chengtai.fashionmgmt.module.pu.mapper.PuOrderMapper;
@@ -70,7 +71,7 @@ public class PuOrderServiceImpl extends AbstractBaseService<PuOrderMapper, PuOrd
         entity.setTaxRate(BusinessValueUtils.taxRate(entity.getTaxRate()));
         entity.setAmountTax(BusinessValueUtils.taxIncluded(entity.getAmount(), entity.getTaxRate()));
         entity.setQtyReceived(BusinessValueUtils.zero(entity.getQtyReceived()));
-        if (entity.getStatus() == null) entity.setStatus(1);
+        if (entity.getStatus() == null) entity.setStatus(BizEnums.PurchaseStatus.WAIT_AUDIT.getCode());
     }
 
     /** 校验当前模块必填项、关联关系和业务数值范围。 */

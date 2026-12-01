@@ -41,13 +41,14 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { createOne, deleteOne } from '../api/crud'
+import { PERMISSION_ACTION } from '../constants/business'
 
 const ACTIONS = [
-  { value: 'view', label: '查看' },
-  { value: 'add', label: '新增' },
-  { value: 'edit', label: '修改' },
-  { value: 'delete', label: '删除' },
-  { value: 'approve', label: '审批' }
+  { value: PERMISSION_ACTION.VIEW, label: '查看' },
+  { value: PERMISSION_ACTION.ADD, label: '新增' },
+  { value: PERMISSION_ACTION.EDIT, label: '修改' },
+  { value: PERMISSION_ACTION.DELETE, label: '删除' },
+  { value: PERMISSION_ACTION.APPROVE, label: '审批' }
 ]
 const props = defineProps({
   modelValue: Boolean,

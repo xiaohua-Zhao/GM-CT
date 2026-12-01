@@ -18,7 +18,7 @@
         <el-table-column prop="stockOutNo" label="出库单号" width="160" />
         <el-table-column label="状态" width="110"><template #default="{row}"><el-tag :type="statusType(row.status)">{{ statusText(row.status) }}</el-tag></template></el-table-column>
         <el-table-column label="签收" width="100"><template #default="{row}">{{ signText(row.signStatus) }}</template></el-table-column>
-        <el-table-column label="操作" width="220" fixed="right"><template #default="{row}"><el-button link type="primary" @click="openDetail(row)">详情</el-button><el-button v-if="row.status===1 && canApprove" link type="success" @click="confirm(row)">确认出库</el-button><el-button v-if="(row.status===2||row.status===3) && canApprove" link type="success" @click="sign(row)">标记签收</el-button></template></el-table-column>
+        <el-table-column label="操作" width="220" fixed="right"><template #default="{row}"><el-button link type="primary" @click="openDetail(row)">详情</el-button><el-button v-if="row.status===DELIVERY_STATUS.DRAFT && canApprove" link type="success" @click="confirm(row)">确认出库</el-button><el-button v-if="(row.status===DELIVERY_STATUS.OUT||row.status===DELIVERY_STATUS.SENT) && canApprove" link type="success" @click="sign(row)">标记签收</el-button></template></el-table-column>
       </el-table>
       <el-pagination v-model:current-page="current" v-model:page-size="size" class="pager" background layout="total, sizes, prev, pager, next" :page-sizes="[10,20,50]" :total="total" @current-change="load" @size-change="search" />
     </section>
@@ -53,10 +53,12 @@ import { getOrderFlow } from '../api/orderDetail'
 import { confirmDelivery, createDelivery, getDelivery, getDeliveryPage, signDelivery } from '../api/shipping'
 import { loadLookupData } from '../api/lookups'
 import { hasPermission } from '../utils/auth'
+import { DELIVERY_STATUS, PERMISSION_ACTION } from '../constants/business'
+import { enumOptions } from '../utils/options'
 const loading=ref(false),saving=ref(false),createVisible=ref(false),detailVisible=ref(false),rows=ref([]),total=ref(0),current=ref(1),size=ref(10),keyword=ref('')
 const orders=ref([]),units=ref([]),orderItems=ref([]),detail=reactive({delivery:null,items:[]})
 const form=reactive({orderId:null,transportType:1,logisticsCompany:'',trackingNo:'',plateNo:'',driverPhone:'',remark:''})
-const canAdd=computed(()=>hasPermission('/shipping','add')),canApprove=computed(()=>hasPermission('/shipping','approve'))
+const canAdd=computed(()=>hasPermission('/shipping',PERMISSION_ACTION.ADD)),canApprove=computed(()=>hasPermission('/shipping',PERMISSION_ACTION.APPROVE))
 async function load(){loading.value=true;try{const r=await getDeliveryPage({current:current.value,size:size.value,keyword:keyword.value});if(r.data?.code!==0)throw new Error(r.data?.message);rows.value=r.data.data?.records||[];total.value=r.data.data?.total||0}catch(e){ElMessage.error(e?.response?.data?.message||e.message||'查询失败')}finally{loading.value=false}}
 function search(){current.value=1;load()}
 async function loadOptions(){try{const [os,us]=await Promise.all([getPage('/od/orders',{current:1,size:1000}),loadLookupData('units')]);orders.value=os.data?.data?.records||[];units.value=us||[]}catch(e){ElMessage.error(e?.message||'加载基础数据失败')}}
@@ -68,9 +70,11 @@ async function confirm(row){try{await ElMessageBox.confirm('确认出库并生�
 async function sign(row){try{await ElMessageBox.confirm('确认客户已签收？','签收登记',{type:'info'});const r=await signDelivery(row.id);if(r.data?.code!==0)throw new Error(r.data?.message);ElMessage.success('签收已登记');await load()}catch(e){if(e!=='cancel'&&e!=='close')ElMessage.error(e?.response?.data?.message||e.message||'签收失败')}}
 const unitName=id=>units.value.find(x=>Number(x.id)===Number(id))?.unitName||`客户 #${id||'—'}`
 const orderNo=id=>orders.value.find(x=>Number(x.id)===Number(id))?.orderNo||`订单 #${id||'—'}`
-const statusText=v=>({1:'草稿',2:'已出库',3:'已发出',4:'已签收',5:'异常',6:'作废'}[v]||'—')
-const statusType=v=>({1:'info',2:'warning',3:'warning',4:'success',5:'danger',6:'info'}[v]||'info')
-const signText=v=>({0:'未签收',1:'已签收',2:'异常'}[v]||'—')
+const deliveryStatusOptions=computed(()=>enumOptions('DELIVERY_STATUS'))
+const deliverySignOptions=computed(()=>enumOptions('DELIVERY_SIGN_STATUS'))
+const statusText=v=>deliveryStatusOptions.value.find(item=>Number(item.value)===Number(v))?.label||'—'
+const statusType=v=>({[DELIVERY_STATUS.DRAFT]:'info',[DELIVERY_STATUS.OUT]:'warning',[DELIVERY_STATUS.SENT]:'warning',[DELIVERY_STATUS.SIGNED]:'success',[DELIVERY_STATUS.ABNORMAL]:'danger',[DELIVERY_STATUS.VOID]:'info'}[v]||'info')
+const signText=v=>deliverySignOptions.value.find(item=>Number(item.value)===Number(v))?.label||'—'
 onMounted(()=>{load();loadOptions()})
 </script>
 <style scoped>.page-actions{display:flex;gap:8px}.filter-panel{display:flex;gap:10px;margin-bottom:14px}.table-panel{padding:0}.pager{margin:16px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}.wide{grid-column:1/-1}</style>

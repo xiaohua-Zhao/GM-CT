@@ -22,24 +22,6 @@ import java.math.BigDecimal;
 @TableName("ct_gm.t_pl_material_req")
 public class PlMaterialReq extends LogicEntity {
 
-    /** 领料状态：新建（草稿，可编辑，未下发）。 */
-    public static final int STATUS_DRAFT = 1;
-    /** 领料状态：待出库（计划已下发，出库单已生成，等待在出入库流水确认）。 */
-    public static final int STATUS_WAIT_OUT = 2;
-    /** 领料状态：已出库（出库单已确认，库存已扣减）。 */
-    public static final int STATUS_OUT = 3;
-    /** 领料状态：已领料（组长确认材料到手）。 */
-    public static final int STATUS_PICKED = 4;
-    /** 领料状态：作废。 */
-    public static final int STATUS_VOID = 5;
-
-    /** 领料类型：主料。 */
-    public static final int TYPE_MAIN = 1;
-    /** 领料类型：辅料。 */
-    public static final int TYPE_AUX = 2;
-    /** 领料类型：补料。 */
-    public static final int TYPE_SUPPLEMENT = 3;
-
     @TableId(value = "material_req_id", type = IdType.AUTO)
     private Long id;
 

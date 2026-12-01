@@ -7,6 +7,7 @@ import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.ms.entity.MsOrder;
 import com.chengtai.fashionmgmt.module.ms.mapper.MsOrderItemMapper;
@@ -125,7 +126,7 @@ public class MsOrderServiceImpl extends AbstractBaseService<MsOrderMapper, MsOrd
         entity.setAmount(BusinessValueUtils.money(entity.getAmount()));
         entity.setTaxRate(BusinessValueUtils.taxRate(entity.getTaxRate()));
         entity.setAmountTax(BusinessValueUtils.taxIncluded(entity.getAmount(), entity.getTaxRate()));
-        if (entity.getStatus() == null) entity.setStatus(1);
+        if (entity.getStatus() == null) entity.setStatus(BizEnums.MsOrderStatus.DRAFT.getCode());
         if (entity.getAttachCount() == null || entity.getAttachCount() < 0) entity.setAttachCount(0);
     }
 
