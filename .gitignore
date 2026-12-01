@@ -13,6 +13,8 @@ target/
 # Local secrets
 application-local.yml
 **/application-local.yml
+.jwt-secret.local
+.test-token.txt
 
 # Runtime files
 logs/

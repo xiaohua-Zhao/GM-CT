@@ -11,6 +11,20 @@ WIN_ROOT="$(cygpath -w "$ROOT" 2>/dev/null || printf '%s' "$ROOT")"
 WIN_WEB="$(cygpath -w "$ROOT/web" 2>/dev/null || printf '%s' "$ROOT/web")"
 SERVER_LOG_DIR="$ROOT/server/logs"
 WEB_LOG_DIR="$ROOT/web/logs"
+SECRET_FILE="$ROOT/.jwt-secret.local"
+
+if [[ -z "${JWT_SECRET:-}" ]]; then
+  if [[ ! -s "$SECRET_FILE" ]]; then
+    openssl rand -hex 32 > "$SECRET_FILE"
+    chmod 600 "$SECRET_FILE" 2>/dev/null || true
+  fi
+  JWT_SECRET="$(tr -d '\r\n' < "$SECRET_FILE")"
+fi
+if [[ "${#JWT_SECRET}" -lt 32 ]]; then
+  echo "JWT_SECRET 至少需要 32 个字符。"
+  exit 1
+fi
+export JWT_SECRET
 
 mkdir -p "$SERVER_LOG_DIR" "$WEB_LOG_DIR" "$ROOT/logs"
 

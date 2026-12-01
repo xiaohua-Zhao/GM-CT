@@ -24,4 +24,5 @@ public class LoginUserInfo {
     private String post;
     private List<String> roles;
     private List<String> roleNames;
+    private List<String> permissions;
 }

@@ -36,6 +36,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 
 /** 样衣业务服务：样衣登记、寄出、客户确认和订单放行。 */
@@ -227,15 +229,18 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         sample.setStatus(Integer.valueOf(1).equals(request.getConfirmResult()) ? 4 : 5);
         mapper.updateById(sample);
         if (Integer.valueOf(1).equals(request.getConfirmResult())) {
-            orderMapper.releaseForProduction(sample.getOrderId(), LocalDateTime.now().format(DATE_TIME_FORMATTER));
-            // 只要有一件样衣确认通过即放行订单；原「全部样衣都通过」在多轮打样下永远不成立，订单会卡在 10。
-            OdOrder order = orderMapper.selectActiveById(sample.getOrderId());
-            if (order != null && Integer.valueOf(10).equals(order.getStatus())) {
-                orderMapper.updateStatus(sample.getOrderId(), 11);
-                orderMapper.insertStatusLog(sample.getOrderId(), order.getDeptId(), 10, 11, currentUserId(),
-                        "样衣客户确认通过，订单放行转入待生产");
+            if (allLatestSamplesConfirmed(sample.getOrderId())) {
+                orderMapper.releaseForProduction(sample.getOrderId(), LocalDateTime.now().format(DATE_TIME_FORMATTER));
+                OdOrder order = orderMapper.selectActiveById(sample.getOrderId());
+                if (order != null && Integer.valueOf(10).equals(order.getStatus())) {
+                    orderMapper.updateStatus(sample.getOrderId(), 11);
+                    orderMapper.insertStatusLog(sample.getOrderId(), order.getDeptId(), 10, 11, currentUserId(),
+                            "全部款式最新一轮样衣确认通过，订单放行转入待生产");
+                }
+                writeLog(sample, 4, StringUtils.hasText(request.getRemark()) ? request.getRemark() : "全部样衣确认通过，订单已放行");
+            } else {
+                writeLog(sample, 4, "当前样衣确认通过，仍有其他款式待客户确认");
             }
-            writeLog(sample, 4, StringUtils.hasText(request.getRemark()) ? request.getRemark() : "客户确认通过，订单已放行");
         } else {
             // 不通过不能把订单卡在"样衣生成中"：退回已审核(2)，允许重新打样，避免变成死单。
             OdOrder order = orderMapper.selectActiveById(sample.getOrderId());
@@ -250,6 +255,18 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
     }
 
     /** 查询样衣跟单记录。 */
+    private boolean allLatestSamplesConfirmed(Long orderId) {
+        List<SmSample> samples = mapper.selectList(new QueryWrapper<SmSample>()
+                .eq("order_id", orderId).eq("is_del", 0)
+                .orderByDesc("round_no").orderByDesc("created_at"));
+        if (samples.isEmpty()) return false;
+        Map<Long, SmSample> latestByStyle = new LinkedHashMap<>();
+        for (SmSample item : samples) {
+            latestByStyle.putIfAbsent(item.getStyleId(), item);
+        }
+        return latestByStyle.values().stream().allMatch(item -> Integer.valueOf(1).equals(item.getConfirmResult()));
+    }
+
     public List<SmSampleLog> logs(Long sampleId) {
         return logMapper.selectList(new QueryWrapper<SmSampleLog>().eq("sample_id", sampleId).eq("is_del", 0).orderByDesc("log_time"));
     }

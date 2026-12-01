@@ -1,6 +1,7 @@
 package com.chengtai.fashionmgmt.module.auth.config;
 
 import com.chengtai.fashionmgmt.module.auth.jwt.JwtAuthInterceptor;
+import com.chengtai.fashionmgmt.module.auth.security.AuthorizationInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,6 +17,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @RequiredArgsConstructor
 public class AuthWebConfig implements WebMvcConfigurer {
     private final JwtAuthInterceptor jwtAuthInterceptor;
+    private final AuthorizationInterceptor authorizationInterceptor;
 
     /**
      * 除登录和健康检查外，/api 接口全部要求携带 JWT。
@@ -24,7 +26,12 @@ public class AuthWebConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(jwtAuthInterceptor)
                 .addPathPatterns("/api/**")
-                .excludePathPatterns("/api/auth/login", "/api/health");
+                .excludePathPatterns("/api/auth/login", "/api/health")
+                .order(1);
+        registry.addInterceptor(authorizationInterceptor)
+                .addPathPatterns("/api/**")
+                .excludePathPatterns("/api/auth/login", "/api/health")
+                .order(2);
     }
 
     /**

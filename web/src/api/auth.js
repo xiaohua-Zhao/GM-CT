@@ -14,3 +14,8 @@ export function getCurrentUser() {
 export function logout() {
   return http.post('/auth/logout')
 }
+
+// 当前员工修改自己的登录密码。
+export function changePassword(data) {
+  return http.put('/auth/password', data)
+}

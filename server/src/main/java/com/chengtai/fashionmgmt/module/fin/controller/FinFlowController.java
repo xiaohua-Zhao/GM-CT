@@ -4,9 +4,12 @@ import com.chengtai.fashionmgmt.common.BaseService;
 import com.chengtai.fashionmgmt.common.CodeAwareCrudController;
 import com.chengtai.fashionmgmt.module.fin.entity.FinFlow;
 import com.chengtai.fashionmgmt.module.fin.service.FinFlowService;
+import com.chengtai.fashionmgmt.common.Result;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 资金流水接口。 */
@@ -52,4 +55,10 @@ public class FinFlowController extends CodeAwareCrudController<FinFlow> {
      */
     @Override
     protected void setBusinessCode(FinFlow entity, String code) { entity.setFlowNo(code); }
+
+    /** 财务确认收款或付款流水并完成核销。 */
+    @PostMapping("/{id}/confirm")
+    public Result<FinFlow> confirm(@PathVariable Long id) {
+        return Result.success("流水已确认并完成核销", service.confirm(id));
+    }
 }

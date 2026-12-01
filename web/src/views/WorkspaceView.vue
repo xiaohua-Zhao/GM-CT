@@ -5,12 +5,12 @@
         <h1 class="page-title">{{ definition.title }}</h1>
         <p class="page-desc">{{ definition.description }}</p>
       </div>
-      <el-tag type="info" effect="plain">{{ definition.tabs.length }} 个子模块</el-tag>
+      <el-tag type="info" effect="plain">{{ tabs.length }} 个子模块</el-tag>
     </div>
 
     <div class="workspace-tabs">
       <button
-        v-for="tab in definition.tabs"
+        v-for="tab in tabs"
         :key="tab.key"
         type="button"
         class="workspace-tab"
@@ -22,7 +22,8 @@
       </button>
     </div>
 
-    <CodeRulePanel v-if="activeKey === 'code-rules'" />
+    <el-empty v-if="!tabs.length" description="当前角色没有该工作区的访问权限" />
+    <CodeRulePanel v-else-if="activeKey === 'code-rules'" />
     <component :is="customView" v-else-if="customView" />
     <CrudPanel v-else-if="activeConfig" :key="activeKey" :config="activeConfig" />
   </section>
@@ -38,7 +39,9 @@ import {
 import CrudPanel from '../components/CrudPanel.vue'
 import CodeRulePanel from '../components/CodeRulePanel.vue'
 import WageReportEntryView from './WageReportEntryView.vue'
+import PurchaseReceiptView from './PurchaseReceiptView.vue'
 import { getWorkspaceConfig, workspaceDefinitions } from '../config/workspaceConfigs'
+import { allowedWorkspaceTabs } from '../utils/permissions'
 
 const props = defineProps({
   workspace: { type: String, required: true }
@@ -46,17 +49,19 @@ const props = defineProps({
 
 // 工作区内不以通用 CRUD 渲染的自定义页签。
 const customViews = {
-  'wage-report-entry': WageReportEntryView
+  'wage-report-entry': WageReportEntryView,
+  'purchase-receipts': PurchaseReceiptView
 }
 
 const route = useRoute()
 const router = useRouter()
 const definition = computed(() => workspaceDefinitions[props.workspace])
+const tabs = computed(() => allowedWorkspaceTabs(props.workspace, definition.value?.tabs || []))
 const activeKey = computed(() => {
   const requested = String(route.query.tab || '')
-  return definition.value.tabs.some(tab => tab.key === requested)
+  return tabs.value.some(tab => tab.key === requested)
     ? requested
-    : definition.value.tabs[0].key
+    : tabs.value[0]?.key
 })
 const activeConfig = computed(() => getWorkspaceConfig(props.workspace, activeKey.value))
 const customView = computed(() => customViews[activeKey.value] || null)

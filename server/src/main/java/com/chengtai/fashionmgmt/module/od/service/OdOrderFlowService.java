@@ -20,7 +20,7 @@ public interface OdOrderFlowService {
     IPage<OdOrder> listOrders(long current, long size, String keyword, Long unitId, Long salesmanId,
                               Integer status, String deliveryStart, String deliveryEnd, Long deptId);
 
-    /** 审核订单：通过进入已审核，不通过进入待复议。 */
+    /** 统一审核与可做性评审：通过进入待样衣，不可做自动关闭，不通过进入待复议。 */
     OdOrder audit(Long orderId, OdOrderAuditRequest request);
 
     /** 按订单明细批量生成样衣。 */
@@ -38,7 +38,7 @@ public interface OdOrderFlowService {
     /** 新建或编辑订单头及全部明细。 */
     OdOrder saveOrder(OdOrderSaveRequest request, Long orderId);
 
-    /** 提交可做性评审。 */
+    /** 兼容旧调用入口；内部复用统一审核与可做性评审规则。 */
     OdOrder review(Long orderId, OdOrderReviewRequest request);
 
     /** 暂停订单。 */

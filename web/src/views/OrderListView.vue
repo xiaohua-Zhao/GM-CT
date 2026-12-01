@@ -88,18 +88,6 @@
       <el-pagination v-model:current-page="current" v-model:page-size="size" class="pager" background layout="total, sizes, prev, pager, next, jumper" :page-sizes="[10,20,50,100]" :total="total" @current-change="load" @size-change="search" />
     </section>
 
-    <el-dialog v-model="reviewVisible" title="可做性评审" width="560px" destroy-on-close>
-      <el-alert title="审核通过后仍需完成可做性评审，评审可做才允许制作样衣与排产" type="info" show-icon :closable="false" style="margin-bottom:14px" />
-      <el-form label-width="100px">
-        <el-form-item label="评审结论"><el-radio-group v-model="reviewForm.reviewResult"><el-radio :value="1">可做</el-radio><el-radio :value="2">不可做</el-radio></el-radio-group></el-form-item>
-        <el-form-item v-if="reviewForm.reviewResult === 2" label="关闭原因" required>
-          <el-select v-model="reviewForm.closeReasonType" style="width:100%;margin-bottom:8px"><el-option v-for="item in closeTypeOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select>
-          <el-input v-model="reviewForm.closeReason" type="textarea" :rows="3" maxlength="200" show-word-limit placeholder="不可做必须写明原因，评审后订单将关闭" />
-        </el-form-item>
-      </el-form>
-      <template #footer><el-button @click="reviewVisible=false">取消</el-button><el-button type="primary" :loading="actionSaving" @click="submitReview">提交评审</el-button></template>
-    </el-dialog>
-
     <el-dialog v-model="closeVisible" title="关闭订单" width="520px" destroy-on-close>
       <el-form label-width="100px">
         <el-form-item label="关闭原因"><el-select v-model="closeForm.closeReasonType" style="width:100%"><el-option v-for="item in closeTypeOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select></el-form-item>
@@ -108,12 +96,23 @@
       <template #footer><el-button @click="closeVisible=false">取消</el-button><el-button type="danger" :loading="closing" @click="submitClose">确认关闭</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="auditVisible" title="订单审核" width="520px" destroy-on-close>
+    <el-dialog v-model="auditVisible" title="订单审核 / 可做性评审" width="560px" destroy-on-close>
+      <el-alert title="审核与可做性评审已合并为一个动作：审核通过时系统自动核算成本、毛利和最低毛利率；不满足可做条件会直接关闭订单。" type="info" show-icon :closable="false" style="margin-bottom:14px" />
+      <el-descriptions :column="2" border size="small" style="margin-bottom:14px">
+        <el-descriptions-item label="订单金额">{{ money(actionRow?.amountTotal) }}</el-descriptions-item>
+        <el-descriptions-item label="预计成本">{{ money(actionRow?.costPlan) }}</el-descriptions-item>
+        <el-descriptions-item label="预计毛利"><span :class="profitClass(actionRow?.grossProfit)">{{ money(actionRow?.grossProfit) }}</span></el-descriptions-item>
+        <el-descriptions-item label="预计毛利率"><span :class="profitClass(actionRow?.grossMarginRate)">{{ percent(actionRow?.grossMarginRate) }}</span></el-descriptions-item>
+      </el-descriptions>
       <el-form label-width="100px">
         <el-form-item label="审核结果"><el-radio-group v-model="auditForm.auditResult"><el-radio value="pass">通过</el-radio><el-radio value="reject">不通过，待复议</el-radio></el-radio-group></el-form-item>
         <el-form-item label="审核备注"><el-input v-model="auditForm.auditRemark" type="textarea" :rows="4" maxlength="200" show-word-limit /></el-form-item>
+        <el-form-item v-if="auditForm.auditResult === 'pass'" label="不可做关闭原因">
+          <el-select v-model="auditForm.closeReasonType" style="width:100%;margin-bottom:8px"><el-option v-for="item in closeTypeOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select>
+          <el-input v-model="auditForm.closeReason" type="textarea" :rows="2" maxlength="200" show-word-limit placeholder="可留空；系统不可做时自动带出成本、金额和毛利率说明" />
+        </el-form-item>
       </el-form>
-      <template #footer><el-button @click="auditVisible=false">取消</el-button><el-button type="primary" :loading="actionSaving" @click="submitAudit">确认审核</el-button></template>
+      <template #footer><el-button @click="auditVisible=false">取消</el-button><el-button type="primary" :loading="actionSaving" @click="submitAudit">提交审核/评审</el-button></template>
     </el-dialog>
 
     <el-dialog v-model="samplesVisible" title="制作样衣" width="740px" destroy-on-close>
@@ -133,7 +132,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { auditOrder, closeOrderFlow, createOrderProductionPlan, createOrderSamples, getOrderFlow, getOrderList, reviewOrderFlow } from '../api/orderDetail'
+import { auditOrder, closeOrderFlow, createOrderProductionPlan, createOrderSamples, getOrderFlow, getOrderList } from '../api/orderDetail'
 import { loadLookupData } from '../api/lookups'
 import { dictOptions, enumOptions } from '../utils/options'
 import StatusTag from '../components/StatusTag.vue'
@@ -156,9 +155,7 @@ const actionSaving = ref(false)
 const actionRow = ref(null)
 const orderItems = ref([])
 const selectedItemIds = ref([])
-const auditForm = reactive({ auditResult: 'pass', auditRemark: '' })
-const reviewVisible = ref(false)
-const reviewForm = reactive({ reviewResult: 1, closeReasonType: 1, closeReason: '' })
+const auditForm = reactive({ auditResult: 'pass', auditRemark: '', closeReasonType: 1, closeReason: '' })
 const planForm = reactive({ processId: null, planQty: 0 })
 const filters = reactive({ keyword: '', unitId: null, salesmanId: null, status: null, deptId: null, deliveryStart: '', deliveryEnd: '' })
 // 下拉选项统一来自业务枚举与公共信息管理字典。
@@ -173,7 +170,7 @@ const closeForm = reactive({ closeReasonType: 3, closeReason: '' })
 
 // 动作实现表：key 与 config/flowRules.js 中 ORDER 的 actions[].key 一一对应。
 // 按钮的显示状态、文案、颜色都由规则文件决定，这里只放「点了做什么」。
-const handlers = { audit: openAudit, review: openReview, samples: openSamples, plan: openPlan, close: openClose }
+const handlers = { audit: openAudit, samples: openSamples, plan: openPlan, close: openClose }
 const rowActions = row => actionsOf('ORDER', row)
 
 // 按当前筛选条件加载订单分页数据。
@@ -213,22 +210,9 @@ function percent(value) { return (Number(value || 0) * 100).toFixed(2) + '%' }
 // 返回毛利显示颜色。
 function profitClass(value) { return Number(value || 0) < 0 ? 'profit-loss' : Number(value || 0) === 0 ? 'profit-even' : 'profit-good' }
 // 打开订单审核弹框。
-function openAudit(row) { actionRow.value = row; auditForm.auditResult = 'pass'; auditForm.auditRemark = ''; auditVisible.value = true }
+function openAudit(row) { actionRow.value = row; Object.assign(auditForm, { auditResult: 'pass', auditRemark: '', closeReasonType: 1, closeReason: '' }); auditVisible.value = true }
 // 提交订单审核并刷新列表。
-async function submitAudit() { actionSaving.value = true; try { const r = await auditOrder(actionRow.value.id, auditForm); if (r.data?.code !== 0) throw new Error(r.data?.message || '审核失败'); ElMessage.success('订单审核完成'); auditVisible.value = false; await load() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '审核失败') } finally { actionSaving.value = false } }
-// 打开可做性评审弹框。
-function openReview(row) { actionRow.value = row; reviewForm.reviewResult = 1; reviewForm.closeReasonType = 1; reviewForm.closeReason = ''; reviewVisible.value = true }
-// 提交评审结论并刷新列表。
-async function submitReview() {
-  if (reviewForm.reviewResult === 2 && !reviewForm.closeReason.trim()) return ElMessage.warning('不可做时必须填写关闭原因')
-  actionSaving.value = true
-  try {
-    const r = await reviewOrderFlow(actionRow.value.id, reviewForm)
-    if (r.data?.code !== 0) throw new Error(r.data?.message || '评审失败')
-    ElMessage.success('评审已完成'); reviewVisible.value = false; await load()
-  } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '评审失败') }
-  finally { actionSaving.value = false }
-}
+async function submitAudit() { actionSaving.value = true; try { const r = await auditOrder(actionRow.value.id, auditForm); if (r.data?.code !== 0) throw new Error(r.data?.message || '审核失败'); if (Number(r.data?.data?.status) === 8) ElMessage.warning(r.data?.message || '可做性评审不通过，订单已关闭'); else ElMessage.success(r.data?.message || '审核及可做性评审完成'); auditVisible.value = false; await load() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '审核失败') } finally { actionSaving.value = false } }
 // 加载订单明细并打开制作样衣弹框。
 async function openSamples(row) { actionRow.value = row; selectedItemIds.value = []; try { const r = await getOrderFlow(row.id); orderItems.value = r.data?.data?.items || []; samplesVisible.value = true } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '加载订单明细失败') } }
 // 批量生成样衣并刷新列表。

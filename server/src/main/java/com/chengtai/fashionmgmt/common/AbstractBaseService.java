@@ -5,10 +5,14 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.chengtai.fashionmgmt.module.auth.security.DataScopeService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.util.StringUtils;
 
 public abstract class AbstractBaseService<M extends BaseMapper<T>, T extends BaseEntity>
         extends ServiceImpl<M, T> implements BaseService<T> {
+    @Autowired
+    protected DataScopeService dataScopeService;
 
     /**
      * 按页码、每页条数和可选关键字分页查询，并按创建时间倒序返回。
@@ -19,6 +23,7 @@ public abstract class AbstractBaseService<M extends BaseMapper<T>, T extends Bas
         if (StringUtils.hasText(keyword)) {
             query.like(keywordColumn, keyword.trim());
         }
+        if (dataScopeService != null) dataScopeService.apply(query, getEntityClass());
         query.orderByDesc("created_at");
         return page(new Page<>(current, size), query);
     }

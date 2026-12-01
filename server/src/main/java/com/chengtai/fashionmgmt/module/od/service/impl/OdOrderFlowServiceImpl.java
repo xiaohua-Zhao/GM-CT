@@ -6,7 +6,9 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.ForbiddenException;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.auth.security.DataScopeService;
 import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
@@ -89,6 +91,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     private final PlProdPlanMapper prodPlanMapper;
     private final PlTaskMapper taskMapper;
     private final SysProcessMapper processMapper;
+    private final DataScopeService dataScopeService;
 
     /** 分页查询订单，并补充毛利额和毛利率。 */
     @Override
@@ -107,8 +110,9 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
                 .eq(status != null, "status", status)
                 .eq(deptId != null, "dept_id", deptId)
                 .ge(StringUtils.hasText(deliveryStart), "delivery_date_plan", deliveryStart)
-                .le(StringUtils.hasText(deliveryEnd), "delivery_date_plan", deliveryEnd)
-                .orderByDesc("created_at");
+                .le(StringUtils.hasText(deliveryEnd), "delivery_date_plan", deliveryEnd);
+        dataScopeService.apply(query, OdOrder.class);
+        query.orderByDesc("created_at");
         IPage<OdOrder> page = orderMapper.selectPage(new Page<>(current, size), query);
         page.getRecords().forEach(this::fillMetrics);
         return page;
@@ -149,25 +153,11 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Override
     @Transactional
     public OdOrder audit(Long orderId, OdOrderAuditRequest request) {
-        OdOrder order = requireOrder(orderId);
-        if (!Objects.equals(order.getStatus(), STATUS_INITIAL) && !Objects.equals(order.getStatus(), STATUS_REAUDIT)) {
-            throw new BusinessValidationException("只有初始或待复议状态订单可以审核");
-        }
         boolean pass = "pass".equalsIgnoreCase(request.getAuditResult());
         boolean reject = "reject".equalsIgnoreCase(request.getAuditResult());
         if (!pass && !reject) throw new BusinessValidationException("审核结果只能为 pass 或 reject");
-        String now = LocalDateTime.now().format(DATE_TIME_FORMATTER);
-        Long userId = currentUserId();
-        if (pass) {
-            orderMapper.updateAuditPassed(orderId, userId, now, request.getAuditRemark());
-            orderMapper.insertStatusLog(orderId, order.getDeptId(), order.getStatus(), STATUS_WAIT_SAMPLE, userId, "订单审核通过");
-        } else {
-            orderMapper.updateAuditRejected(orderId, userId, now, request.getAuditRemark());
-            orderMapper.insertStatusLog(orderId, order.getDeptId(), order.getStatus(), STATUS_REAUDIT, userId, "订单审核不通过，待复议");
-        }
-        // 审核只改商务结论：可做性评审（review_result / review_by / review_time）留给评审环节单独留痕。
-        // 返回前重算并回填成本与毛利，避免审核响应里 costPlan 有值、materialCost/grossProfit 为空。
-        return refreshCostAndMetrics(orderId);
+        return unifiedAuditAndReview(orderId, pass, null, request.getAuditRemark(),
+                request.getCloseReasonType(), request.getCloseReason(), false);
     }
 
     /** 从勾选的订单明细批量生成样衣，并将订单推进到样衣生成中。 */
@@ -177,6 +167,9 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         OdOrder order = requireOrder(orderId);
         if (!Objects.equals(order.getStatus(), STATUS_WAIT_SAMPLE)) {
             throw new BusinessValidationException("只有已审核订单可以生成样衣");
+        }
+        if (!Integer.valueOf(1).equals(order.getReviewResult())) {
+            throw new BusinessValidationException("订单尚未完成可做性评审，不能制作样衣");
         }
         List<Long> ids = request == null ? null : request.getSelectedItemIds();
         if (ids == null || ids.isEmpty()) throw new BusinessValidationException("请至少选择一条订单明细");
@@ -356,11 +349,41 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Override
     @Transactional
     public OdOrder review(Long orderId, OdOrderReviewRequest request) {
-        OdOrder order = requireOrder(orderId);
-        // 评审是独立环节：允许在审批前（初始）或审批后（已审核、待样衣）提交，不再与审核互斥。
-        if (!Objects.equals(order.getStatus(), STATUS_INITIAL) && !Objects.equals(order.getStatus(), STATUS_WAIT_SAMPLE)) {
-            throw new BusinessValidationException("只有初始或已审核状态的订单可以提交可做性评审");
+        if (!Integer.valueOf(1).equals(request.getReviewResult()) && !Integer.valueOf(2).equals(request.getReviewResult())) {
+            throw new BusinessValidationException("评审结论只能选择可做或不可做");
         }
+        // 兼容旧接口：旧“评审”入口与新“审核/评审”使用同一套业务规则。
+        String remark = Integer.valueOf(1).equals(request.getReviewResult())
+                ? "审核及可做性评审通过"
+                : request.getCloseReason();
+        return unifiedAuditAndReview(orderId, true, request.getReviewResult(), remark,
+                request.getCloseReasonType(), request.getCloseReason(), true);
+    }
+
+    /**
+     * 统一审核与可做性评审：商务审核通过后立即按成本和最低毛利率自动判定是否可做。
+     * 可做时进入待样衣；不可做时直接关闭订单并保留关闭原因。
+     */
+    private OdOrder unifiedAuditAndReview(Long orderId, boolean auditPass, Integer explicitReviewResult,
+                                           String auditRemark, Integer closeReasonType, String closeReason,
+                                           boolean allowAlreadyApproved) {
+        OdOrder order = requireOrder(orderId);
+        boolean allowedStatus = Objects.equals(order.getStatus(), STATUS_INITIAL)
+                || Objects.equals(order.getStatus(), STATUS_REAUDIT)
+                || (allowAlreadyApproved && Objects.equals(order.getStatus(), STATUS_WAIT_SAMPLE));
+        if (!allowedStatus) {
+            throw new BusinessValidationException("只有初始、待复议或已审核状态的订单可以审核/评审");
+        }
+        String now = LocalDateTime.now().format(DATE_TIME_FORMATTER);
+        Long userId = currentUserId();
+        int fromStatus = order.getStatus();
+        if (!auditPass) {
+            orderMapper.updateAuditRejected(orderId, userId, now, auditRemark);
+            orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, STATUS_REAUDIT, userId,
+                    StringUtils.hasText(auditRemark) ? auditRemark : "订单审核不通过，待复议");
+            return refreshCostAndMetrics(orderId);
+        }
+
         validateOrderItems(orderId);
         CostBreakdown calculatedCost = calculateCost(orderId);
         order.setCostPlan(calculatedCost.total());
@@ -368,25 +391,20 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         order.setLaborCost(calculatedCost.labor());
         orderMapper.updateBusiness(order);
         OdOrderMetrics metrics = calculateMetrics(order);
-        if (!Integer.valueOf(1).equals(request.getReviewResult()) && !Integer.valueOf(2).equals(request.getReviewResult())) {
-            throw new BusinessValidationException("评审结论只能选择可做或不可做");
-        }
-        String now = LocalDateTime.now().format(DATE_TIME_FORMATTER);
-        Long userId = currentUserId();
-        int fromStatus = order.getStatus();
-        if (Integer.valueOf(1).equals(request.getReviewResult())) {
-            if (!metrics.isViable()) {
-                throw new BusinessValidationException("当前毛利不满足可做条件：" + viabilityMessage(metrics));
-            }
-            orderMapper.updateReviewPassed(orderId, userId, now);
-            // 审批前评审会顺带推进到已审核；审批后评审只落结论，状态不回退、不重复推进。
-            if (Objects.equals(fromStatus, STATUS_INITIAL)) {
-                orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, STATUS_WAIT_SAMPLE, userId, "可做性评审通过");
-            }
+        boolean reviewPass = !Integer.valueOf(2).equals(explicitReviewResult) && metrics.isViable();
+        if (!reviewPass) {
+            CloseReason reason = normalizeCloseReason(closeReasonType, closeReason, metrics, true);
+            String rejectedRemark = StringUtils.hasText(auditRemark) ? auditRemark : reason.text;
+            orderMapper.updateAuditReviewRejected(orderId, userId, now, rejectedRemark, reason.type, reason.text);
+            orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, STATUS_CLOSED, userId,
+                    "审核/评审不通过，订单关闭：" + reason.text);
         } else {
-            CloseReason reason = normalizeCloseReason(request.getCloseReasonType(), request.getCloseReason(), metrics, true);
-            orderMapper.updateReviewRejected(orderId, userId, now, reason.type, reason.text);
-            orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, STATUS_CLOSED, userId, "可做性评审不通过：" + reason.text);
+            orderMapper.updateAuditReviewPassed(orderId, userId, now,
+                    StringUtils.hasText(auditRemark) ? auditRemark : "审核及可做性评审通过");
+            if (fromStatus != STATUS_WAIT_SAMPLE) {
+                orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, STATUS_WAIT_SAMPLE, userId,
+                        "审核及可做性评审通过，进入待样衣");
+            }
         }
         return refreshCostAndMetrics(orderId);
     }
@@ -428,6 +446,9 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         OdOrder order = requireOrder(orderId);
         if (Objects.equals(order.getStatus(), STATUS_DONE) || Objects.equals(order.getStatus(), STATUS_CLOSED)) {
             throw new BusinessValidationException("已完成或已关闭订单不能关闭");
+        }
+        if (List.of(STATUS_PRODUCING, STATUS_PART_DELIVERED, STATUS_DELAYED, STATUS_PAUSED).contains(order.getStatus())) {
+            throw new BusinessValidationException("订单已进入生产或交付阶段，不能直接关闭");
         }
         CloseReason reason = normalizeCloseReason(request.getCloseReasonType(), request.getCloseReason(), calculateMetrics(order), false);
         Long userId = currentUserId();
@@ -689,14 +710,12 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         nodes.add(new OdOrderProgressNode("订单创建", "done"));
         int status = order.getStatus() == null ? STATUS_INITIAL : order.getStatus();
         if (status == STATUS_CLOSED) {
-            nodes.add(new OdOrderProgressNode("可做性评审", "closed"));
+            nodes.add(new OdOrderProgressNode("审核/评审", "closed"));
             nodes.add(new OdOrderProgressNode("样衣确认 / 放行", "pending"));
             nodes.add(new OdOrderProgressNode("生产与交付", "pending"));
             return nodes;
         }
-        nodes.add(new OdOrderProgressNode("订单审核", status == STATUS_REAUDIT ? "closed"
-                : status > STATUS_INITIAL ? "done" : "current"));
-        nodes.add(new OdOrderProgressNode("可做性评审", Integer.valueOf(2).equals(order.getReviewResult()) ? "closed"
+        nodes.add(new OdOrderProgressNode("审核/评审", status == STATUS_REAUDIT ? "closed"
                 : Integer.valueOf(1).equals(order.getReviewResult()) ? "done" : "current"));
         nodes.add(new OdOrderProgressNode("样衣确认 / 放行", Integer.valueOf(1).equals(order.getIsProducible()) ? "done" : (List.of(STATUS_SAMPLE_GENERATING, STATUS_WAIT_PRODUCING).contains(status) ? "current" : "pending")));
         nodes.add(new OdOrderProgressNode("生产与交付", status == STATUS_DONE ? "done" : (status >= STATUS_PRODUCING && status <= STATUS_PART_DELIVERED ? "current" : "pending")));
@@ -708,6 +727,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     private OdOrder requireOrder(Long orderId) {
         OdOrder order = orderMapper.selectActiveById(orderId);
         if (order == null) throw new BusinessValidationException("订单不存在");
+        if (!dataScopeService.canAccess(order)) throw new ForbiddenException("无权访问该订单");
         return order;
     }
 

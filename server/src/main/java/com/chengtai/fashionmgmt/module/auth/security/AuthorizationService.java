@@ -1,0 +1,276 @@
+package com.chengtai.fashionmgmt.module.auth.security;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
+import com.chengtai.fashionmgmt.module.ct.entity.CtDeptRole;
+import com.chengtai.fashionmgmt.module.ct.entity.CtPage;
+import com.chengtai.fashionmgmt.module.ct.entity.CtPermission;
+import com.chengtai.fashionmgmt.module.ct.entity.CtRole;
+import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
+import com.chengtai.fashionmgmt.module.ct.entity.CtStaffRole;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptRoleMapper;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtPageMapper;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtPermissionMapper;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtRoleMapper;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffRoleMapper;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.lang.reflect.Method;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * 统一计算员工有效角色、页面动作权限和部门数据范围。
+ *
+ * <p>权限默认拒绝；只有 ADMIN 或 t_ct_permission 明确授予的资源动作才能访问。
+ * 部门角色会沿部门树向上继承，人员级授权优先于部门授权，部门授权优先于角色授权。</p>
+ */
+@Service
+@RequiredArgsConstructor
+public class AuthorizationService {
+    private static final String WILDCARD = "*";
+    private final CtStaffMapper staffMapper;
+    private final CtDeptMapper deptMapper;
+    private final CtRoleMapper roleMapper;
+    private final CtStaffRoleMapper staffRoleMapper;
+    private final CtDeptRoleMapper deptRoleMapper;
+    private final CtPermissionMapper permissionMapper;
+    private final CtPageMapper pageMapper;
+
+    /** 读取员工直接角色和沿部门树继承的角色，按角色ID去重。 */
+    public List<CtRole> effectiveRoles(Long staffId) {
+        CtStaff staff = staffMapper.selectById(staffId);
+        if (staff == null || (!Objects.equals(staff.getStatus(), 1) && !Objects.equals(staff.getStatus(), 2))) {
+            return Collections.emptyList();
+        }
+        Set<Long> roleIds = new LinkedHashSet<>();
+        staffRoleMapper.selectList(new QueryWrapper<CtStaffRole>()
+                        .eq("staff_id", staffId)
+                        .eq("status", 1)
+                        .eq("is_del", 0))
+                .forEach(relation -> roleIds.add(relation.getRoleId()));
+
+        Set<Long> deptIds = departmentChain(staff.getDeptId());
+        if (!deptIds.isEmpty()) {
+            Set<Long> inheritedRoleIds = deptRoleMapper.selectList(new QueryWrapper<CtDeptRole>()
+                            .in("dept_id", deptIds)
+                            .eq("status", 1)
+                            .eq("is_del", 0))
+                    .stream().map(CtDeptRole::getRoleId).collect(Collectors.toSet());
+            if (!inheritedRoleIds.isEmpty()) {
+                roleMapper.selectList(new QueryWrapper<CtRole>()
+                                .in("role_id", inheritedRoleIds)
+                                .eq("status", 1)
+                                .eq("is_del", 0))
+                        .stream()
+                        .filter(role -> Objects.equals(role.getInheritDept(), 1)
+                                || Objects.equals(role.getId(), directDeptRoleId(staff.getDeptId(), role.getId())))
+                        .forEach(role -> roleIds.add(role.getId()));
+            }
+        }
+        if (roleIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return roleMapper.selectList(new QueryWrapper<CtRole>()
+                        .in("role_id", roleIds)
+                        .eq("status", 1)
+                        .eq("is_del", 0)
+                        .orderByAsc("sort_no"))
+                .stream().filter(role -> role.getStatus() != null && role.getStatus() == 1).toList();
+    }
+
+    /** 查询员工当前有效的页面动作权限集合，例如 /orders:view。 */
+    public Set<String> permissions(Long staffId) {
+        CtStaff staff = staffMapper.selectById(staffId);
+        if (staff == null) return Collections.emptySet();
+        List<CtRole> roles = effectiveRoles(staffId);
+        if (roles.stream().anyMatch(role -> "ADMIN".equals(role.getRoleCode()))) {
+            return Set.of(WILDCARD + ":" + WILDCARD);
+        }
+        Set<Long> roleIds = roles.stream().map(CtRole::getId).collect(Collectors.toSet());
+        Set<Long> deptIds = departmentChain(staff.getDeptId());
+
+        Map<Long, CtPage> pageMap = pageMapper.selectList(new QueryWrapper<CtPage>()
+                        .eq("status", 1).eq("is_del", 0))
+                .stream().collect(Collectors.toMap(CtPage::getId, page -> page, (left, right) -> left));
+        if (pageMap.isEmpty()) return Collections.emptySet();
+
+        Map<String, PermissionDecision> decisions = new HashMap<>();
+        for (CtPermission permission : permissionMapper.selectList(new QueryWrapper<CtPermission>()
+                .eq("is_del", 0).in("oper_state", List.of(0, 1)))) {
+            if (!permissionActive(permission)) continue;
+            int priority = subjectPriority(permission, staff, roleIds, deptIds);
+            if (priority <= 0) continue;
+            CtPage page = pageMap.get(permission.getPageId());
+            if (page == null || !StringUtils.hasText(page.getRoutePath())) continue;
+            String action = StringUtils.hasText(permission.getActionCode()) ? permission.getActionCode().trim() : "view";
+            String key = page.getRoutePath() + ":" + action;
+            decisions.merge(key, new PermissionDecision(priority, Objects.equals(permission.getOperState(), 1)),
+                    (left, right) -> right.priority() >= left.priority() ? right : left);
+        }
+        return decisions.entrySet().stream()
+                .filter(entry -> entry.getValue().granted())
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /** 判断员工是否拥有指定页面动作权限；支持资源级和动作级通配。 */
+    public boolean hasPermission(Long staffId, String resource, String action) {
+        if (!StringUtils.hasText(resource) || !StringUtils.hasText(action)) return false;
+        Set<String> granted = permissions(staffId);
+        if (granted.contains("*:*")) return true;
+        String normalizedResource = normalizeResource(resource);
+        String baseResource = normalizedResource.contains("?") ? normalizedResource.substring(0, normalizedResource.indexOf('?')) : normalizedResource;
+        return granted.contains(normalizedResource + ":" + action)
+                || granted.contains(normalizedResource + ":*")
+                || granted.contains(baseResource + ":" + action)
+                || granted.contains(baseResource + ":*")
+                || granted.contains("*:" + action);
+    }
+
+    /** 计算员工可访问的部门范围。 */
+    public DataScope dataScope(Long staffId) {
+        CtStaff staff = staffMapper.selectById(staffId);
+        if (staff == null) return new DataScope(false, Collections.emptySet(), staffId, true);
+        List<CtRole> roles = effectiveRoles(staffId);
+        if (roles.stream().anyMatch(role -> Objects.equals(role.getDataScope(), 1))) {
+            return new DataScope(true, Collections.emptySet(), staffId, false);
+        }
+        if (roles.stream().anyMatch(role -> Objects.equals(role.getDataScope(), 2))) {
+            return new DataScope(false, departmentSubtree(staff.getDeptId()), staffId, false);
+        }
+        if (roles.stream().anyMatch(role -> Objects.equals(role.getDataScope(), 3))) {
+            Set<Long> ownDept = staff.getDeptId() == null ? Collections.emptySet() : Set.of(staff.getDeptId());
+            return new DataScope(false, ownDept, staffId, true);
+        }
+        Set<Long> ownDept = staff.getDeptId() == null ? Collections.emptySet() : Set.of(staff.getDeptId());
+        return new DataScope(false, ownDept, staffId, true);
+    }
+
+    /** 判断员工是否可访问指定部门的数据。 */
+    public boolean canAccessDept(Long staffId, Long deptId) {
+        DataScope scope = dataScope(staffId);
+        return scope.all() || deptId == null || scope.deptIds().contains(deptId);
+    }
+
+    /** 基于实体中的 deptId 字段进行详情和修改操作的兜底数据范围校验。 */
+    public boolean canAccessEntity(Long staffId, Object entity) {
+        if (entity == null) return false;
+        DataScope scope = dataScope(staffId);
+        if (scope.all()) return true;
+        Long deptId = readLongProperty(entity, "getDeptId");
+        if (deptId != null && !scope.deptIds().contains(deptId)) return false;
+        if (!scope.ownOnly()) return true;
+        Long ownerId = firstNonNull(readLongProperty(entity, "getCreatedBy"),
+                readLongProperty(entity, "getStaffId"),
+                readLongProperty(entity, "getSalesmanId"),
+                readLongProperty(entity, "getOperatorId"),
+                readLongProperty(entity, "getUploaderId"));
+        if (ownerId == null && "CtStaff".equals(entity.getClass().getSimpleName())) {
+            ownerId = readLongProperty(entity, "getId");
+        }
+        return ownerId == null || Objects.equals(ownerId, staffId);
+    }
+
+    private int subjectPriority(CtPermission permission, CtStaff staff, Set<Long> roleIds, Set<Long> deptIds) {
+        if (Objects.equals(permission.getSubjectType(), 3) && Objects.equals(permission.getSubjectId(), staff.getId())) return 3;
+        if (Objects.equals(permission.getSubjectType(), 2) && deptIds.contains(permission.getSubjectId())) return 2;
+        if (Objects.equals(permission.getSubjectType(), 1) && roleIds.contains(permission.getSubjectId())) return 1;
+        return 0;
+    }
+
+    private boolean permissionActive(CtPermission permission) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime effective = parseTime(permission.getEffTime());
+        LocalDateTime expires = parseTime(permission.getExpireTime());
+        return (effective == null || !effective.isAfter(now)) && (expires == null || expires.isAfter(now));
+    }
+
+    private LocalDateTime parseTime(String value) {
+        if (!StringUtils.hasText(value)) return null;
+        try {
+            return LocalDateTime.parse(value.trim().replace(' ', 'T'));
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private Set<Long> departmentChain(Long deptId) {
+        Set<Long> ids = new LinkedHashSet<>();
+        Long current = deptId;
+        int guard = 0;
+        while (current != null && guard++ < 50) {
+            if (!ids.add(current)) break;
+            CtDept dept = deptMapper.selectOne(new QueryWrapper<CtDept>()
+                    .eq("dept_id", current).eq("is_del", 0).last("LIMIT 1"));
+            current = dept == null ? null : dept.getParentId();
+        }
+        return ids;
+    }
+
+    private Set<Long> departmentSubtree(Long deptId) {
+        if (deptId == null) return Collections.emptySet();
+        Set<Long> ids = new LinkedHashSet<>();
+        ids.add(deptId);
+        boolean changed = true;
+        int guard = 0;
+        while (changed && guard++ < 50) {
+            changed = false;
+            List<CtDept> depts = deptMapper.selectList(new QueryWrapper<CtDept>()
+                    .in("parent_id", new ArrayList<>(ids)).eq("is_del", 0));
+            for (CtDept dept : depts) {
+                if (ids.add(dept.getId())) changed = true;
+            }
+        }
+        return ids;
+    }
+
+    private Long directDeptRoleId(Long deptId, Long roleId) {
+        if (deptId == null || roleId == null) return null;
+        CtDeptRole relation = deptRoleMapper.selectOne(new QueryWrapper<CtDeptRole>()
+                .eq("dept_id", deptId).eq("role_id", roleId).eq("status", 1).eq("is_del", 0).last("LIMIT 1"));
+        return relation == null ? null : roleId;
+    }
+
+    private Long readLongProperty(Object entity, String methodName) {
+        try {
+            Method method = entity.getClass().getMethod(methodName);
+            Object value = method.invoke(entity);
+            return value instanceof Number number ? number.longValue() : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private Long firstNonNull(Long... values) {
+        for (Long value : values) if (value != null) return value;
+        return null;
+    }
+
+    private String normalizeResource(String resource) {
+        String value = resource.trim();
+        return value.startsWith("/") ? value : "/" + value;
+    }
+
+    private record PermissionDecision(int priority, boolean granted) {}
+
+    /** 数据范围快照。 */
+    public record DataScope(boolean all, Set<Long> deptIds, Long staffId, boolean ownOnly) {
+        public DataScope {
+            deptIds = deptIds == null ? Collections.emptySet() : Collections.unmodifiableSet(new HashSet<>(deptIds));
+        }
+    }
+}

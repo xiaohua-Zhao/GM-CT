@@ -1,0 +1,230 @@
+package com.chengtai.fashionmgmt.module.qc.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.chengtai.fashionmgmt.common.AbstractBaseService;
+import com.chengtai.fashionmgmt.common.BusinessValidationException;
+import com.chengtai.fashionmgmt.common.ForbiddenException;
+import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.auth.security.DataScopeService;
+import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
+import com.chengtai.fashionmgmt.module.od.entity.OdOrderItem;
+import com.chengtai.fashionmgmt.module.od.mapper.OdOrderItemMapper;
+import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
+import com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan;
+import com.chengtai.fashionmgmt.module.pl.entity.PlTask;
+import com.chengtai.fashionmgmt.module.pl.mapper.PlProdPlanMapper;
+import com.chengtai.fashionmgmt.module.pl.mapper.PlTaskMapper;
+import com.chengtai.fashionmgmt.module.qc.dto.QcInspectionRequest;
+import com.chengtai.fashionmgmt.module.qc.dto.QcRepairRequest;
+import com.chengtai.fashionmgmt.module.qc.entity.QcDefect;
+import com.chengtai.fashionmgmt.module.qc.entity.QcRecord;
+import com.chengtai.fashionmgmt.module.qc.entity.QcRepair;
+import com.chengtai.fashionmgmt.module.qc.mapper.QcDefectMapper;
+import com.chengtai.fashionmgmt.module.qc.mapper.QcRecordMapper;
+import com.chengtai.fashionmgmt.module.qc.mapper.QcRepairMapper;
+import com.chengtai.fashionmgmt.module.st.entity.StFlow;
+import com.chengtai.fashionmgmt.module.st.entity.StWarehouse;
+import com.chengtai.fashionmgmt.module.st.mapper.StFlowMapper;
+import com.chengtai.fashionmgmt.module.st.mapper.StWarehouseMapper;
+import com.chengtai.fashionmgmt.module.st.service.StFlowService;
+import com.chengtai.fashionmgmt.module.sys.service.CodeGeneratorService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.List;
+
+/** 生产质检、缺陷记录、返修处理和成品入库。 */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
+    private final QcRecordMapper recordMapper;
+    private final QcRepairMapper repairMapper;
+    private final QcDefectMapper defectMapper;
+    private final PlTaskMapper taskMapper;
+    private final PlProdPlanMapper planMapper;
+    private final OdOrderMapper orderMapper;
+    private final OdOrderItemMapper orderItemMapper;
+    private final StFlowMapper flowMapper;
+    private final StWarehouseMapper warehouseMapper;
+    private final StFlowService flowService;
+    private final CodeGeneratorService codeGeneratorService;
+    private final DataScopeService dataScopeService;
+
+    public List<QcDefect> defects() {
+        return defectMapper.selectList(new QueryWrapper<QcDefect>().eq("status", 1).eq("is_del", 0).orderByAsc("sort_no"));
+    }
+
+    public List<QcRepair> repairs(Long recordId) {
+        return repairMapper.selectList(new QueryWrapper<QcRepair>()
+                .eq("qc_record_id", recordId).eq("is_del", 0).orderByAsc("qc_repair_id"));
+    }
+
+    public List<PlTask> eligibleTasks() {
+        QueryWrapper<PlTask> query = new QueryWrapper<PlTask>()
+                .eq("qc_need", 1).in("status", List.of(3, 4, 5)).orderByDesc("created_at").last("LIMIT 200");
+        dataScopeService.apply(query, PlTask.class);
+        return taskMapper.selectList(query);
+    }
+
+    @Transactional
+    public QcRecord inspect(QcInspectionRequest request) {
+        if (request == null || request.getTaskId() == null) throw new BusinessValidationException("请选择生产任务");
+        PlTask task = taskMapper.selectById(request.getTaskId());
+        if (task == null) throw new BusinessValidationException("生产任务不存在");
+        if (!dataScopeService.canAccess(task)) throw new ForbiddenException("无权质检该任务");
+        if (!Integer.valueOf(1).equals(task.getQcNeed())) throw new BusinessValidationException("该任务不需要质检");
+        BigDecimal sample = value(request.getQtySample());
+        BigDecimal pass = value(request.getQtyPass());
+        BigDecimal reject = value(request.getQtyReject());
+        if (sample.signum() <= 0) throw new BusinessValidationException("抽检数量必须大于0");
+        if (pass.signum() < 0 || reject.signum() < 0 || pass.add(reject).compareTo(sample) != 0) {
+            throw new BusinessValidationException("合格数量与不合格数量合计必须等于抽检数量");
+        }
+        int result = request.getResult() == null || request.getResult() == 0 ? (reject.signum() > 0 ? 2 : 1) : request.getResult();
+        if (result == 1 && reject.signum() > 0) throw new BusinessValidationException("存在不合格数量时不能判定质检合格");
+
+        PlProdPlan plan = planMapper.selectById(task.getProdPlanId());
+        if (plan == null) throw new BusinessValidationException("生产计划不存在");
+        OdOrder order = orderMapper.selectById(plan.getOrderId());
+        if (order == null) throw new BusinessValidationException("订单不存在");
+        List<OdOrderItem> items = orderItemMapper.selectList(new QueryWrapper<OdOrderItem>()
+                .eq("order_id", order.getId()).eq("is_del", 0).orderByAsc("item_no"));
+        OdOrderItem firstItem = items.isEmpty() ? null : items.get(0);
+
+        QcRecord record = new QcRecord();
+        record.setDeptId(task.getDeptId());
+        record.setQcNo(codeGeneratorService.generate("QC_RECORD").getPreviewCode());
+        record.setSeqNo(1);
+        record.setTaskId(task.getId());
+        record.setQcType(request.getQcType() == null ? 2 : request.getQcType());
+        record.setOrderId(order.getId());
+        record.setProdPlanId(plan.getId());
+        record.setProcessStage(task.getProcessStage());
+        record.setStyleCode(firstItem == null ? null : firstItem.getStyleCode());
+        record.setColor(firstItem == null ? null : firstItem.getColor());
+        record.setSize(firstItem == null ? null : firstItem.getSize());
+        record.setQtyBatch(task.getQtyDone() == null ? value(task.getQtyPlan()) : task.getQtyDone());
+        record.setQtySample(sample);
+        record.setQtyPass(pass);
+        record.setQtyReject(reject);
+        record.setDefectRate(sample.signum() == 0 ? BigDecimal.ZERO : reject.divide(sample, 4, RoundingMode.HALF_UP));
+        record.setDefectCode(request.getDefectCode());
+        record.setDefectName(request.getDefectName());
+        record.setDefectLevel(request.getDefectLevel());
+        record.setDefectQty(request.getDefectQty() == null ? reject : value(request.getDefectQty()));
+        record.setHandle(request.getHandle() == null ? (result == 1 ? 1 : 2) : request.getHandle());
+        record.setResult(result);
+        record.setInspectorId(currentUserId());
+        record.setQcDate(StringUtils.hasText(request.getQcDate()) ? request.getQcDate() : LocalDate.now().toString());
+        record.setStatus(2);
+        record.setRemark(request.getRemark());
+        recordMapper.insert(record);
+
+        task.setQcStatus(result == 1 ? 2 : 3);
+        task.setQcType(record.getQcType());
+        task.setQcQtyCheck(value(task.getQcQtyCheck()).add(sample));
+        task.setQcQtyPass(value(task.getQcQtyPass()).add(pass));
+        task.setQcQtyReject(value(task.getQcQtyReject()).add(reject));
+        task.setQcInspectorId(currentUserId());
+        task.setQcLastDate(record.getQcDate());
+        taskMapper.updateById(task);
+
+        if (result != 1 && reject.signum() > 0) {
+            QcRepair repair = new QcRepair();
+            repair.setDeptId(task.getDeptId());
+            repair.setRepairNo(codeGeneratorService.generate("QC_REPAIR").getPreviewCode());
+            repair.setQcRecordId(record.getId());
+            repair.setSourceSeqNo(record.getSeqNo());
+            repair.setOrderId(order.getId());
+            repair.setProdPlanId(plan.getId());
+            repair.setStyleCode(record.getStyleCode());
+            repair.setColor(record.getColor());
+            repair.setSize(record.getSize());
+            repair.setQty(reject);
+            repair.setReason(StringUtils.hasText(record.getDefectName()) ? record.getDefectName() : "质检不合格返修");
+            repair.setRepairStage(task.getProcessStage());
+            repair.setRepairDeptId(task.getDeptId());
+            repair.setStatus(1);
+            repair.setRecheckResult(0);
+            repair.setRemark(request.getRemark());
+            repairMapper.insert(repair);
+        }
+        if (result == 1 && (task.getProcessStage() != null && task.getProcessStage() >= 5)) {
+            inboundFinishedGoods(record, order, firstItem, request.getWarehouseId());
+        }
+        return record;
+    }
+
+    @Transactional
+    public QcRepair processRepair(Long repairId, QcRepairRequest request) {
+        QcRepair repair = repairMapper.selectById(repairId);
+        if (repair == null) throw new BusinessValidationException("返修单不存在");
+        if (!dataScopeService.canAccess(repair)) throw new ForbiddenException("无权处理该返修单");
+        if (request == null) throw new BusinessValidationException("返修处理参数不能为空");
+        if (request.getWorkerId() != null) repair.setWorkerId(request.getWorkerId());
+        if (StringUtils.hasText(request.getStartDate())) repair.setStartDate(request.getStartDate());
+        if (StringUtils.hasText(request.getEndDate())) repair.setEndDate(request.getEndDate());
+        if (request.getRecheckResult() != null && request.getRecheckResult() > 0) {
+            repair.setRecheckResult(request.getRecheckResult());
+            repair.setStatus(request.getRecheckResult() == 1 ? 3 : 4);
+        } else {
+            repair.setStatus(2);
+        }
+        if (StringUtils.hasText(request.getRemark())) repair.setRemark(request.getRemark());
+        repairMapper.updateById(repair);
+        return repair;
+    }
+
+    private void inboundFinishedGoods(QcRecord record, OdOrder order, OdOrderItem item, Long warehouseId) {
+        if (item == null || item.getStyleId() == null) return;
+        Long finalWarehouseId = warehouseId;
+        if (finalWarehouseId == null) {
+            StWarehouse warehouse = warehouseMapper.selectOne(new QueryWrapper<StWarehouse>()
+                    .eq("wh_type", 3).eq("status", 1).eq("is_del", 0).orderByAsc("warehouse_id").last("LIMIT 1"));
+            finalWarehouseId = warehouse == null ? null : warehouse.getId();
+        }
+        if (finalWarehouseId == null) {
+            log.warn("[QC][INBOUND_SKIP] no active warehouse orderId={}", order.getId());
+            return;
+        }
+        String flowNo = codeGeneratorService.generate("STOCK_FLOW").getPreviewCode();
+        StFlow flow = new StFlow();
+        flow.setDeptId(record.getDeptId());
+        flow.setFlowNo(flowNo);
+        flow.setSeqNo(1);
+        flow.setDirection(1);
+        flow.setBizType(2);
+        flow.setWarehouseId(finalWarehouseId);
+        flow.setItemType(2);
+        flow.setItemId(item.getStyleId());
+        flow.setItemCode(item.getStyleCode());
+        flow.setItemName(item.getStyleCode());
+        flow.setColor(item.getColor());
+        flow.setSize(item.getSize());
+        flow.setQty(record.getQtyPass());
+        flow.setSourceType(2);
+        flow.setSourceNo(record.getQcNo());
+        flow.setFlowDate(record.getQcDate());
+        flow.setOperatorId(currentUserId());
+        flow.setStatus(0);
+        flow.setRemark("质检合格成品入库");
+        flowMapper.insert(flow);
+        flowService.confirm(flowNo);
+    }
+
+    private BigDecimal value(BigDecimal amount) {
+        return amount == null ? BigDecimal.ZERO : amount;
+    }
+
+    private Long currentUserId() {
+        LoginUserContext.LoginUser user = LoginUserContext.get();
+        return user == null ? null : user.id();
+    }
+}
