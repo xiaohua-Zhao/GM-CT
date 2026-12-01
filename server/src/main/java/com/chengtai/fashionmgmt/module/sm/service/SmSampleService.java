@@ -1,13 +1,12 @@
 package com.chengtai.fashionmgmt.module.sm.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.ColumnNames;
 import com.chengtai.fashionmgmt.common.Constants;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
@@ -41,7 +40,6 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-
 /** 样衣业务服务：样衣登记、寄出、客户确认和订单放行。 */
 @Slf4j
 @Service
@@ -67,7 +65,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         validate(request);
         // 样衣编号一律后台生成，忽略客户端传入值。
         request.setSampleNo(codeGeneratorService.generate("SAMPLE").getPreviewCode());
-        if (count(new QueryWrapper<SmSample>().eq("sample_no", request.getSampleNo()).eq("is_del", 0)) > 0) {
+        if (mapper.countBySampleNo(request.getSampleNo(), null) > 0) {
             throw new BusinessValidationException("样衣编号已存在：" + request.getSampleNo());
         }
         boolean success = save(request);
@@ -96,32 +94,21 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
 
     /** 查询允许创建样衣的订单：评审通过、未关闭。 */
     public List<OdOrder> eligibleOrders(String keyword) {
-        QueryWrapper<OdOrder> query = new QueryWrapper<>();
-        query.eq("is_del", 0).eq("review_result", 1).eq("status", 2).orderByDesc("created_at").last("LIMIT 200");
-        if (StringUtils.hasText(keyword)) {
-            String value = keyword.trim();
-            query.and(wrapper -> wrapper.like("order_no", value)
-                    .or().like("contract_no", value)
-                    .or().apply("/* 支持按客户单位名称搜索：先模糊匹配单位表，再用 unit_id 归属过滤（忽略已删除单位） */ unit_id IN (SELECT unit_id FROM ct_gm.t_sys_unit WHERE unit_name LIKE CONCAT('%', {0}, '%') AND is_del=0)", value));
-        }
-        return orderMapper.selectList(query);
+        return orderMapper.listEligibleForSample(StringUtils.hasText(keyword) ? keyword.trim() : null);
     }
 
     /** 分页查询样衣并补充订单和客户信息。 */
     @Override
     public IPage<SmSample> page(long current, long size, String keyword, String keywordColumn) {
-        QueryWrapper<SmSample> query = new QueryWrapper<>();
-        query.eq("is_del", 0);
-        if (StringUtils.hasText(keyword)) query.like(keywordColumn, keyword.trim());
-        query.orderByDesc("created_at");
-        IPage<SmSample> page = mapper.selectPage(new Page<>(current, size), query);
+        IPage<SmSample> page = mapper.pageSamples(new Page<>(current, size),
+                StringUtils.hasText(keyword) ? keyword.trim() : null, ColumnNames.check(keywordColumn));
         page.getRecords().forEach(this::fillCustomerInfo);
         return page;
     }
 
     /** 查询样衣已上传的附件。 */
     public List<SysAttach> attachments(Long sampleId) {
-        return attachMapper.selectList(new QueryWrapper<SysAttach>().eq("biz_type", Constants.BizType.SAMPLE).eq("biz_id", sampleId).eq("is_del", 0).orderByDesc("version_no").orderByDesc("created_at"));
+        return attachMapper.listByBiz(Constants.BizType.SAMPLE, sampleId);
     }
 
     /** 删除样衣附件，采用逻辑删除并保留版本历史。 */
@@ -129,9 +116,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
     public boolean deleteAttachment(Long sampleId, Long attachId) {
         SmSample sample = getById(sampleId);
         if (sample == null) throw new BusinessValidationException("样衣不存在");
-        int affected = attachMapper.update(null, new UpdateWrapper<SysAttach>()
-                .eq("attach_id", attachId).eq("biz_type", Constants.BizType.SAMPLE).eq("biz_id", sampleId).eq("is_del", 0)
-                .set("is_del", 1).set("updated_at", LocalDateTime.now()));
+        int affected = attachMapper.logicalDelete(attachId, Constants.BizType.SAMPLE, sampleId);
         if (affected == 0) throw new BusinessValidationException("附件不存在或已删除");
         writeLog(sample, 5, "删除样衣附件 #" + attachId);
         return true;
@@ -149,9 +134,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
                 .toList();
         if (validRequests.isEmpty()) throw new BusinessValidationException("附件地址不能为空");
         // 版本号基于全部历史记录（含已删除附件）递增，确保删除附件后版本号不会回退或被复用。
-        SysAttach latest = attachMapper.selectOne(new QueryWrapper<SysAttach>()
-                .eq("biz_type", Constants.BizType.SAMPLE).eq("biz_id", sampleId)
-                .orderByDesc("version_no").last("LIMIT 1"));
+        SysAttach latest = attachMapper.findLatestVersion(Constants.BizType.SAMPLE, sampleId);
         int versionNo = latest == null || latest.getVersionNo() == null ? 1 : latest.getVersionNo() + 1;
         for (SmSampleAttachmentRequest request : validRequests) {
             SysAttach attach = new SysAttach();
@@ -181,11 +164,11 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         if (!Objects.equals(sample.getStatus(), 1) && !Objects.equals(sample.getStatus(), 5)) {
             throw new BusinessValidationException("只有待制作或待修正样衣可以标记已制作");
         }
-        Long existing = attachMapper.selectCount(new QueryWrapper<SysAttach>().eq("biz_type", Constants.BizType.SAMPLE).eq("biz_id", sampleId).eq("is_del", 0));
-        if ((existing == null || existing == 0) && (request == null || !StringUtils.hasText(request.getFileUrl()))) {
+        int existing = attachMapper.countByBiz(Constants.BizType.SAMPLE, sampleId);
+        if (existing == 0 && (request == null || !StringUtils.hasText(request.getFileUrl()))) {
             throw new BusinessValidationException("请先上传样衣附件");
         }
-        if ((existing == null || existing == 0) && request != null && StringUtils.hasText(request.getFileUrl())) {
+        if (existing == 0 && request != null && StringUtils.hasText(request.getFileUrl())) {
             SmSampleAttachmentRequest attachment = new SmSampleAttachmentRequest();
             attachment.setFileName(request.getFileName()); attachment.setFileUrl(request.getFileUrl());
             attachment.setFileSize(request.getFileSize()); attachment.setMimeType(request.getMimeType());
@@ -260,9 +243,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
 
     /** 查询样衣跟单记录。 */
     private boolean allLatestSamplesConfirmed(Long orderId) {
-        List<SmSample> samples = mapper.selectList(new QueryWrapper<SmSample>()
-                .eq("order_id", orderId).eq("is_del", 0)
-                .orderByDesc("round_no").orderByDesc("created_at"));
+        List<SmSample> samples = mapper.listByOrderId(orderId);
         if (samples.isEmpty()) return false;
         Map<Long, SmSample> latestByStyle = new LinkedHashMap<>();
         for (SmSample item : samples) {
@@ -272,7 +253,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
     }
 
     public List<SmSampleLog> logs(Long sampleId) {
-        return logMapper.selectList(new QueryWrapper<SmSampleLog>().eq("sample_id", sampleId).eq("is_del", 0).orderByDesc("log_time"));
+        return logMapper.listBySampleId(sampleId);
     }
 
     /** 补齐样衣默认值。 */
@@ -308,9 +289,8 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
             throw new BusinessValidationException("订单不存在或尚未评审通过");
         }
         if (!Objects.equals(order.getStatus(), 2) && !Objects.equals(order.getStatus(), 10)) throw new BusinessValidationException("订单当前状态不能维护样衣");
-        Long count = orderItemMapper.selectCount(new QueryWrapper<OdOrderItem>()
-                .eq("order_id", sample.getOrderId()).eq("style_id", sample.getStyleId()).eq("is_del", 0));
-        if (count == null || count == 0) throw new BusinessValidationException("所选款式不属于该订单明细");
+        int count = orderItemMapper.countByOrderAndStyle(sample.getOrderId(), sample.getStyleId());
+        if (count == 0) throw new BusinessValidationException("所选款式不属于该订单明细");
     }
 
     /** 写样衣跟单记录。 */

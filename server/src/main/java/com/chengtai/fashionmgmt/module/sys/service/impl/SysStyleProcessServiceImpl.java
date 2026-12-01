@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.sys.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.module.sys.entity.SysStyleProcess;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysStyleProcessMapper;
@@ -21,9 +20,6 @@ public class SysStyleProcessServiceImpl extends AbstractBaseService<SysStyleProc
      */
     @Override
     public List<SysStyleProcess> listByStyle(Long styleId) {
-        QueryWrapper<SysStyleProcess> query = new QueryWrapper<>();
-        query.eq("style_id", styleId).eq("is_del", 0)
-                .orderByAsc("seq_no").orderByAsc("style_process_id");
-        return list(query);
+        return baseMapper.listByStyle(styleId);
     }
 }

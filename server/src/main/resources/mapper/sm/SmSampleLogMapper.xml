@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.sm.mapper.SmSampleLogMapper">
+    <!--
+        【模块】样衣管理（sm）跟单记录
+        【表】t_sm_sample_log
+        【主键】sample_log_id，查询别名固定为 l
+    -->
+
+    <!-- 【公共列】跟单记录全字段，别名 l，主键别名为 id。 -->
+    <sql id="LogColumns">
+        l.sample_log_id AS id,
+        l.dept_id,
+        l.sample_id,
+        l.log_time,
+        l.action_type,
+        l.content,
+        l.operator_id,
+        l.attach_url,
+        l.remark,
+        l.created_at,
+        l.updated_at,
+        l.created_by,
+        l.is_del
+    </sql>
+
+    <!-- 用途：按样衣 ID 取全部未删除跟单记录，按记录时间倒序。 -->
+    <select id="listBySampleId" resultType="com.chengtai.fashionmgmt.module.sm.entity.SmSampleLog">
+        SELECT
+        <include refid="LogColumns"/>
+        FROM ct_gm.t_sm_sample_log l
+        WHERE l.is_del = 0
+          AND l.sample_id = #{sampleId}
+        ORDER BY l.log_time DESC, l.sample_log_id DESC
+    </select>
+</mapper>

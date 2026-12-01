@@ -61,4 +61,60 @@
         WHERE prod_plan_id = #{prodPlanId}
           AND qty_done = 0
     </delete>
+
+    <!--
+        ==================== 公共查询片段 ====================
+    -->
+
+    <!-- 【公共列】计划工序行全字段，表别名固定为 p，主键别名为 id（resultType 自动映射依赖 id 映射主键）。 -->
+    <sql id="PlanProcessColumns">
+        p.plan_process_id AS id,
+        p.prod_plan_id,
+        p.order_id,
+        p.process_stage,
+        p.seq_no,
+        p.process_id,
+        p.style_process_id,
+        p.process_name,
+        p.qty_plan,
+        p.qty_done,
+        p.price,
+        p.status,
+        p.reject_reason,
+        p.reject_at,
+        p.remark,
+        p.created_at,
+        p.updated_at,
+        p.created_by,
+        p.is_del
+    </sql>
+
+    <!-- 用途：按生产计划取工序行，按工序顺序、主键升序（计划工序清单与进度拼装共用此口径）。 -->
+    <select id="listByPlanId" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlPlanProcess">
+        SELECT
+        <include refid="PlanProcessColumns"/>
+        FROM ct_gm.t_pl_plan_process p
+        WHERE p.prod_plan_id = #{prodPlanId}
+          AND p.is_del = 0
+        ORDER BY p.seq_no ASC, p.plan_process_id ASC
+    </select>
+
+    <!-- 用途：按生产计划 + 工序阶段取工序行，供驳回前报工进度校验（阶段为业务精确匹配，等值）。 -->
+    <select id="listByPlanStage" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlPlanProcess">
+        SELECT
+        <include refid="PlanProcessColumns"/>
+        FROM ct_gm.t_pl_plan_process p
+        WHERE p.prod_plan_id = #{prodPlanId}
+          AND p.process_stage = #{processStage}
+          AND p.is_del = 0
+        ORDER BY p.seq_no ASC, p.plan_process_id ASC
+    </select>
+
+    <!-- 用途：存在性计数校验 —— 计划下是否已有有效工序行，返回条数（COUNT(1)）。 -->
+    <select id="countByPlanId" resultType="int">
+        SELECT COUNT(1)
+        FROM ct_gm.t_pl_plan_process p
+        WHERE p.prod_plan_id = #{prodPlanId}
+          AND p.is_del = 0
+    </select>
 </mapper>

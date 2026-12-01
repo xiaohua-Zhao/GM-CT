@@ -1,12 +1,12 @@
 package com.chengtai.fashionmgmt.module.ms.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.ColumnNames;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.ms.entity.MsOrder;
 import com.chengtai.fashionmgmt.module.ms.entity.MsOrderItem;
@@ -83,10 +83,7 @@ public class MsOrderItemServiceImpl extends AbstractBaseService<MsOrderItemMappe
      */
     @Override
     public List<MsOrderItem> listByMsOrderId(Long msOrderId) {
-        return mapper.selectList(new QueryWrapper<MsOrderItem>()
-                .eq("ms_order_id", msOrderId)
-                .eq("is_del", 0)
-                .orderByAsc("seq_no"));
+        return mapper.listByMsOrderId(msOrderId);
     }
 
     /**
@@ -94,13 +91,8 @@ public class MsOrderItemServiceImpl extends AbstractBaseService<MsOrderItemMappe
      */
     @Override
     public IPage<MsOrderItem> page(long current, long size, String keyword, String keywordColumn) {
-        QueryWrapper<MsOrderItem> query = new QueryWrapper<>();
-        query.eq("is_del", 0);
-        if (StringUtils.hasText(keyword)) {
-            query.like(keywordColumn, keyword.trim());
-        }
-        query.orderByDesc("created_at");
-        return page(new Page<>(current, size), query);
+        return mapper.pageItems(new Page<>(current, size), StringUtils.hasText(keyword) ? keyword.trim() : null,
+                ColumnNames.check(keywordColumn));
     }
 
     /**
@@ -111,9 +103,7 @@ public class MsOrderItemServiceImpl extends AbstractBaseService<MsOrderItemMappe
         if (id == null) {
             return null;
         }
-        return mapper.selectOne(new QueryWrapper<MsOrderItem>()
-                .eq("ms_order_item_id", id)
-                .eq("is_del", 0));
+        return mapper.findByIdForBusiness(id);
     }
 
     /**

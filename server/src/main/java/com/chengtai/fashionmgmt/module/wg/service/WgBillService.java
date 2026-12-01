@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.wg.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
@@ -62,8 +61,7 @@ public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
             }
             BigDecimal qty = toDecimal(row.get("qty_total"));
             BigDecimal piece = toDecimal(row.get("amount_piece")).setScale(2, RoundingMode.HALF_UP);
-            WgBill bill = billMapper.selectOne(new QueryWrapper<WgBill>()
-                    .eq("staff_id", staffId).eq("period", period).eq("is_del", 0).last("LIMIT 1"));
+            WgBill bill = billMapper.selectActiveByStaffPeriod(staffId, period);
             if (bill != null && (toDecimal(bill.getPaidAmount()).signum() > 0 || bill.getPayDate() != null)) {
                 log.info("[WG_BILL][GENERATE][SKIP] 已发放 staffId={} period={}", staffId, period);
                 continue;

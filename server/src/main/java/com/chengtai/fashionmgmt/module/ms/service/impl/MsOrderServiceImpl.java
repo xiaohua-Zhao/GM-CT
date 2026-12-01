@@ -1,12 +1,12 @@
 package com.chengtai.fashionmgmt.module.ms.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.ColumnNames;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.ms.entity.MsOrder;
@@ -81,13 +81,8 @@ public class MsOrderServiceImpl extends AbstractBaseService<MsOrderMapper, MsOrd
      */
     @Override
     public IPage<MsOrder> page(long current, long size, String keyword, String keywordColumn) {
-        QueryWrapper<MsOrder> query = new QueryWrapper<>();
-        query.eq("is_del", 0);
-        if (StringUtils.hasText(keyword)) {
-            query.like(keywordColumn, keyword.trim());
-        }
-        query.orderByDesc("created_at");
-        return page(new Page<>(current, size), query);
+        return mapper.pageOrders(new Page<>(current, size), StringUtils.hasText(keyword) ? keyword.trim() : null,
+                ColumnNames.check(keywordColumn));
     }
 
     /**
@@ -98,7 +93,7 @@ public class MsOrderServiceImpl extends AbstractBaseService<MsOrderMapper, MsOrd
         if (id == null) {
             return null;
         }
-        return mapper.selectOne(new QueryWrapper<MsOrder>().eq("ms_order_id", id).eq("is_del", 0));
+        return mapper.findByIdForBusiness(id);
     }
 
     /**

@@ -78,10 +78,34 @@
         WHERE fin_invoice_id = #{entity.id}
           AND is_del = 0
     </update>
-    <!-- 用途：发票号唯一性校验，编辑时用 excludeId 排除自身。 -->
+    <!-- 用途：发票号唯一性校验，编辑时用 excludeId 排除自身（唯一性判断走等值，不做模糊）。 -->
     <select id="countByInvoiceNo" resultType="int">
-        SELECT COUNT(*) FROM ct_gm.t_fin_invoice WHERE
+        SELECT COUNT(1) FROM ct_gm.t_fin_invoice WHERE
         invoice_no=#{invoiceNo} AND is_del=0
         <if test="excludeId != null">AND fin_invoice_id != #{excludeId}</if>
+    </select>
+
+    <!-- 用途：按订单 ID 取关联发票，排除逻辑删除，主键升序保持稳定顺序。 -->
+    <select id="listByOrderId" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinInvoice">
+        SELECT fin_invoice_id, dept_id, invoice_no, invoice_type, invoice_kind, invoice_title, tax_no,
+               partner_type, partner_id, partner_name, order_id, order_no, po_id, po_no,
+               fin_settle_id, fin_flow_id, amount, tax_rate, tax_amount, total_amount,
+               invoice_date, status, remark, created_at, updated_at, created_by, is_del
+        FROM ct_gm.t_fin_invoice
+        WHERE order_id = #{orderId}
+          AND is_del = 0
+        ORDER BY fin_invoice_id ASC
+    </select>
+
+    <!-- 用途：按采购单 ID 取关联发票，排除逻辑删除，主键升序保持稳定顺序。 -->
+    <select id="listByPoId" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinInvoice">
+        SELECT fin_invoice_id, dept_id, invoice_no, invoice_type, invoice_kind, invoice_title, tax_no,
+               partner_type, partner_id, partner_name, order_id, order_no, po_id, po_no,
+               fin_settle_id, fin_flow_id, amount, tax_rate, tax_amount, total_amount,
+               invoice_date, status, remark, created_at, updated_at, created_by, is_del
+        FROM ct_gm.t_fin_invoice
+        WHERE po_id = #{poId}
+          AND is_del = 0
+        ORDER BY fin_invoice_id ASC
     </select>
 </mapper>

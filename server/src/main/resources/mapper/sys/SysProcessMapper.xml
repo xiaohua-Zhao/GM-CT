@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.sys.mapper.SysProcessMapper">
+    <!--
+        【模块】系统（sys）工序字典
+        【表】t_sys_process
+        【主键】process_id，查询别名固定为 p
+        【说明】工序归类到六大工序阶段（1 裁剪 / 2 缝制 / 3 剪线 / 4 整烫 / 5 包装 / 6 质检）的
+                匹配口径集中在本文件的 findBasePriceByStage 里：先按 process_type 归类，
+                工序类型没维护时用名称兜底；与 Java 侧 matchStage() 的口径一致。
+    -->
+
+    <!-- 【公共列】工序字典全字段，别名 p，主键别名为 id。 -->
+    <sql id="ProcessColumns">
+        p.process_id AS id,
+        p.process_code,
+        p.process_name,
+        p.process_type,
+        p.base_price,
+        p.std_minute,
+        p.status,
+        p.remark,
+        p.created_at,
+        p.updated_at
+    </sql>
+
+    <!-- 用途：取该工序阶段的基础单价（status=1 且基础价 &gt; 0 的第一条，按主键升序）。
+         阶段条件全部下推到 SQL，避免把整张启用工序表拉回内存逐行匹配。 -->
+    <select id="findBasePriceByStage" resultType="java.math.BigDecimal">
+        SELECT p.base_price
+        FROM ct_gm.t_sys_process p
+        WHERE p.is_del = 0
+          AND p.status = 1
+          AND p.base_price &gt; 0
+        <choose>
+            <when test="stage == 1">
+                AND (p.process_type = 1 OR p.process_name LIKE CONCAT('%', '裁剪', '%') OR p.process_name LIKE CONCAT('%', '裁床', '%'))
+            </when>
+            <when test="stage == 2">
+                AND (p.process_type IN (2, 3) OR p.process_name LIKE CONCAT('%', '缝', '%') OR p.process_name LIKE CONCAT('%', '锁边', '%'))
+            </when>
+            <when test="stage == 3">
+                AND (p.process_name LIKE CONCAT('%', '剪线', '%') OR p.process_name LIKE CONCAT('%', '修线', '%'))
+            </when>
+            <when test="stage == 4">
+                AND (p.process_type = 4 OR p.process_name LIKE CONCAT('%', '烫', '%'))
+            </when>
+            <when test="stage == 5">
+                AND (p.process_type = 5 OR p.process_name LIKE CONCAT('%', '包装', '%'))
+            </when>
+            <when test="stage == 6">
+                AND (p.process_type = 6 OR p.process_name LIKE CONCAT('%', '质检', '%') OR p.process_name LIKE CONCAT('%', '检验', '%'))
+            </when>
+            <otherwise>
+                AND 1 = 0
+            </otherwise>
+        </choose>
+        ORDER BY p.process_id ASC
+        LIMIT 1
+    </select>
+</mapper>

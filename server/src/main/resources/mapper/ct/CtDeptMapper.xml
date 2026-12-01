@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper">
+    <!--
+        【模块】基础组织（ct）
+        【表】t_ct_dept（主键 dept_id，别名 id）
+        【状态】status 1 启用 / 0 停用
+        【说明】只提供业务侧真正需要的取数：订单与生产计划按部门编码/名称解析归属部门，一律要求未删除、只取一条。
+    -->
+
+    <!-- 【公共列】部门全字段，表别名固定为 d，主键别名为 id（resultType 自动映射依赖 id）。 -->
+    <sql id="DeptColumns">
+        d.dept_id AS id,
+        d.dept_code,
+        d.dept_name,
+        d.short_name,
+        d.parent_id,
+        d.dept_path,
+        d.dept_level,
+        d.leader_staff_id,
+        d.status,
+        d.effective_date,
+        d.expire_date,
+        d.sort_no,
+        d.remark,
+        d.created_at,
+        d.updated_at,
+        d.created_by,
+        d.is_del
+    </sql>
+
+    <!--
+        用途：按部门编码取一个未删除的部门（订单/生产计划解析「生产部」「车间组」）。
+        部门编码在这里是「按业务唯一键精确取一条」，必须等值：改模糊会让 D1 命中 D1-01/D1-02 等车间组，归属部门直接错。
+    -->
+    <select id="selectActiveByCode" resultType="com.chengtai.fashionmgmt.module.ct.entity.CtDept">
+        SELECT
+        <include refid="DeptColumns"/>
+        FROM ct_gm.t_ct_dept d
+        WHERE d.dept_code = #{deptCode}
+          AND d.is_del = 0
+        ORDER BY d.dept_id ASC
+        LIMIT 1
+    </select>
+
+    <!--
+        用途：按部门名称取一个未删除的部门（编码没维护时按「生产部」兜底）。
+        名称同属「精确取一条」，保留等值。
+    -->
+    <select id="selectActiveByName" resultType="com.chengtai.fashionmgmt.module.ct.entity.CtDept">
+        SELECT
+        <include refid="DeptColumns"/>
+        FROM ct_gm.t_ct_dept d
+        WHERE d.dept_name = #{deptName}
+          AND d.is_del = 0
+        ORDER BY d.dept_id ASC
+        LIMIT 1
+    </select>
+
+    <!-- 用途：按主键取未删除部门。 -->
+    <select id="selectActiveById" resultType="com.chengtai.fashionmgmt.module.ct.entity.CtDept">
+        SELECT
+        <include refid="DeptColumns"/>
+        FROM ct_gm.t_ct_dept d
+        WHERE d.dept_id = #{deptId}
+          AND d.is_del = 0
+        LIMIT 1
+    </select>
+</mapper>

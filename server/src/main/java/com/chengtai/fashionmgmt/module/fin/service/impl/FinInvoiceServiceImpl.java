@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.fin.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
@@ -65,19 +64,19 @@ public class FinInvoiceServiceImpl extends AbstractBaseService<FinInvoiceMapper,
     }
 
     /**
-     * 按订单 ID 查询发票列表。
+     * 按订单 ID 查询发票列表，走自定义 SQL（排除逻辑删除）。
      */
     @Override
     public List<FinInvoice> listByOrderId(Long orderId) {
-        return list(new LambdaQueryWrapper<FinInvoice>().eq(FinInvoice::getOrderId, orderId));
+        return mapper.listByOrderId(orderId);
     }
 
     /**
-     * 按采购订单 ID 查询发票列表。
+     * 按采购订单 ID 查询发票列表，走自定义 SQL（排除逻辑删除）。
      */
     @Override
     public List<FinInvoice> listByPurchaseOrderId(Long poId) {
-        return list(new LambdaQueryWrapper<FinInvoice>().eq(FinInvoice::getPoId, poId));
+        return mapper.listByPoId(poId);
     }
 
     /** 填充默认值并重新计算当前模块的业务金额和汇总字段。 */

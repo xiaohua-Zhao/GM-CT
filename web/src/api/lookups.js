@@ -103,11 +103,25 @@ export async function loadLookupData(key) {
   return payload?.data?.records || []
 }
 
+// 关联记录按 ID 建一次索引缓存，避免表格每行每列都在数组里线性查找。
+// 一个 1000 条关联数据的下拉，在 50 行 × 5 列的表格里原本要比较 25 万次，现在是一次建表后 O(1) 命中。
+const idIndexCache = new WeakMap()
+
+function indexById(records) {
+  let index = idIndexCache.get(records)
+  if (!index) {
+    index = new Map()
+    records.forEach(record => index.set(String(record.id), record))
+    idIndexCache.set(records, index)
+  }
+  return index
+}
+
 // 按记录 ID 查找并格式化关联数据展示文本。
 export function lookupLabel(key, records, value) {
   if (value === null || value === undefined || value === '') return '—'
   if (Number(value) === 0) return '未指定'
-  const record = (records || []).find(item => String(item.id) === String(value))
+  const record = indexById(records || []).get(String(value))
   if (!record) return '#' + value
   const definition = lookupDefinitions[key]
   return definition ? definition.label(record) : String(value)

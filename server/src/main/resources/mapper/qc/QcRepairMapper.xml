@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.qc.mapper.QcRepairMapper">
+    <!--
+        【模块】生产质检（qc）返修单
+        【表】t_qc_repair
+        【主键】qc_repair_id，查询别名固定为 r
+    -->
+
+    <!-- 【公共列】返修单全字段，别名 r，主键别名为 id。 -->
+    <sql id="RepairColumns">
+        r.qc_repair_id AS id,
+        r.dept_id,
+        r.repair_no,
+        r.qc_record_id,
+        r.source_seq_no,
+        r.order_id,
+        r.prod_plan_id,
+        r.style_code,
+        r.color,
+        r.size,
+        r.qty,
+        r.reason,
+        r.repair_stage,
+        r.repair_dept_id,
+        r.worker_id,
+        r.start_date,
+        r.end_date,
+        r.recheck_result,
+        r.status,
+        r.remark,
+        r.created_at,
+        r.updated_at,
+        r.created_by,
+        r.is_del
+    </sql>
+
+    <!-- 用途：按质检记录 ID 取该记录产生的全部返修单（整单取数，须等值匹配），按主键升序。 -->
+    <select id="listByRecordId" resultType="com.chengtai.fashionmgmt.module.qc.entity.QcRepair">
+        SELECT
+        <include refid="RepairColumns"/>
+        FROM ct_gm.t_qc_repair r
+        WHERE r.is_del = 0
+          AND r.qc_record_id = #{recordId}
+        ORDER BY r.qc_repair_id ASC
+    </select>
+</mapper>

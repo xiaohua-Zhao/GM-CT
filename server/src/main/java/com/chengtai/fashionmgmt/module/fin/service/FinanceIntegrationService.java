@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.fin.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.fin.entity.FinFlow;
@@ -39,9 +38,9 @@ public class FinanceIntegrationService {
                 "AP:PURCHASE:" + poId + ":" + sourceNo, deptId, bizDate, amount, 2);
     }
 
+    /** 按业务幂等键取已生成的流水，走自定义 SQL（唯一命中，等值匹配）。 */
     public FinFlow findByBusinessKey(String businessKey) {
-        return flowMapper.selectOne(new QueryWrapper<FinFlow>()
-                .eq("business_key", businessKey).eq("is_del", 0).last("LIMIT 1"));
+        return flowMapper.findByBusinessKey(businessKey);
     }
 
     private FinFlow createBusinessFlow(int flowType, int partnerType, Long partnerId, String partnerName,

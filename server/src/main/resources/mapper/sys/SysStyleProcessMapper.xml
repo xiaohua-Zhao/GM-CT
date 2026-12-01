@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.sys.mapper.SysStyleProcessMapper">
+    <!--
+        【模块】系统（sys）款式工序
+        【表】t_sys_style_process
+        【主键】style_process_id，查询别名固定为 sp
+    -->
+
+    <!-- 【公共列】款式工序全字段，别名 sp，主键别名为 id。 -->
+    <sql id="StyleProcessColumns">
+        sp.style_process_id AS id,
+        sp.style_id,
+        sp.process_id,
+        sp.process_name,
+        sp.seq_no,
+        sp.std_minute,
+        sp.piece_price,
+        sp.difficulty_rate,
+        sp.is_outsource,
+        sp.eff_date,
+        sp.status,
+        sp.remark,
+        sp.created_at,
+        sp.updated_at
+    </sql>
+
+    <!-- 用途：按款式取有效工序行，按工序顺序、主键升序。 -->
+    <select id="listByStyle" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysStyleProcess">
+        SELECT
+        <include refid="StyleProcessColumns"/>
+        FROM ct_gm.t_sys_style_process sp
+        WHERE sp.is_del = 0
+          AND sp.style_id = #{styleId}
+        ORDER BY sp.seq_no ASC, sp.style_process_id ASC
+    </select>
+</mapper>

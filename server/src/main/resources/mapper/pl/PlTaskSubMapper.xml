@@ -25,4 +25,46 @@
         WHERE sub_id = #{subId}
           AND is_del = 0
     </update>
+
+    <!--
+        ==================== 公共查询片段 ====================
+    -->
+
+    <!-- 【公共列】小工序任务全字段，表别名固定为 s，主键别名为 id（resultType 自动映射依赖 id 映射主键）。 -->
+    <sql id="TaskSubColumns">
+        s.sub_id AS id,
+        s.task_id,
+        s.prod_plan_id,
+        s.style_process_id,
+        s.sub_seq,
+        s.sub_name,
+        s.process_stage,
+        s.qty_plan,
+        s.qty_done,
+        s.price,
+        s.status,
+        s.remark,
+        s.created_at,
+        s.updated_at,
+        s.created_by,
+        s.is_del
+    </sql>
+
+    <!-- 用途：按工序任务取小工序行，按小工序序号、主键升序（进度拼装链路使用）。 -->
+    <select id="listByTaskId" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlTaskSub">
+        SELECT
+        <include refid="TaskSubColumns"/>
+        FROM ct_gm.t_pl_task_sub s
+        WHERE s.task_id = #{taskId}
+          AND s.is_del = 0
+        ORDER BY s.sub_seq ASC, s.sub_id ASC
+    </select>
+
+    <!-- 用途：存在性计数校验 —— 任务下是否已有有效小工序行，返回条数（COUNT(1)）。 -->
+    <select id="countByTaskId" resultType="int">
+        SELECT COUNT(1)
+        FROM ct_gm.t_pl_task_sub s
+        WHERE s.task_id = #{taskId}
+          AND s.is_del = 0
+    </select>
 </mapper>

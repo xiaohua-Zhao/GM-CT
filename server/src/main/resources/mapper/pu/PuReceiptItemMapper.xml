@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.pu.mapper.PuReceiptItemMapper">
+    <!--
+        【模块】采购到货（pu）明细行
+        【表】t_pu_receipt_item
+        【主键】receipt_item_id，查询别名固定为 ri
+    -->
+
+    <!-- 【公共列】采购到货明细全字段，别名 ri，主键别名为 id。 -->
+    <sql id="ReceiptItemColumns">
+        ri.receipt_item_id AS id,
+        ri.dept_id,
+        ri.receipt_id,
+        ri.po_item_id,
+        ri.material_id,
+        ri.qty,
+        ri.qty_pass,
+        ri.qty_reject,
+        ri.price,
+        ri.amount,
+        ri.batch_no,
+        ri.remark,
+        ri.created_at,
+        ri.updated_at,
+        ri.created_by,
+        ri.is_del
+    </sql>
+
+    <!-- 用途：按到货单 ID 取全部未删除明细（整单取数，须等值匹配），按明细主键升序。 -->
+    <select id="listByReceiptId" resultType="com.chengtai.fashionmgmt.module.pu.entity.PuReceiptItem">
+        SELECT
+        <include refid="ReceiptItemColumns"/>
+        FROM ct_gm.t_pu_receipt_item ri
+        WHERE ri.is_del = 0
+          AND ri.receipt_id = #{receiptId}
+        ORDER BY ri.receipt_item_id ASC
+    </select>
+</mapper>

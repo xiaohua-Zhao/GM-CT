@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.wg.mapper.WgBillMapper">
+    <!--
+        【模块】工资单（wg）
+        【表】t_wg_bill（主键 bill_id，别名 id）
+        【状态】status 见 BizEnums.WageBillStatus；已发放以 paid_amount > 0 或 pay_date 非空判定。
+        【说明】生成与累计计件工资时按「员工 + 工资月份」幂等取一条，未删除才参与。
+    -->
+
+    <!-- 【公共列】工资单全字段，表别名固定为 b，主键别名为 id（resultType 自动映射依赖 id）。 -->
+    <sql id="BillColumns">
+        b.bill_id AS id,
+        b.dept_id,
+        b.bill_no,
+        b.period,
+        b.staff_id,
+        b.staff_category,
+        b.wage_type,
+        b.qty_total,
+        b.amount_piece,
+        b.amount_time,
+        b.attend_days,
+        b.bonus,
+        b.deduct,
+        b.amount_payable,
+        b.paid_amount,
+        b.pay_date,
+        b.leader_confirmed_by,
+        b.leader_confirmed_at,
+        b.labor_reviewed_by,
+        b.labor_reviewed_at,
+        b.submitted_to_finance_by,
+        b.submitted_to_finance_at,
+        b.finance_reviewed_by,
+        b.finance_reviewed_at,
+        b.approved_by,
+        b.approved_at,
+        b.pay_method,
+        b.payment_batch_id,
+        b.paid_by,
+        b.paid_at,
+        b.status,
+        b.remark,
+        b.created_at,
+        b.updated_at,
+        b.created_by,
+        b.is_del
+    </sql>
+
+    <!--
+        用途：按「员工 + 工资月份」取一张未删除工资单（按月汇总生成、报工累计计件时复用同一条）。
+        staff_id + period 是业务幂等键，保留等值：改模糊会把同月其他员工的工资单取出叠加工资。
+    -->
+    <select id="selectActiveByStaffPeriod" resultType="com.chengtai.fashionmgmt.module.wg.entity.WgBill">
+        SELECT
+        <include refid="BillColumns"/>
+        FROM ct_gm.t_wg_bill b
+        WHERE b.staff_id = #{staffId}
+          AND b.period = #{period}
+          AND b.is_del = 0
+        ORDER BY b.bill_id ASC
+        LIMIT 1
+    </select>
+</mapper>

@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /** 生产小工序任务持久层。 */
 @Mapper
@@ -18,4 +19,10 @@ public interface PlTaskSubMapper extends BaseMapper<PlTaskSub> {
     int updateDone(@Param("subId") Long subId,
                    @Param("qtyDone") BigDecimal qtyDone,
                    @Param("status") Integer status);
+
+    /** 按工序任务取小工序行，按小工序序号、主键升序。 */
+    List<PlTaskSub> listByTaskId(@Param("taskId") Long taskId);
+
+    /** 存在性计数：任务下有效小工序行条数。 */
+    int countByTaskId(@Param("taskId") Long taskId);
 }

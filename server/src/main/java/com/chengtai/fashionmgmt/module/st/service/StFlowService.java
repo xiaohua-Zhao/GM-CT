@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.st.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
@@ -53,9 +52,7 @@ public class StFlowService extends AbstractBaseService<StFlowMapper, StFlow> {
             throw new BusinessValidationException("出入库单号不能为空");
         }
         String no = flowNo.trim();
-        List<StFlow> rows = flowMapper.selectList(new LambdaQueryWrapper<StFlow>()
-                .eq(StFlow::getFlowNo, no)
-                .orderByAsc(StFlow::getSeqNo));
+        List<StFlow> rows = flowMapper.listByFlowNo(no);
         if (rows.isEmpty()) {
             throw new BusinessValidationException("出入库单不存在：" + no);
         }

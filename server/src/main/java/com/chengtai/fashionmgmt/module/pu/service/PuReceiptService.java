@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.pu.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.ForbiddenException;
@@ -53,8 +52,7 @@ public class PuReceiptService extends AbstractBaseService<PuReceiptMapper, PuRec
     private final DataScopeService dataScopeService;
 
     public List<PuReceiptItem> items(Long receiptId) {
-        return receiptItemMapper.selectList(new QueryWrapper<PuReceiptItem>()
-                .eq("receipt_id", receiptId).eq("is_del", 0).orderByAsc("receipt_item_id"));
+        return receiptItemMapper.listByReceiptId(receiptId);
     }
 
     @Transactional
@@ -179,8 +177,7 @@ public class PuReceiptService extends AbstractBaseService<PuReceiptMapper, PuRec
     }
 
     private void recalculatePurchaseProgress(PuOrder po) {
-        List<PuOrderItem> items = poItemMapper.selectList(new QueryWrapper<PuOrderItem>()
-                .eq("po_id", po.getId()).eq("is_del", 0));
+        List<PuOrderItem> items = poItemMapper.listByPoId(po.getId());
         BigDecimal totalReceived = items.stream().map(item -> value(item.getQtyReceived())).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalQty = items.stream().map(item -> value(item.getQty())).reduce(BigDecimal.ZERO, BigDecimal::add);
         po.setQtyReceived(totalReceived);

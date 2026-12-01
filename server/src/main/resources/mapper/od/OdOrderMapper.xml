@@ -9,6 +9,53 @@
                 每次状态变化由业务层调用 insertStatusLog 落日志，撤销驳回据此回退。
         【约定】order_no 由后台编码规则生成，前端不可手填。
     -->
+    <!--
+        ==================== 公共查询片段 ====================
+        单表查询统一 include OrderColumns；需要关联其他表时，另写一条带 LEFT JOIN 的语句，
+        不把关联塞进公共片段，避免单表查询被迫带上 JOIN。
+    -->
+
+    <!-- 【公共列】订单主表全字段，表别名固定为 o，主键别名为 id（resultType 自动映射依赖 id 映射主键）。 -->
+    <sql id="OrderColumns">
+        o.order_id AS id,
+        o.dept_id,
+        o.order_no,
+        o.order_type,
+        o.unit_id,
+        o.contract_no,
+        o.salesman_id,
+        o.order_date,
+        o.start_date,
+        o.delivery_date_plan,
+        o.delivery_date_act,
+        o.currency,
+        o.qty_total,
+        o.amount_total,
+        o.tax_rate,
+        o.amount_tax,
+        o.cost_plan,
+        o.cost_act,
+        o.deposit_amount,
+        o.pay_date_plan,
+        o.is_producible,
+        o.release_time,
+        o.status,
+        o.delay_days,
+        o.remark,
+        o.review_result,
+        o.review_by,
+        o.review_time,
+        o.close_reason_type,
+        o.close_reason,
+        o.close_by,
+        o.close_time,
+        o.audit_remark,
+        o.created_at,
+        o.updated_at,
+        o.created_by,
+        o.is_del
+    </sql>
+
     <!-- 用途：新增订单主表；order_no 由后台编码生成，status 初始值由业务层传入。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
         INSERT INTO ct_gm.t_od_order(dept_id, order_no, order_type, unit_id, contract_no, salesman_id, order_date,
@@ -54,7 +101,7 @@
           AND is_del = 0
     </update>
     <!-- 用途：订单号唯一性校验，编辑时用 excludeId 排除自身。 -->
-    <select id="countByOrderNo" resultType="int">SELECT COUNT(*) FROM ct_gm.t_od_order WHERE order_no=#{orderNo} AND
+    <select id="countByOrderNo" resultType="int">SELECT COUNT(1) FROM ct_gm.t_od_order WHERE order_no=#{orderNo} AND
         is_del=0
         <if test="excludeId != null">AND order_id != #{excludeId}</if>
     </select>
@@ -78,9 +125,10 @@ UPDATE ct_gm.t_od_order
                                    WHERE order_id = #{orderId}
                                      AND is_del = 0
                                      </update>
-    <!-- 用途：取未删除订单，order_id 别名为 id 供实体映射。 -->
+    <!-- 用途：取未删除订单，复用公共列片段，主键别名为 id 供实体映射。 -->
     <select id="selectActiveById" resultType="com.chengtai.fashionmgmt.module.od.entity.OdOrder">
-        SELECT o.*, o.order_id AS id
+        SELECT
+        <include refid="OrderColumns"/>
         FROM ct_gm.t_od_order o
         WHERE o.order_id = #{orderId}
           AND o.is_del = 0
@@ -223,9 +271,67 @@ UPDATE ct_gm.t_od_order
     </update>
     <!-- 用途：统计订单下有效生产计划数，用于判断是否已有计划。 -->
     <select id="countActiveProductionPlans" resultType="int">
-        SELECT COUNT(*)
+        SELECT COUNT(1)
         FROM ct_gm.t_pl_prod_plan
         WHERE order_id = #{orderId}
           AND is_del = 0
+    </select>
+    <!-- 用途：取可创建样衣的订单（评审通过 review_result=1 且状态已审核 status=2）。
+         关键字对 订单号 / 合同号 / 客户单位名称 前后模糊；单位名称走子查询再按 unit_id 归属过滤。
+         按创建时间倒序取前 200 条。 -->
+    <select id="listEligibleForSample" resultType="com.chengtai.fashionmgmt.module.od.entity.OdOrder">
+        SELECT
+        <include refid="OrderColumns"/>
+        FROM ct_gm.t_od_order o
+        WHERE o.is_del = 0
+          AND o.review_result = 1
+          AND o.status = 2
+        <if test="keyword != null and keyword != ''">
+            AND (o.order_no LIKE CONCAT('%', #{keyword}, '%')
+                OR o.contract_no LIKE CONCAT('%', #{keyword}, '%')
+                OR o.unit_id IN (SELECT u.unit_id
+                                 FROM ct_gm.t_sys_unit u
+                                 WHERE u.unit_name LIKE CONCAT('%', #{keyword}, '%')
+                                   AND u.is_del = 0))
+        </if>
+        ORDER BY o.created_at DESC
+        LIMIT 200
+    </select>
+
+    <!-- 用途：订单分页列表，支持关键字（订单号/合同号/客户单位名称三路前后模糊）、单位、业务员、状态、
+         部门、计划交期区间筛选，并按登录人的数据范围（scope）过滤，按创建时间倒序。 -->
+    <select id="pageOrders" resultType="com.chengtai.fashionmgmt.module.od.entity.OdOrder">
+        SELECT
+        <include refid="OrderColumns"/>
+        FROM ct_gm.t_od_order o
+        WHERE o.is_del = 0
+        <if test="keyword != null and keyword != ''">
+            AND (o.order_no LIKE CONCAT('%', #{keyword}, '%')
+                OR o.contract_no LIKE CONCAT('%', #{keyword}, '%')
+                OR o.unit_id IN (SELECT u.unit_id
+                                 FROM ct_gm.t_sys_unit u
+                                 WHERE u.unit_name LIKE CONCAT('%', #{keyword}, '%')
+                                   AND u.is_del = 0))
+        </if>
+        <if test="unitId != null">
+            AND o.unit_id = #{unitId}
+        </if>
+        <if test="salesmanId != null">
+            AND o.salesman_id = #{salesmanId}
+        </if>
+        <if test="status != null">
+            AND o.status = #{status}
+        </if>
+        <if test="deptId != null">
+            AND o.dept_id = #{deptId}
+        </if>
+        <if test="deliveryStart != null and deliveryStart != ''">
+            AND o.delivery_date_plan &gt;= #{deliveryStart}
+        </if>
+        <if test="deliveryEnd != null and deliveryEnd != ''">
+            AND o.delivery_date_plan &lt;= #{deliveryEnd}
+        </if>
+        <include refid="com.chengtai.fashionmgmt.common.DataScopeSql.Filter"/>
+        ORDER BY o.created_at DESC
     </select>
 </mapper>

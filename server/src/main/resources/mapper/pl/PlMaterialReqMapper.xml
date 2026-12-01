@@ -52,78 +52,136 @@
           AND is_del = 0
     </update>
 
-    <!-- 查询某计划下的全部领料行，关联材料主数据带出编码/名称（不落库快照）。 -->
-    <select id="listByPlan" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlMaterialReq">
-        SELECT r.*,
-               r.material_req_id AS id,
-               m.mat_code        AS material_code,
-               m.mat_name        AS material_name
+    <!--
+        ==================== 公共查询片段 ====================
+        单表查询与多表查询共用同一份列清单；多表关联单独用 JoinMaterial 片段，
+        需要材料编码/名称时再 include MaterialColumns，不参与关联的查询不引入。
+    -->
+
+    <!-- 【公共列】领料行全字段，表别名固定为 r，主键别名为 id（resultType 自动映射依赖 id 映射主键）。 -->
+    <sql id="ReqColumns">
+        r.material_req_id AS id,
+        r.dept_id,
+        r.req_no,
+        r.seq_no,
+        r.prod_plan_id,
+        r.order_id,
+        r.req_type,
+        r.item_type,
+        r.req_date,
+        r.applicant_id,
+        r.warehouse_id,
+        r.issue_date,
+        r.status,
+        r.stock_out_no,
+        r.material_id,
+        r.part,
+        r.color,
+        r.unit,
+        r.qty_req,
+        r.qty_issued,
+        r.price,
+        r.amount,
+        r.remark,
+        r.created_at,
+        r.updated_at,
+        r.created_by,
+        r.is_del
+    </sql>
+
+    <!-- 【公共关联】领料行 → 材料主数据（只取编码与名称，不落库快照）；别名固定为 m。 -->
+    <sql id="JoinMaterial">
+        LEFT JOIN ct_gm.t_sys_material m ON m.material_id = r.material_id AND m.is_del = 0
+    </sql>
+
+    <!-- 【公共列】关联材料后追加的展示列。 -->
+    <sql id="MaterialColumns">
+        m.mat_code AS material_code,
+        m.mat_name AS material_name
+    </sql>
+
+    <!--
+        ==================== 单表查询 ====================
+    -->
+
+    <!-- 用途：单表统计整单中未填仓库的行数，用于领料单完整性校验。 -->
+    <select id="countMissingWarehouse" resultType="int">
+        SELECT COUNT(1)
         FROM ct_gm.t_pl_material_req r
-                 LEFT JOIN ct_gm.t_sys_material m ON m.material_id = r.material_id AND m.is_del = 0
+        WHERE r.req_no = #{reqNo}
+          AND r.is_del = 0
+          AND (r.warehouse_id IS NULL OR r.warehouse_id = 0)
+    </select>
+
+    <!-- 用途：单表统计计划下已出库或已领料的领料单数量（按 req_no 去重）。 -->
+    <select id="countIssuedByPlan" resultType="int">
+        SELECT COUNT(DISTINCT r.req_no)
+        FROM ct_gm.t_pl_material_req r
+        WHERE r.prod_plan_id = #{prodPlanId}
+          AND r.status IN (3, 4)
+          AND r.is_del = 0
+    </select>
+
+    <!-- 用途：单表统计计划下有效领料行数。 -->
+    <select id="countByPlan" resultType="int">
+        SELECT COUNT(1)
+        FROM ct_gm.t_pl_material_req r
+        WHERE r.prod_plan_id = #{prodPlanId}
+          AND r.is_del = 0
+    </select>
+
+    <!-- 用途：单表取最大行号（含逻辑删除行，保证新增行不撞 uk_req_seq）。 -->
+    <select id="nextSeqNo" resultType="int">
+        SELECT COALESCE(MAX(r.seq_no), 0) + 1
+        FROM ct_gm.t_pl_material_req r
+        WHERE r.req_no = #{reqNo}
+    </select>
+
+    <!--
+        ==================== 多表查询（单独使用 LEFT JOIN 片段） ====================
+    -->
+
+    <!-- 用途【多表】：查询某计划下的全部领料行，关联材料主数据带出编码/名称（不落库快照）。 -->
+    <select id="listByPlan" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlMaterialReq">
+        SELECT
+        <include refid="ReqColumns"/>,
+        <include refid="MaterialColumns"/>
+        FROM ct_gm.t_pl_material_req r
+        <include refid="JoinMaterial"/>
         WHERE r.prod_plan_id = #{prodPlanId}
           AND r.is_del = 0
         ORDER BY r.req_no ASC, r.seq_no ASC
     </select>
 
-    <!-- 用途：按计划 + 单据状态取领料行（如只看待出库），并带出材料编码与名称。 -->
+    <!-- 用途【多表】：按计划 + 单据状态取领料行（如只看待出库），并带出材料编码与名称。 -->
     <select id="listByPlanStatus" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlMaterialReq">
-        SELECT r.*,
-               r.material_req_id AS id,
-               m.mat_code        AS material_code,
-               m.mat_name        AS material_name
+        SELECT
+        <include refid="ReqColumns"/>,
+        <include refid="MaterialColumns"/>
         FROM ct_gm.t_pl_material_req r
-                 LEFT JOIN ct_gm.t_sys_material m ON m.material_id = r.material_id AND m.is_del = 0
+        <include refid="JoinMaterial"/>
         WHERE r.prod_plan_id = #{prodPlanId}
           AND r.status = #{status}
           AND r.is_del = 0
         ORDER BY r.req_no ASC, r.seq_no ASC
     </select>
 
-    <!-- 用途：按领料单号取整单所有行，按行号升序，供编辑、出库、领料确认使用。 -->
+    <!--
+        用途【多表】：按领料单号取整单所有行，供编辑、出库、领料确认使用。
+        单号是业务唯一键（编辑/出库/领料确认要拿"这一张单的全部行"），此处必须等值匹配，
+        不能改成模糊，否则两张单的行会混在一起，状态与库存都会改错单。
+    -->
     <select id="listByReqNo" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlMaterialReq">
-        SELECT r.*,
-               r.material_req_id AS id,
-               m.mat_code        AS material_code,
-               m.mat_name        AS material_name
+        SELECT
+        <include refid="ReqColumns"/>,
+        <include refid="MaterialColumns"/>
         FROM ct_gm.t_pl_material_req r
-                 LEFT JOIN ct_gm.t_sys_material m ON m.material_id = r.material_id AND m.is_del = 0
+        <include refid="JoinMaterial"/>
         WHERE r.req_no = #{reqNo}
           AND r.is_del = 0
         ORDER BY r.seq_no ASC
     </select>
 
-    <!-- 用途：校验整单是否存在未填仓库的行，用于领料单完整性校验。 -->
-    <select id="countMissingWarehouse" resultType="int">
-        SELECT COUNT(*)
-        FROM ct_gm.t_pl_material_req
-        WHERE req_no = #{reqNo}
-          AND is_del = 0
-          AND (warehouse_id IS NULL OR warehouse_id = 0)
-    </select>
-
-    <!-- 用途：统计计划下已出库或已领料的领料单数量（按 req_no 去重）。 -->
-    <select id="countIssuedByPlan" resultType="int">
-        SELECT COUNT(DISTINCT req_no)
-        FROM ct_gm.t_pl_material_req
-        WHERE prod_plan_id = #{prodPlanId}
-          AND status IN (3, 4)
-          AND is_del = 0
-    </select>
-
-    <!-- 用途：统计计划下有效领料行数。 -->
-    <select id="countByPlan" resultType="int">
-        SELECT COUNT(*)
-        FROM ct_gm.t_pl_material_req
-        WHERE prod_plan_id = #{prodPlanId}
-          AND is_del = 0
-    </select>
-
-    <!-- 包含逻辑删除行取最大行号，保证新增行不会撞 uk_req_seq。 -->
-    <select id="nextSeqNo" resultType="int">
-        SELECT COALESCE(MAX(seq_no), 0) + 1
-        FROM ct_gm.t_pl_material_req
-        WHERE req_no = #{reqNo}
-    </select>
 
     <!-- 用途：按计划 + 单号整单改状态，状态码由业务层传入。 -->
     <update id="updateStatusByReqNo">
@@ -186,9 +244,10 @@
                oi.style_id                                             AS style_id,
                oi.style_code                                           AS style_code
         FROM ct_gm.t_od_order_item oi
-                 JOIN ct_gm.t_sys_style_material sm ON sm.style_id = oi.style_id
-                 JOIN ct_gm.t_sys_material m ON m.material_id = sm.material_id
+                 JOIN ct_gm.t_sys_style_material sm ON sm.style_id = oi.style_id AND sm.is_del = 0
+                 JOIN ct_gm.t_sys_material m ON m.material_id = sm.material_id AND m.is_del = 0
         WHERE oi.order_id = #{orderId}
+          AND oi.is_del = 0
         ORDER BY oi.item_no ASC, sm.seq_no ASC
     </select>
 </mapper>

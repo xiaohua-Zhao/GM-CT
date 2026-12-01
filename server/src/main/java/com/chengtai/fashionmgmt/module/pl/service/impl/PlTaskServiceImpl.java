@@ -1,12 +1,12 @@
 package com.chengtai.fashionmgmt.module.pl.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.ColumnNames;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.pl.entity.PlTask;
@@ -92,16 +92,9 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
      */
     @Override
     public IPage<PlTask> pageByStage(long current, long size, String keyword, String keywordColumn, Integer processStage) {
-        QueryWrapper<PlTask> query = new QueryWrapper<>();
-        query.eq("is_del", 0);
-        if (processStage != null) {
-            query.eq("process_stage", processStage);
-        }
-        if (StringUtils.hasText(keyword)) {
-            query.like(keywordColumn, keyword.trim());
-        }
-        query.orderByDesc("created_at");
-        return page(new Page<>(current, size), query);
+        return mapper.pageTasks(new Page<>(current, size),
+                StringUtils.hasText(keyword) ? keyword.trim() : null,
+                ColumnNames.check(keywordColumn), processStage);
     }
 
     /**
@@ -120,7 +113,7 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         if (id == null) {
             return null;
         }
-        return mapper.selectOne(new QueryWrapper<PlTask>().eq("task_id", id).eq("is_del", 0));
+        return mapper.findByIdForBusiness(id);
     }
 
     /**
@@ -128,10 +121,7 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
      */
     @Override
     public List<PlTask> listByPlanId(Long prodPlanId) {
-        return mapper.selectList(new QueryWrapper<PlTask>()
-                .eq("prod_plan_id", prodPlanId)
-                .eq("is_del", 0)
-                .orderByAsc("process_stage", "seq_no"));
+        return mapper.listByPlanId(prodPlanId);
     }
 
     /**

@@ -5,11 +5,29 @@ import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
+
 /**
  * 订单持久层。
  */
 @Mapper
 public interface OdOrderMapper extends BaseMapper<OdOrder> {
+
+    /** 取可创建样衣的订单（评审通过、状态已审核），关键字对订单号/合同号/客户单位名称模糊。 */
+    List<OdOrder> listEligibleForSample(@Param("keyword") String keyword);
+
+    /** 订单分页列表：关键字三路模糊 + 多条件筛选 + 数据范围过滤。 */
+    com.baomidou.mybatisplus.core.metadata.IPage<OdOrder> pageOrders(
+            com.baomidou.mybatisplus.core.metadata.IPage<OdOrder> page,
+            @Param("keyword") String keyword,
+            @Param("unitId") Long unitId,
+            @Param("salesmanId") Long salesmanId,
+            @Param("status") Integer status,
+            @Param("deliveryStart") String deliveryStart,
+            @Param("deliveryEnd") String deliveryEnd,
+            @Param("deptId") Long deptId,
+            @Param("scope") com.chengtai.fashionmgmt.module.auth.security.DataScopeFilter scope);
+
     /**
      * 执行订单自定义新增 SQL，并返回受影响行数。
      */

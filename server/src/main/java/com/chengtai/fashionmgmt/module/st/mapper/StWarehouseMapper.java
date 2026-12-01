@@ -6,4 +6,8 @@ import org.apache.ibatis.annotations.Mapper;
 
 /** 仓库管理持久层。 */
 @Mapper
-public interface StWarehouseMapper extends BaseMapper<StWarehouse> {}
+public interface StWarehouseMapper extends BaseMapper<StWarehouse> {
+
+    /** 取第一个启用中的成品库（wh_type=3、status=1），主键升序取第一条。 */
+    StWarehouse findFirstEnabledFinished();
+}

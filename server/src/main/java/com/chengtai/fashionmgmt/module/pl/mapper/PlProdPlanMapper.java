@@ -87,4 +87,27 @@ public interface PlProdPlanMapper extends BaseMapper<PlProdPlan> {
      * 报工累计按此顺序先填满先创建的计划。
      */
     java.util.List<PlProdPlan> selectReleasedByOrderId(@Param("orderId") Long orderId);
+
+    /**
+     * 取全部「已下发/生产中」计划，可按部门过滤，按创建先后排序（报工录入页上下文）。
+     */
+    java.util.List<PlProdPlan> listReleased(@Param("deptId") Long deptId);
+
+    /**
+     * 取同一订单下全部未删除计划（不限状态），用于判断该订单所有计划是否都已完工。
+     */
+    java.util.List<PlProdPlan> listByOrderId(@Param("orderId") Long orderId);
+
+    /** 订单详情页：取该订单全部生产计划，按创建时间倒序。 */
+    java.util.List<PlProdPlan> listByOrderIdDesc(@Param("orderId") Long orderId);
+
+    /** 生产计划分页列表，可按生产工序过滤。 */
+    com.baomidou.mybatisplus.core.metadata.IPage<PlProdPlan> pagePlans(
+            com.baomidou.mybatisplus.core.metadata.IPage<PlProdPlan> page,
+            @Param("keyword") String keyword,
+            @Param("keywordColumn") String keywordColumn,
+            @Param("prodProcess") Integer prodProcess);
+
+    /** 按主键取一条未删除生产计划。 */
+    PlProdPlan findByIdForBusiness(@Param("prodPlanId") Long prodPlanId);
 }

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.sh.mapper.ShDeliveryMapper">
+    <!--
+        【模块】成品发货（sh）单据
+        【表】t_sh_delivery
+        【主键】delivery_id，查询别名固定为 s
+        【状态】1 草稿 / 2 已出库 / 3 已发出 / 4 已签收 / 9 已作废
+    -->
+
+    <!-- 【公共列】发货单全字段，别名 s，主键别名为 id。 -->
+    <sql id="DeliveryColumns">
+        s.delivery_id AS id,
+        s.dept_id,
+        s.delivery_no,
+        s.order_id,
+        s.unit_id,
+        s.qty,
+        s.stock_out_no,
+        s.status,
+        s.transport_type,
+        s.logistics_company,
+        s.tracking_no,
+        s.plate_no,
+        s.driver_name,
+        s.driver_phone,
+        s.delivery_date,
+        s.sign_status,
+        s.sign_date,
+        s.remark,
+        s.created_at,
+        s.updated_at,
+        s.created_by,
+        s.is_del
+    </sql>
+
+    <!-- 用途：按订单 ID 取该订单的全部发货单（订单进度汇总用，整单取数须等值匹配）。 -->
+    <select id="listByOrderId" resultType="com.chengtai.fashionmgmt.module.sh.entity.ShDelivery">
+        SELECT
+        <include refid="DeliveryColumns"/>
+        FROM ct_gm.t_sh_delivery s
+        WHERE s.is_del = 0
+          AND s.order_id = #{orderId}
+        ORDER BY s.delivery_id ASC
+    </select>
+</mapper>

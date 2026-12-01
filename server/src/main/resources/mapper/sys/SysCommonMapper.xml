@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.sys.mapper.SysCommonMapper">
+    <!--
+        【模块】系统（sys）公共信息 / 字典
+        【表】t_sys_common，一张表存全部字典，按 dict_type 分组
+        【主键】dict_id，查询别名固定为 c
+        【说明】前端所有下拉的字典来源；排序必须固定为 dict_type → sort_no → dict_id，
+                顺序一变前端选择项的默认值就会错位。
+    -->
+
+    <!-- 【公共列】字典全字段，别名 c，主键别名为 id。 -->
+    <sql id="DictColumns">
+        c.dict_id AS id,
+        c.dict_type,
+        c.dict_code,
+        c.dict_name,
+        c.parent_id,
+        c.ext_value,
+        c.sort_no,
+        c.is_system,
+        c.status,
+        c.remark,
+        c.created_at,
+        c.updated_at
+    </sql>
+
+    <!-- 用途：取全部启用字典项（/api/sys/options 下拉数据源），排序固定 dict_type、sort_no、dict_id。 -->
+    <select id="listEnabledDicts" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysCommon">
+        SELECT
+        <include refid="DictColumns"/>
+        FROM ct_gm.t_sys_common c
+        WHERE c.is_del = 0
+          AND c.status = 1
+        ORDER BY c.dict_type ASC, c.sort_no ASC, c.dict_id ASC
+    </select>
+
+    <!-- 用途：按「字典类型 + 字典编码」取一条启用字典项（订单规则等配置读取）。
+         dict_type + dict_code 是业务键，保留等值匹配：模糊会取到同前缀的其他规则项。 -->
+    <select id="findByTypeAndCode" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysCommon">
+        SELECT
+        <include refid="DictColumns"/>
+        FROM ct_gm.t_sys_common c
+        WHERE c.is_del = 0
+          AND c.dict_type = #{dictType}
+          AND c.dict_code = #{dictCode}
+        LIMIT 1
+    </select>
+
+    <!-- 用途：字典维护页分页列表；keywordColumn 由接口层常量指定，只做前后模糊。 -->
+    <select id="pageDicts" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysCommon">
+        SELECT
+        <include refid="DictColumns"/>
+        FROM ct_gm.t_sys_common c
+        WHERE c.is_del = 0
+        <if test="keyword != null and keyword != ''">
+            AND c.${keywordColumn} LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+        ORDER BY c.dict_type ASC, c.sort_no ASC, c.dict_id ASC
+    </select>
+</mapper>

@@ -97,14 +97,14 @@
 
     <!-- 用途：任务号唯一性校验，编辑时用 excludeId 排除自身。 -->
     <select id="countByTaskNo" resultType="int">
-        SELECT COUNT(*) FROM ct_gm.t_pl_task
+        SELECT COUNT(1) FROM ct_gm.t_pl_task
         WHERE task_no=#{taskNo} AND is_del=0
         <if test="excludeId != null">AND task_id != #{excludeId}</if>
     </select>
 
     <!-- 用途：计划 + 阶段 + 部门 + 序号 唯一性校验，部门为空时按 NULL 匹配。 -->
     <select id="countByPlanStageDeptSeq" resultType="int">
-        SELECT COUNT(*) FROM ct_gm.t_pl_task
+        SELECT COUNT(1) FROM ct_gm.t_pl_task
         WHERE prod_plan_id=#{prodPlanId} AND process_stage=#{processStage} AND seq_no=#{seqNo}
         AND ((#{deptId} IS NULL AND dept_id IS NULL) OR dept_id=#{deptId}) AND is_del=0
         <if test="excludeId != null">AND task_id != #{excludeId}</if>
@@ -122,7 +122,7 @@
 
     <!-- 用途：统计计划下的任务数。 -->
     <select id="countByPlanId" resultType="int">
-        SELECT COUNT(*)
+        SELECT COUNT(1)
         FROM ct_gm.t_pl_task
         WHERE prod_plan_id = #{prodPlanId}
           AND is_del = 0
@@ -175,4 +175,90 @@
         </if>
         WHERE task_id = #{taskId} AND is_del = 0
     </update>
+    <!-- 【公共列】工序任务全字段，别名 t，主键别名为 id。 -->
+    <sql id="TaskColumns">
+        t.task_id AS id,
+        t.prod_plan_id,
+        t.task_no,
+        t.seq_no,
+        t.process_stage,
+        t.dept_id,
+        t.leader_id,
+        t.status,
+        t.issued_by,
+        t.issued_at,
+        t.claimed_by,
+        t.claimed_at,
+        t.actual_start_at,
+        t.actual_finish_at,
+        t.qty_plan,
+        t.qty_done,
+        t.start_date_plan,
+        t.end_date_plan,
+        t.qc_need,
+        t.qc_status,
+        t.qc_type,
+        t.qc_qty_check,
+        t.qc_qty_pass,
+        t.qc_qty_reject,
+        t.qc_inspector_id,
+        t.qc_last_date,
+        t.reject_reason,
+        t.reject_by,
+        t.reject_at,
+        t.remark,
+        t.created_at,
+        t.updated_at,
+        t.created_by,
+        t.is_del
+    </sql>
+
+    <!-- 用途：工序任务分页列表，可按工序阶段过滤，按创建时间倒序；
+         关键字列由 ColumnNames 白名单校验后传入，关键字做前后模糊。 -->
+    <select id="pageTasks" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlTask">
+        SELECT
+        <include refid="TaskColumns"/>
+        FROM ct_gm.t_pl_task t
+        WHERE t.is_del = 0
+        <if test="processStage != null">
+            AND t.process_stage = #{processStage}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND t.${keywordColumn} LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+        ORDER BY t.created_at DESC
+    </select>
+
+    <!-- 用途：按主键取一条未删除工序任务。主键等值：主键匹配是整行定位，不做模糊。 -->
+    <select id="findByIdForBusiness" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlTask">
+        SELECT
+        <include refid="TaskColumns"/>
+        FROM ct_gm.t_pl_task t
+        WHERE t.is_del = 0
+          AND t.task_id = #{taskId}
+    </select>
+
+    <!-- 用途：按计划 ID 取该计划全部未删除工序任务，按工序阶段、序号升序（判断计划走哪道大工序）。 -->
+    <select id="listByPlanId" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlTask">
+        SELECT
+        <include refid="TaskColumns"/>
+        FROM ct_gm.t_pl_task t
+        WHERE t.is_del = 0
+          AND t.prod_plan_id = #{prodPlanId}
+        ORDER BY t.process_stage ASC, t.seq_no ASC
+    </select>
+
+    <!-- 用途：取可质检的任务列表（需质检、状态 3/4/5），按创建时间倒序取前 200 条。
+         数据范围由 Java 侧解析成 scope 传入，条件拼在 DataScopeSql.Filter 片段里。 -->
+    <select id="listEligibleTasks" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlTask">
+        SELECT
+        <include refid="TaskColumns"/>
+        FROM ct_gm.t_pl_task t
+        WHERE t.is_del = 0
+          AND t.qc_need = 1
+          AND t.status IN (3, 4, 5)
+        <include refid="com.chengtai.fashionmgmt.common.DataScopeSql.Filter"/>
+        ORDER BY t.created_at DESC
+        LIMIT 200
+    </select>
 </mapper>

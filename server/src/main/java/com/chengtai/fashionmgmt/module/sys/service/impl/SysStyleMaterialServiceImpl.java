@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.sys.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.module.sys.entity.SysStyleMaterial;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysStyleMaterialMapper;
@@ -21,9 +20,6 @@ public class SysStyleMaterialServiceImpl extends AbstractBaseService<SysStyleMat
      */
     @Override
     public List<SysStyleMaterial> listByStyle(Long styleId) {
-        QueryWrapper<SysStyleMaterial> query = new QueryWrapper<>();
-        query.eq("style_id", styleId).eq("is_del", 0)
-                .orderByAsc("seq_no").orderByAsc("style_material_id");
-        return list(query);
+        return baseMapper.listByStyle(styleId);
     }
 }

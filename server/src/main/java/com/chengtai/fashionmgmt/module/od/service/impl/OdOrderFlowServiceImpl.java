@@ -1,6 +1,5 @@
 package com.chengtai.fashionmgmt.module.od.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
@@ -88,23 +87,12 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Override
     public IPage<OdOrder> listOrders(long current, long size, String keyword, Long unitId, Long salesmanId,
                                      Integer status, String deliveryStart, String deliveryEnd, Long deptId) {
-        QueryWrapper<OdOrder> query = new QueryWrapper<>();
-        query.eq("is_del", 0);
-        if (StringUtils.hasText(keyword)) {
-            String value = keyword.trim();
-            query.and(wrapper -> wrapper.like("order_no", value)
-                    .or().like("contract_no", value)
-                    .or().apply("/* 支持按客户单位名称搜索：先模糊匹配单位表，再用 unit_id 归属过滤（忽略已删除单位） */ unit_id IN (SELECT unit_id FROM ct_gm.t_sys_unit WHERE unit_name LIKE CONCAT('%', {0}, '%') AND is_del=0)", value));
-        }
-        query.eq(unitId != null, "unit_id", unitId)
-                .eq(salesmanId != null, "salesman_id", salesmanId)
-                .eq(status != null, "status", status)
-                .eq(deptId != null, "dept_id", deptId)
-                .ge(StringUtils.hasText(deliveryStart), "delivery_date_plan", deliveryStart)
-                .le(StringUtils.hasText(deliveryEnd), "delivery_date_plan", deliveryEnd);
-        dataScopeService.apply(query, OdOrder.class);
-        query.orderByDesc("created_at");
-        IPage<OdOrder> page = orderMapper.selectPage(new Page<>(current, size), query);
+        IPage<OdOrder> page = orderMapper.pageOrders(new Page<>(current, size),
+                StringUtils.hasText(keyword) ? keyword.trim() : null,
+                unitId, salesmanId, status,
+                StringUtils.hasText(deliveryStart) ? deliveryStart : null,
+                StringUtils.hasText(deliveryEnd) ? deliveryEnd : null,
+                deptId, dataScopeService.filter(OdOrder.class, "o"));
         page.getRecords().forEach(this::fillMetrics);
         return page;
     }
@@ -113,11 +101,8 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Override
     public OdOrderDetailResponse detail(Long orderId) {
         OdOrder order = requireOrder(orderId);
-        List<OdOrderItem> items = itemMapper.selectList(new QueryWrapper<OdOrderItem>()
-                .eq("order_id", orderId).eq("is_del", 0).orderByAsc("item_no"));
-        List<FinPlan> plans = planMapper.selectList(new QueryWrapper<FinPlan>()
-                .eq("source_type", 1).eq("source_id", orderId).eq("is_del", 0)
-                .orderByAsc("plan_date", "seq_no"));
+        List<OdOrderItem> items = itemMapper.listByOrderId(orderId);
+        List<FinPlan> plans = planMapper.listBySource(1, orderId);
         CostBreakdown cost = calculateCost(orderId);
         order.setCostPlan(cost.total());
         order.setMaterialCost(cost.material());
@@ -126,10 +111,8 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         order.setGrossProfit(metrics.getGrossProfit());
         order.setGrossMarginRate(metrics.getGrossMarginRate());
         order.setEditable(isOrderEditable(order));
-        List<SmSample> samples = sampleMapper.selectList(new QueryWrapper<SmSample>()
-                .eq("order_id", orderId).eq("is_del", 0).orderByAsc("created_at"));
-        List<PlProdPlan> productionPlans = prodPlanMapper.selectList(new QueryWrapper<PlProdPlan>()
-                .eq("order_id", orderId).eq("is_del", 0).orderByDesc("created_at"));
+        List<SmSample> samples = sampleMapper.listByOrderIdAsc(orderId);
+        List<PlProdPlan> productionPlans = prodPlanMapper.listByOrderIdDesc(orderId);
         return new OdOrderDetailResponse(order, items, plans, metrics, buildProgress(order), samples, productionPlans);
     }
 
@@ -164,8 +147,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         }
         List<Long> ids = request == null ? null : request.getSelectedItemIds();
         if (ids == null || ids.isEmpty()) throw new BusinessValidationException("请至少选择一条订单明细");
-        List<OdOrderItem> selected = itemMapper.selectList(new QueryWrapper<OdOrderItem>()
-                .eq("order_id", orderId).in("order_item_id", ids).eq("is_del", 0));
+        List<OdOrderItem> selected = itemMapper.listByOrderIdAndItemIds(orderId, ids);
         if (selected.size() != ids.size()) throw new BusinessValidationException("部分订单明细不存在或不属于当前订单");
         for (OdOrderItem item : selected) {
             SmSample sample = new SmSample();
@@ -175,9 +157,8 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
             sample.setStyleId(item.getStyleId());
             sample.setSampleType(1);
             // 同一款式再次打样时轮次自动递增，便于样衣列表区分第几轮。
-            Long exists = sampleMapper.selectCount(new QueryWrapper<SmSample>()
-                    .eq("order_id", orderId).eq("style_id", item.getStyleId()).eq("is_del", 0));
-            sample.setRoundNo(exists == null || exists == 0 ? 1 : exists.intValue() + 1);
+            Long exists = (long) sampleMapper.countByOrderAndStyle(orderId, item.getStyleId());
+            sample.setRoundNo(exists == 0 ? 1 : exists.intValue() + 1);
             sample.setQty(1);
             sample.setConfirmResult(0);
             sample.setStatus(BizEnums.SampleStatus.MAKING.getCode());
@@ -186,7 +167,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         Long userId = currentUserId();
         orderMapper.updateStatus(orderId, BizEnums.OrderStatus.SAMPLE_GENERATING.getCode());
         orderMapper.insertStatusLog(orderId, order.getDeptId(), BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), userId, "已生成样衣 " + selected.size() + " 件");
-        return sampleMapper.selectList(new QueryWrapper<SmSample>().eq("order_id", orderId).eq("is_del", 0).orderByAsc("created_at"));
+        return sampleMapper.listByOrderIdAsc(orderId);
     }
 
     /**
@@ -257,8 +238,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
 
         Map<Long, OdOrderItem> existingItems = new HashMap<>();
         if (existing != null) {
-            itemMapper.selectList(new QueryWrapper<OdOrderItem>()
-                    .eq("order_id", orderId).eq("is_del", 0)).forEach(item -> existingItems.put(item.getId(), item));
+            itemMapper.listByOrderId(orderId).forEach(item -> existingItems.put(item.getId(), item));
             itemMapper.offsetItemNos(orderId);
         }
         Set<Long> incomingIds = new HashSet<>();
@@ -557,7 +537,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
 
     /** 校验订单明细数量和已发货保护。 */
     private void validateOrderItems(Long orderId) {
-        Long count = itemMapper.selectCount(new QueryWrapper<OdOrderItem>().eq("order_id", orderId).eq("is_del", 0));
+        Long count = itemMapper.countByOrderId(orderId);
         if (count == null || count == 0) throw new BusinessValidationException("订单至少需要一条明细");
     }
 
@@ -604,11 +584,9 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
      * 车间组只作为工序任务的执行组，计划本身挂在生产部便于统一排产。
      */
     private Long resolveProductionDept(Long fallbackDeptId) {
-        CtDept dept = deptMapper.selectOne(new QueryWrapper<CtDept>()
-                .eq("dept_code", "D1").eq("is_del", 0).last("LIMIT 1"));
+        CtDept dept = deptMapper.selectActiveByCode("D1");
         if (dept == null) {
-            dept = deptMapper.selectOne(new QueryWrapper<CtDept>()
-                    .eq("dept_name", "生产部").eq("is_del", 0).last("LIMIT 1"));
+            dept = deptMapper.selectActiveByName("生产部");
         }
         return dept == null || dept.getId() == null ? fallbackDeptId : dept.getId();
     }
@@ -625,8 +603,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         if (code == null) {
             return fallbackDeptId;
         }
-        CtDept dept = deptMapper.selectOne(new QueryWrapper<CtDept>()
-                .eq("dept_code", code).eq("is_del", 0).last("LIMIT 1"));
+        CtDept dept = deptMapper.selectActiveByCode(code);
         return dept == null || dept.getId() == null ? fallbackDeptId : dept.getId();
     }
 
@@ -669,8 +646,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
 
     /** 读取订单规则配置值。 */
     private String loadConfig(String code, String defaultValue) {
-        SysCommon common = commonMapper.selectOne(new QueryWrapper<SysCommon>()
-                .eq("dict_type", "ORDER_RULE").eq("dict_code", code).eq("is_del", 0).last("LIMIT 1"));
+        SysCommon common = commonMapper.findByTypeAndCode("ORDER_RULE", code);
         return common == null || !StringUtils.hasText(common.getExtValue()) ? defaultValue : common.getExtValue();
     }
 

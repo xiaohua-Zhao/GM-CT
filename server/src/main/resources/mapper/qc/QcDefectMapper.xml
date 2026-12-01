@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.qc.mapper.QcDefectMapper">
+    <!--
+        【模块】生产质检（qc）缺陷字典
+        【表】t_qc_defect
+        【主键】defect_id，查询别名固定为 d
+    -->
+
+    <!-- 【公共列】缺陷字典全字段，别名 d，主键别名为 id。 -->
+    <sql id="DefectColumns">
+        d.defect_id AS id,
+        d.dept_id,
+        d.defect_code,
+        d.defect_name,
+        d.defect_level,
+        d.part_name,
+        d.sort_no,
+        d.status,
+        d.remark,
+        d.created_at,
+        d.updated_at,
+        d.created_by,
+        d.is_del
+    </sql>
+
+    <!-- 用途：取启用中的缺陷字典，按排序号升序（质检录入页缺陷下拉）。 -->
+    <select id="listEnabled" resultType="com.chengtai.fashionmgmt.module.qc.entity.QcDefect">
+        SELECT
+        <include refid="DefectColumns"/>
+        FROM ct_gm.t_qc_defect d
+        WHERE d.is_del = 0
+          AND d.status = 1
+        ORDER BY d.sort_no ASC, d.defect_id ASC
+    </select>
+</mapper>

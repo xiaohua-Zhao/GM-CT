@@ -42,4 +42,13 @@ public interface SysCodeSequenceMapper extends BaseMapper<SysCodeSequence> {
             "/* 按序列主键定位，必须与 selectForUpdate 取得的行一致 */ " +
             "WHERE sequence_id=#{sequenceId}")
     int updateCurrentValue(@Param("sequenceId") Long sequenceId, @Param("currentValue") Long currentValue);
+
+    /**
+     * 只读查询当期序列行（预览编码用，不加锁）。
+     */
+    @Select("/* 用途：预览编码时只读当期序列行，不加锁，不占用序列号 */ " +
+            "SELECT /* 主键别名为 id，兼容实体映射 */ sequence_id AS id,rule_id,period_key,current_value,version,created_at,updated_at " +
+            "/* 仅取规则+周期键对应的有效行 */ " +
+            "FROM ct_gm.t_sys_code_sequence WHERE rule_id=#{ruleId} AND period_key=#{periodKey} AND is_del=0")
+    SysCodeSequence findByRulePeriod(@Param("ruleId") Long ruleId, @Param("periodKey") String periodKey);
 }

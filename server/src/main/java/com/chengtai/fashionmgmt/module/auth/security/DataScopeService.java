@@ -58,6 +58,40 @@ public class DataScopeService {
         return user != null && authorizationService.canAccessEntity(user.id(), entity);
     }
 
+    /**
+     * 把手写 SQL 需要的数据范围解析成条件描述，供 mapper XML 的 DataScopeSql.Filter 片段使用。
+     * <p>
+     * 语义与 {@link #apply(QueryWrapper, Class)} 完全一致，只是不再依赖 QueryWrapper：
+     * 未登录或全部可见 → NONE；只看自己 → 按 staff_id / salesman_id / operator_id /
+     * uploader_id / created_by 中第一个存在的列等值；否则按 dept_id 取部门集合。
+     *
+     * @param entityClass 查询涉及的主实体，用于取列名集合
+     * @param alias       该实体在 SQL 中的表别名，只接受字母开头的下划线式别名
+     * @return 可用于 XML 片段的条件描述
+     */
+    public DataScopeFilter filter(Class<?> entityClass, String alias) {
+        LoginUserContext.LoginUser user = LoginUserContext.get();
+        if (user == null || entityClass == null) return DataScopeFilter.NONE;
+        AuthorizationService.DataScope scope = authorizationService.dataScope(user.id());
+        if (scope.all()) return DataScopeFilter.NONE;
+        if (alias == null || !alias.matches("[a-z][a-z0-9_]{0,15}")) {
+            throw new IllegalArgumentException("非法表别名：" + alias);
+        }
+        Set<String> columns = columns(entityClass);
+        if (scope.ownOnly()) {
+            for (String column : new String[]{"staff_id", "salesman_id", "operator_id", "uploader_id", "created_by"}) {
+                if (columns.contains(column)) {
+                    return new DataScopeFilter("OWN", alias, column, user.id(), null);
+                }
+            }
+        }
+        if (columns.contains("dept_id")) {
+            if (scope.deptIds().isEmpty()) return new DataScopeFilter("DEPT_EMPTY", alias, "dept_id", null, null);
+            return new DataScopeFilter("DEPT", alias, "dept_id", null, new java.util.ArrayList<>(scope.deptIds()));
+        }
+        return DataScopeFilter.NONE;
+    }
+
     private Set<String> columns(Class<?> entityClass) {
         TableInfo tableInfo = TableInfoHelper.getTableInfo(entityClass);
         if (tableInfo == null) return java.util.Collections.emptySet();

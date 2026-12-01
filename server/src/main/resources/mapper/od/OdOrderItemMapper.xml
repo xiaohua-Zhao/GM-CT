@@ -43,7 +43,7 @@
     </update>
     <!-- 用途：同一订单内行号唯一性校验。 -->
     <select id="countByItemNo" resultType="int">
-        SELECT COUNT(*) FROM ct_gm.t_od_order_item WHERE order_id=#{orderId} AND
+        SELECT COUNT(1) FROM ct_gm.t_od_order_item WHERE order_id=#{orderId} AND
         item_no=#{itemNo} AND is_del=0
         <if test="excludeId != null">AND order_item_id != #{excludeId}</if>
     </select>
@@ -62,7 +62,8 @@
         WHERE order_item_id = #{itemId}
           AND is_del = 0
     </update>
-    <!-- 用途：按订单测算材料成本 = Σ（明细数量 × 款式单件材料成本）；单件成本 = 单耗 ×（1+损耗率）× 标准价。 -->
+    <!-- 用途：按订单测算材料成本 = Σ（明细数量 × 款式单件材料成本）；单件成本 = 单耗 ×（1+损耗率）× 标准价。
+         子查询先按本订单款式过滤再聚合，避免为全库款式做聚合。 -->
     <select id="selectMaterialCostByOrderId" resultType="java.math.BigDecimal">
         SELECT COALESCE(SUM(oi.qty * COALESCE(mc.cost, 0)), 0)
         FROM ct_gm.t_od_order_item oi
@@ -70,11 +71,16 @@
                             FROM ct_gm.t_sys_style_material sm
                                      JOIN ct_gm.t_sys_material m ON m.material_id = sm.material_id AND m.is_del = 0
                             WHERE sm.is_del = 0
+                              AND sm.style_id IN (SELECT oi2.style_id
+                                                  FROM ct_gm.t_od_order_item oi2
+                                                  WHERE oi2.order_id = #{orderId}
+                                                    AND oi2.is_del = 0)
                             GROUP BY sm.style_id) mc ON mc.style_id = oi.style_id
         WHERE oi.order_id = #{orderId}
           AND oi.is_del = 0
     </select>
-    <!-- 用途：按订单测算人工成本 = Σ（明细数量 × 款式单件工价合计）；单件工价 = Σ（件价 × 难度系数），只计启用工序。 -->
+    <!-- 用途：按订单测算人工成本 = Σ（明细数量 × 款式单件工价合计）；单件工价 = Σ（件价 × 难度系数），只计启用工序。
+         子查询同样先按本订单款式过滤再聚合。 -->
     <select id="selectLaborCostByOrderId" resultType="java.math.BigDecimal">
         SELECT COALESCE(SUM(oi.qty * COALESCE(pc.cost, 0)), 0)
         FROM ct_gm.t_od_order_item oi
@@ -82,6 +88,10 @@
                             FROM ct_gm.t_sys_style_process sp
                             WHERE sp.is_del = 0
                               AND sp.status = 1
+                              AND sp.style_id IN (SELECT oi2.style_id
+                                                  FROM ct_gm.t_od_order_item oi2
+                                                  WHERE oi2.order_id = #{orderId}
+                                                    AND oi2.is_del = 0)
                             GROUP BY sp.style_id) pc ON pc.style_id = oi.style_id
         WHERE oi.order_id = #{orderId}
           AND oi.is_del = 0
@@ -101,5 +111,69 @@
         WHERE sp.style_id = #{styleId}
           AND sp.is_del = 0
           AND sp.status = 1
+    </select>
+
+    <!-- 【公共列】订单明细全字段，表别名固定为 i，主键别名为 id（resultType 自动映射依赖 id）。 -->
+    <sql id="ItemColumns">
+        i.order_item_id AS id,
+        i.dept_id,
+        i.order_id,
+        i.item_no,
+        i.style_id,
+        i.style_code,
+        i.color,
+        i.size,
+        i.qty,
+        i.unit_price,
+        i.amount,
+        i.tax_rate,
+        i.delivery_date_plan,
+        i.qty_shipped,
+        i.tech_desc,
+        i.remark,
+        i.created_at,
+        i.updated_at,
+        i.created_by,
+        i.is_del
+    </sql>
+
+    <!-- 用途：按订单 ID 取全部未删除明细，按行号升序（订单详情四联查、明细列表、保存回显复用）。
+         按单号取整张单据全部行，order_id 保留等值：模糊会让两张单的明细混在一起。 -->
+    <select id="listByOrderId" resultType="com.chengtai.fashionmgmt.module.od.entity.OdOrderItem">
+        SELECT
+        <include refid="ItemColumns"/>
+        FROM ct_gm.t_od_order_item i
+        WHERE i.order_id = #{orderId}
+          AND i.is_del = 0
+        ORDER BY i.item_no ASC, i.order_item_id ASC
+    </select>
+
+    <!-- 用途：按订单 ID + 明细主键集合勾选明细（批量生成样衣入口），主键集合等值命中。 -->
+    <select id="listByOrderIdAndItemIds" resultType="com.chengtai.fashionmgmt.module.od.entity.OdOrderItem">
+        SELECT
+        <include refid="ItemColumns"/>
+        FROM ct_gm.t_od_order_item i
+        WHERE i.order_id = #{orderId}
+          AND i.is_del = 0
+          AND i.order_item_id IN
+        <foreach collection="itemIds" item="itemId" open="(" separator="," close=")">#{itemId}</foreach>
+        ORDER BY i.item_no ASC, i.order_item_id ASC
+    </select>
+
+    <!-- 用途：统计订单下未删除明细条数（审核前明细校验）。 -->
+    <select id="countByOrderId" resultType="java.lang.Long">
+        SELECT COUNT(1)
+        FROM ct_gm.t_od_order_item i
+        WHERE i.order_id = #{orderId}
+          AND i.is_del = 0
+    </select>
+
+    <!-- 用途：校验某款式是否属于该订单明细（存在性校验，等值匹配）。 -->
+    <select id="countByOrderAndStyle" resultType="int">
+        SELECT COUNT(1)
+        FROM ct_gm.t_od_order_item i
+        WHERE i.order_id = #{orderId}
+          AND i.style_id = #{styleId}
+          AND i.is_del = 0
     </select>
 </mapper>
