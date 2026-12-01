@@ -5,16 +5,16 @@
     <!-- 新增一行领料明细：保存阶段只登记，状态由业务层传入（固定待审），不扣库存、不生成出库单。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="item.id">
         INSERT INTO ct_gm.t_pl_material_req
-            (dept_id, req_no, seq_no, prod_plan_id, order_id, req_type, item_type, req_date, applicant_id,
-             warehouse_id, issue_date, status, stock_out_no, material_id, part, color, unit,
-             qty_req, qty_issued, price, amount, remark,
-             created_at, updated_at, created_by, is_del)
-        VALUES
-            (#{item.deptId}, #{item.reqNo}, #{item.seqNo}, #{item.prodPlanId}, #{item.orderId},
-             #{item.reqType}, #{item.itemType}, #{item.reqDate}, #{item.applicantId}, #{item.warehouseId}, #{item.issueDate},
-             #{item.status}, #{item.stockOutNo}, #{item.materialId}, #{item.part}, #{item.color}, #{item.unit},
-             #{item.qtyReq}, #{item.qtyIssued}, #{item.price}, #{item.amount}, #{item.remark},
-             NOW(), NOW(), #{createdBy}, 0)
+        (dept_id, req_no, seq_no, prod_plan_id, order_id, req_type, item_type, req_date, applicant_id,
+         warehouse_id, issue_date, status, stock_out_no, material_id, part, color, unit,
+         qty_req, qty_issued, price, amount, remark,
+         created_at, updated_at, created_by, is_del)
+        VALUES (#{item.deptId}, #{item.reqNo}, #{item.seqNo}, #{item.prodPlanId}, #{item.orderId},
+                #{item.reqType}, #{item.itemType}, #{item.reqDate}, #{item.applicantId}, #{item.warehouseId},
+                #{item.issueDate},
+                #{item.status}, #{item.stockOutNo}, #{item.materialId}, #{item.part}, #{item.color}, #{item.unit},
+                #{item.qtyReq}, #{item.qtyIssued}, #{item.price}, #{item.amount}, #{item.remark},
+                NOW(), NOW(), #{createdBy}, 0)
     </insert>
 
     <!-- 覆盖编辑：复用原行主键与原行号，只改业务字段，避免唯一键 (req_no, seq_no) 冲突。 -->
@@ -32,7 +32,8 @@
             warehouse_id = #{item.warehouseId},
             remark       = #{item.remark},
             updated_at   = NOW()
-        WHERE material_req_id = #{item.id} AND is_del = 0
+        WHERE material_req_id = #{item.id}
+          AND is_del = 0
     </update>
 
     <!-- 下发生产回写实发数量与金额。 -->
@@ -41,65 +42,85 @@
         SET qty_issued = #{item.qtyIssued},
             amount     = #{item.amount},
             updated_at = NOW()
-        WHERE material_req_id = #{item.id} AND is_del = 0
+        WHERE material_req_id = #{item.id}
+          AND is_del = 0
     </update>
 
     <!-- 查询某计划下的全部领料行，关联材料主数据带出编码/名称（不落库快照）。 -->
     <select id="listByPlan" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlMaterialReq">
-        SELECT r.*, r.material_req_id AS id,
-               m.mat_code AS material_code,
-               m.mat_name AS material_name
+        SELECT r.*,
+               r.material_req_id AS id,
+               m.mat_code        AS material_code,
+               m.mat_name        AS material_name
         FROM ct_gm.t_pl_material_req r
-        LEFT JOIN ct_gm.t_sys_material m ON m.material_id = r.material_id AND m.is_del = 0
-        WHERE r.prod_plan_id = #{prodPlanId} AND r.is_del = 0
+                 LEFT JOIN ct_gm.t_sys_material m ON m.material_id = r.material_id AND m.is_del = 0
+        WHERE r.prod_plan_id = #{prodPlanId}
+          AND r.is_del = 0
         ORDER BY r.req_no ASC, r.seq_no ASC
     </select>
 
     <select id="listByPlanStatus" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlMaterialReq">
-        SELECT r.*, r.material_req_id AS id,
-               m.mat_code AS material_code,
-               m.mat_name AS material_name
+        SELECT r.*,
+               r.material_req_id AS id,
+               m.mat_code        AS material_code,
+               m.mat_name        AS material_name
         FROM ct_gm.t_pl_material_req r
-        LEFT JOIN ct_gm.t_sys_material m ON m.material_id = r.material_id AND m.is_del = 0
-        WHERE r.prod_plan_id = #{prodPlanId} AND r.status = #{status} AND r.is_del = 0
+                 LEFT JOIN ct_gm.t_sys_material m ON m.material_id = r.material_id AND m.is_del = 0
+        WHERE r.prod_plan_id = #{prodPlanId}
+          AND r.status = #{status}
+          AND r.is_del = 0
         ORDER BY r.req_no ASC, r.seq_no ASC
     </select>
 
     <select id="listByReqNo" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlMaterialReq">
-        SELECT r.*, r.material_req_id AS id,
-               m.mat_code AS material_code,
-               m.mat_name AS material_name
+        SELECT r.*,
+               r.material_req_id AS id,
+               m.mat_code        AS material_code,
+               m.mat_name        AS material_name
         FROM ct_gm.t_pl_material_req r
-        LEFT JOIN ct_gm.t_sys_material m ON m.material_id = r.material_id AND m.is_del = 0
-        WHERE r.req_no = #{reqNo} AND r.is_del = 0
+                 LEFT JOIN ct_gm.t_sys_material m ON m.material_id = r.material_id AND m.is_del = 0
+        WHERE r.req_no = #{reqNo}
+          AND r.is_del = 0
         ORDER BY r.seq_no ASC
     </select>
 
     <select id="countMissingWarehouse" resultType="int">
-        SELECT COUNT(*) FROM ct_gm.t_pl_material_req
-        WHERE req_no = #{reqNo} AND is_del = 0
+        SELECT COUNT(*)
+        FROM ct_gm.t_pl_material_req
+        WHERE req_no = #{reqNo}
+          AND is_del = 0
           AND (warehouse_id IS NULL OR warehouse_id = 0)
     </select>
 
     <select id="countIssuedByPlan" resultType="int">
-        SELECT COUNT(DISTINCT req_no) FROM ct_gm.t_pl_material_req
-        WHERE prod_plan_id = #{prodPlanId} AND status IN (3, 4) AND is_del = 0
+        SELECT COUNT(DISTINCT req_no)
+        FROM ct_gm.t_pl_material_req
+        WHERE prod_plan_id = #{prodPlanId}
+          AND status IN (3, 4)
+          AND is_del = 0
     </select>
 
     <select id="countByPlan" resultType="int">
-        SELECT COUNT(*) FROM ct_gm.t_pl_material_req
-        WHERE prod_plan_id = #{prodPlanId} AND is_del = 0
+        SELECT COUNT(*)
+        FROM ct_gm.t_pl_material_req
+        WHERE prod_plan_id = #{prodPlanId}
+          AND is_del = 0
     </select>
 
     <!-- 包含逻辑删除行取最大行号，保证新增行不会撞 uk_req_seq。 -->
     <select id="nextSeqNo" resultType="int">
-        SELECT COALESCE(MAX(seq_no), 0) + 1 FROM ct_gm.t_pl_material_req WHERE req_no = #{reqNo}
+        SELECT COALESCE(MAX(seq_no), 0) + 1
+        FROM ct_gm.t_pl_material_req
+        WHERE req_no = #{reqNo}
     </select>
 
     <update id="updateStatusByReqNo">
         UPDATE ct_gm.t_pl_material_req
-        SET status = #{status}, updated_at = NOW()
-        WHERE prod_plan_id = #{prodPlanId} AND req_no = #{reqNo} AND is_del = 0
+        SET status     = #{status},
+            updated_at = NOW()
+        WHERE prod_plan_id = #{prodPlanId}
+          AND req_no = #{reqNo}
+          AND is_del = 0
     </update>
 
     <!-- 下发生产：整体系上出库单号并置为待出库（2），此阶段不扣库存。 -->
@@ -108,7 +129,9 @@
         SET status       = 2,
             stock_out_no = #{stockOutNo},
             updated_at   = NOW()
-        WHERE prod_plan_id = #{prodPlanId} AND req_no = #{reqNo} AND is_del = 0
+        WHERE prod_plan_id = #{prodPlanId}
+          AND req_no = #{reqNo}
+          AND is_del = 0
     </update>
 
     <!-- 出库单确认：整单置为已出库（3）并回写发料日期。 -->
@@ -117,14 +140,19 @@
         SET status     = 3,
             issue_date = #{issueDate},
             updated_at = NOW()
-        WHERE prod_plan_id = #{prodPlanId} AND req_no = #{reqNo} AND is_del = 0
+        WHERE prod_plan_id = #{prodPlanId}
+          AND req_no = #{reqNo}
+          AND is_del = 0
     </update>
 
     <!-- 组长确认领料：整单置为已领料（4）。 -->
     <update id="markPicked">
         UPDATE ct_gm.t_pl_material_req
-        SET status = 4, updated_at = NOW()
-        WHERE prod_plan_id = #{prodPlanId} AND req_no = #{reqNo} AND is_del = 0
+        SET status     = 4,
+            updated_at = NOW()
+        WHERE prod_plan_id = #{prodPlanId}
+          AND req_no = #{reqNo}
+          AND is_del = 0
     </update>
 
     <!--
@@ -133,22 +161,21 @@
         颜色取自订单明细，用于与库存按 仓库+材料+颜色 匹配；尺码仅作展示参考。
     -->
     <select id="selectTemplate" resultType="com.chengtai.fashionmgmt.module.pl.dto.PlMatReqTemplateItem">
-        SELECT
-            m.material_id       AS material_id,
-            m.mat_code          AS material_code,
-            m.mat_name          AS material_name,
-            sm.part             AS part,
-            oi.color            AS color,
-            oi.size             AS size,
-            sm.unit             AS unit,
-            sm.unit_consume     AS unit_consume,
-            sm.loss_rate        AS loss_rate,
-            ROUND(sm.unit_consume * oi.qty * (1 + sm.loss_rate), 4) AS apply_qty,
-            oi.style_id         AS style_id,
-            oi.style_code       AS style_code
+        SELECT m.material_id                                           AS material_id,
+               m.mat_code                                              AS material_code,
+               m.mat_name                                              AS material_name,
+               sm.part                                                 AS part,
+               oi.color                                                AS color,
+               oi.size                                                 AS size,
+               sm.unit                                                 AS unit,
+               sm.unit_consume                                         AS unit_consume,
+               sm.loss_rate                                            AS loss_rate,
+               ROUND(sm.unit_consume * oi.qty * (1 + sm.loss_rate), 4) AS apply_qty,
+               oi.style_id                                             AS style_id,
+               oi.style_code                                           AS style_code
         FROM ct_gm.t_od_order_item oi
-        JOIN ct_gm.t_sys_style_material sm ON sm.style_id = oi.style_id
-        JOIN ct_gm.t_sys_material m        ON m.material_id = sm.material_id
+                 JOIN ct_gm.t_sys_style_material sm ON sm.style_id = oi.style_id
+                 JOIN ct_gm.t_sys_material m ON m.material_id = sm.material_id
         WHERE oi.order_id = #{orderId}
         ORDER BY oi.item_no ASC, sm.seq_no ASC
     </select>

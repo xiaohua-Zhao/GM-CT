@@ -12,9 +12,10 @@
 
     <update id="updateDone">
         UPDATE ct_gm.t_pl_task_sub
-        SET qty_done = #{qtyDone},
-            status = #{status},
+        SET qty_done   = #{qtyDone},
+            status     = #{status},
             updated_at = NOW()
-        WHERE sub_id = #{subId} AND is_del = 0
+        WHERE sub_id = #{subId}
+          AND is_del = 0
     </update>
 </mapper>

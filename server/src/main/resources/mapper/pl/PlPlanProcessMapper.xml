@@ -13,18 +13,19 @@
 
     <update id="updateDone">
         UPDATE ct_gm.t_pl_plan_process
-        SET qty_done = #{qtyDone},
-            status = #{status},
+        SET qty_done   = #{qtyDone},
+            status     = #{status},
             updated_at = NOW()
-        WHERE plan_process_id = #{planProcessId} AND is_del = 0
+        WHERE plan_process_id = #{planProcessId}
+          AND is_del = 0
     </update>
 
     <update id="markRejectedByStage">
         UPDATE ct_gm.t_pl_plan_process
-        SET status = 4,
+        SET status        = 4,
             reject_reason = #{reason},
-            reject_at = NOW(),
-            updated_at = NOW()
+            reject_at     = NOW(),
+            updated_at    = NOW()
         WHERE prod_plan_id = #{prodPlanId}
           AND process_stage = #{processStage}
           AND is_del = 0
@@ -33,20 +34,22 @@
     <!-- 撤销驳回：按 qty_done / qty_plan 还原工序行状态，清空驳回原因。 -->
     <update id="restoreByPlan">
         UPDATE ct_gm.t_pl_plan_process
-        SET status = CASE
-                WHEN qty_plan &gt; 0 AND qty_done &gt;= qty_plan THEN 3
-                WHEN qty_done &gt; 0 THEN 2
-                ELSE 1 END,
+        SET status        = CASE
+                                WHEN qty_plan &gt; 0 AND qty_done &gt;= qty_plan THEN 3
+                                WHEN qty_done &gt; 0 THEN 2
+                                ELSE 1 END,
             reject_reason = NULL,
-            reject_at = NULL,
-            updated_at = NOW()
+            reject_at     = NULL,
+            updated_at    = NOW()
         WHERE prod_plan_id = #{prodPlanId}
           AND is_del = 0
           AND status = 4
     </update>
 
     <delete id="deleteWithoutProgress">
-        DELETE FROM ct_gm.t_pl_plan_process
-        WHERE prod_plan_id = #{prodPlanId} AND qty_done = 0
+        DELETE
+        FROM ct_gm.t_pl_plan_process
+        WHERE prod_plan_id = #{prodPlanId}
+          AND qty_done = 0
     </delete>
 </mapper>
