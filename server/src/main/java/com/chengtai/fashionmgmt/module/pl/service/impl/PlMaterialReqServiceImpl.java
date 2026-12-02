@@ -59,15 +59,11 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
         if (plan == null) {
             throw new BusinessValidationException("生产计划不存在");
         }
+        // 模板直接按订单 id 取款式的用料单（BOM），计划只用来定位订单，不参与计算。
         return reqMapper.selectTemplate(plan.getOrderId());
     }
 
-    /**
-     * 保存领料单草稿：新增生成单号，覆盖复用原单号；状态固定新建，不触碰库存。
-     * <p>
-     * 单表无法"删旧插新"（uk_req_seq 唯一键会冲突），因此覆盖编辑按行复用原主键与原行号，
-     * 新增行取 MAX(seq_no)+1，多余旧行逻辑删除。
-     */
+    /** 保存领料单草稿：新增生成单号，覆盖复用原单号；状态固定新建，不触碰库存。 */
     @Override
     @Transactional
     public PlMaterialReqGroup save(Long prodPlanId, PlMaterialReqGroup request) {
@@ -75,6 +71,7 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
         if (plan == null) {
             throw new BusinessValidationException("生产计划不存在");
         }
+        // 领料单只在计划未下发时维护；下发后流水已生成，再改会跟出库单对不上。
         if (!Integer.valueOf(BizEnums.ProdPlanStatus.DRAFT.getCode()).equals(plan.getStatus())) {
             throw new BusinessValidationException("计划已下发生产，不能再新增或修改领料单");
         }
@@ -82,6 +79,7 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
 
         Long userId = currentUserId();
         String today = LocalDate.now().toString();
+        // 有 req_no 视为覆盖编辑，没有就新建并后台生成单号。
         boolean creating = !StringUtils.hasText(request.getReqNo());
         String reqNo = creating
                 ? codeGeneratorService.generate("MAT_REQUISITION").getPreviewCode()
@@ -109,6 +107,8 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
         }
 
         List<PlMaterialReq> items = request.getItems();
+        // 单表存明细，uk(plan,req_no,seq_no) 决定了不能"先删后插"：
+        // 覆盖编辑按行复用原主键与原行号，新增行取 MAX(seq_no)+1，多出的旧行逻辑删除，行号不回收。
         // 1) 复用已有行（保持原行号，避免唯一键冲突）。
         int reuse = Math.min(oldRows.size(), items.size());
         for (int i = 0; i < reuse; i++) {
@@ -133,18 +133,16 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
         return group(reqMapper.listByReqNo(reqNo)).stream().findFirst().orElse(null);
     }
 
-    /**
-     * 组长确认领料：已出库 → 已领料。
-     * <p>
-     * 出库确认时已扣减库存，这一步只做"材料到手"确认；
-     * 但仍会复核该单涉及的库存行是否存在且现存量不为负，账面异常时不允许领料。
-     */
+    /** 组长确认领料：已出库 → 已领料，并复核账面库存不为负。 */
     @Override
     @Transactional
-    public PlMaterialReqGroup confirmPick(Long prodPlanId, String reqNo) {        List<PlMaterialReq> rows = requireRows(prodPlanId, reqNo);
+    public PlMaterialReqGroup confirmPick(Long prodPlanId, String reqNo) {
+        List<PlMaterialReq> rows = requireRows(prodPlanId, reqNo);
+        // 只有在"已出库"的单才能确认领料，新建/待出库都还没有实发数量。
         if (!Integer.valueOf(BizEnums.MaterialReqStatus.OUT.getCode()).equals(rows.get(0).getStatus())) {
             throw new BusinessValidationException("仅已出库的领料单可确认领料");
         }
+        // 出库确认时已扣库存，这里不再扣；但仍逐行回查库存行，账面缺失或为负时拒绝确认。
         List<String> problems = new ArrayList<>();
         for (PlMaterialReq row : rows) {
             StStock stock = stockMapper.selectByWarehouseMaterialColor(
@@ -199,6 +197,7 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
     public PlMaterialReqGroup voidReq(Long prodPlanId, String reqNo) {
         List<PlMaterialReq> rows = requireRows(prodPlanId, reqNo);
         Integer status = rows.get(0).getStatus();
+        // 作废四连挡：已出库/已领料有库存痕迹不能作废；已作废不重复；待出库的得先在流水作废出库单。
         if (Integer.valueOf(BizEnums.MaterialReqStatus.OUT.getCode()).equals(status)
                 || Integer.valueOf(BizEnums.MaterialReqStatus.PICKED.getCode()).equals(status)) {
             throw new BusinessValidationException("已出库或已领料的领料单不能作废");

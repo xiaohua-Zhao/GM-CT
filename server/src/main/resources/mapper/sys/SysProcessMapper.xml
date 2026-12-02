@@ -17,6 +17,7 @@
         p.process_name,
         p.process_type,
         p.base_price,
+        p.difficulty_rate,
         p.std_minute,
         p.status,
         p.remark,

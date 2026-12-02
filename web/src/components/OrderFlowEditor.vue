@@ -30,36 +30,34 @@
       <el-tab-pane label="订单信息" name="order">
     <el-form ref="formRef" :model="form" label-position="left" label-width="112px" :disabled="!formEditable">
       <section class="content-panel detail-section">
-        <div class="detail-section-title"><span>01</span><div><strong>订单基础信息</strong><small>客户、业务归属和交期信息</small></div></div>
+        <div class="detail-section-title"><span>01</span><div><strong>订单信息</strong><small>客户、归属、交期与金额控制合并展示</small></div></div>
         <div class="detail-grid-3">
           <el-form-item label="订单号"><el-input :model-value="form.orderNo || (mode === 'create' ? '由系统自动生成' : '')" disabled /></el-form-item>
+          <el-form-item label="订单状态"><el-tag :type="statusType(form.status)">{{ optionText(statusOptions, form.status) }}</el-tag></el-form-item>
           <el-form-item label="客户单位" required>
-            <el-select v-model="form.unitId" filterable clearable style="width:100%">
-              <el-option v-for="item in unitOptions" :key="item.id" :label="item.unitName || item.unitCode" :value="item.id" />
-            </el-select>
+            <el-input :model-value="customerLabel" readonly placeholder="点击选择客户" @click="openCustomerPicker">
+              <template #append><el-button :disabled="!formEditable" @click="openCustomerPicker">选择</el-button></template>
+            </el-input>
+          </el-form-item>
+          <el-form-item label="客户方式"><el-input :model-value="form.customerSettleType || '—'" readonly /></el-form-item>
+          <el-form-item label="客户电话"><el-input :model-value="form.customerPhone || '—'" readonly /></el-form-item>
+          <el-form-item label="客户名称"><el-input :model-value="form.customerName || '—'" readonly /></el-form-item>
+          <el-form-item label="归属部门">
+            <el-select v-model="form.deptId" disabled filterable style="width:100%"><el-option v-for="item in deptOptions" :key="item.id" :label="item.deptName" :value="item.id" /></el-select>
+          </el-form-item>
+          <el-form-item label="跟单员">
+            <el-select v-model="form.salesmanId" filterable clearable style="width:100%"><el-option v-for="item in staffOptions" :key="item.id" :label="item.staffName + '（' + item.staffCode + '）'" :value="item.id" /></el-select>
           </el-form-item>
           <el-form-item label="订单类型">
             <el-select v-model="form.orderType" style="width:100%"><el-option v-for="item in orderTypeOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select>
           </el-form-item>
-          <el-form-item label="合同号"><el-input v-model="form.contractNo" maxlength="40" show-word-limit /></el-form-item>
-          <el-form-item label="归属部门">
-            <el-select v-model="form.deptId" filterable clearable style="width:100%"><el-option v-for="item in deptOptions" :key="item.id" :label="item.deptName" :value="item.id" /></el-select>
-          </el-form-item>
-          <el-form-item label="业务员">
-            <el-select v-model="form.salesmanId" filterable clearable style="width:100%"><el-option v-for="item in staffOptions" :key="item.id" :label="item.staffName + '（' + item.staffCode + '）'" :value="item.id" /></el-select>
-          </el-form-item>
-          <el-form-item label="下单日期" required><el-date-picker v-model="form.orderDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
-          <el-form-item label="开始日期"><el-date-picker v-model="form.startDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
+          <el-form-item label="下单日期" required><el-date-picker v-model="form.orderDate" type="date" value-format="YYYY-MM-DD" style="width:100%" disabled /></el-form-item>
+          <el-form-item label="预计开始日期"><el-date-picker v-model="form.startDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
           <el-form-item label="预计交期" required><el-date-picker v-model="form.deliveryDatePlan" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
           <el-form-item label="实际交期"><el-date-picker v-model="form.deliveryDateAct" type="date" value-format="YYYY-MM-DD" style="width:100%" disabled /></el-form-item>
-          <el-form-item label="预计首款"><el-date-picker v-model="form.payDatePlan" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
-          <el-form-item label="币种"><el-input v-model="form.currency" maxlength="3" /></el-form-item>
-        </div>
-      </section>
-
-      <section class="content-panel detail-section">
-        <div class="detail-section-title"><span>02</span><div><strong>金额与生产控制</strong><small>录入核价字段，汇总和流程字段由系统回写</small></div></div>
-        <div class="detail-grid-3">
+          <el-form-item label="预计首款"><el-input :model-value="money(firstPayAmount)" readonly /></el-form-item>
+          <el-form-item label="是否逾期"><el-tag :type="isOverdue ? 'danger' : 'success'">{{ isOverdue ? '是' : '否' }}</el-tag></el-form-item>
+          <el-form-item v-if="isOverdue" label="逾期天数"><el-input :model-value="overdueDays + ' 天'" readonly /></el-form-item>
           <el-form-item label="税率(%)"><el-input-number v-model="taxRatePercent" :min="0" :max="100" :precision="2" style="width:100%" /></el-form-item>
           <el-form-item label="预计成本"><el-input :model-value="money(form.costPlan)" readonly /></el-form-item>
           <el-form-item label="物料成本"><el-input :model-value="money(form.materialCost)" readonly /></el-form-item>
@@ -70,9 +68,7 @@
           <el-form-item label="实际成本"><el-input :model-value="money(form.costAct)" readonly /></el-form-item>
           <el-form-item label="已收定金"><el-input :model-value="money(form.depositAmount)" readonly /></el-form-item>
           <el-form-item label="允许生产"><el-tag :type="form.isProducible === 1 ? 'success' : 'info'">{{ form.isProducible === 1 ? '已放行' : '未放行' }}</el-tag></el-form-item>
-          <el-form-item label="订单状态"><el-tag :type="statusType(form.status)">{{ optionText(statusOptions, form.status) }}</el-tag></el-form-item>
           <el-form-item label="放行时间"><el-input :model-value="form.releaseTime || '—'" readonly /></el-form-item>
-          <el-form-item label="逾期天数"><el-input :model-value="String(form.delayDays ?? 0)" readonly /></el-form-item>
           <el-form-item label="审核/评审结论"><el-tag :type="reviewType(form.reviewResult)">{{ optionText(reviewOptions, form.reviewResult) }}</el-tag></el-form-item>
           <el-form-item label="毛利额"><el-input :model-value="money(grossProfit)" readonly :class="profitClass(grossProfit)" /></el-form-item>
           <el-form-item label="毛利率"><el-input :model-value="percent(grossMarginRate)" readonly :class="profitClass(grossProfit)" /></el-form-item>
@@ -208,6 +204,17 @@
       <template #footer><el-button @click="planFormVisible=false">取消</el-button><el-button type="primary" :loading="saving" @click="submitPlan">保存计划</el-button></template>
     </el-dialog>
 
+    <el-dialog v-model="customerVisible" title="选择客户" width="820px" destroy-on-close>
+      <el-input v-model="customerKeyword" clearable placeholder="按客户编码 / 客户名称模糊查询" style="margin-bottom:12px" />
+      <el-table :data="filteredCustomers" border stripe height="380" highlight-current-row empty-text="没有匹配的客户" @row-click="pickCustomer">
+        <el-table-column prop="unitCode" label="客户编码" width="140" />
+        <el-table-column prop="unitName" label="客户名称" min-width="200" />
+        <el-table-column prop="phone" label="客户电话" width="150" />
+        <el-table-column prop="settleType" label="客户方式" width="140" />
+      </el-table>
+      <template #footer><el-button @click="customerVisible = false">取消</el-button></template>
+    </el-dialog>
+
     <el-dialog v-model="closeVisible" title="关闭订单" width="540px" destroy-on-close>
       <el-form label-width="100px">
         <el-form-item label="关闭原因"><el-select v-model="closeForm.closeReasonType" style="width:100%"><el-option v-for="item in closeTypeOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select></el-form-item>
@@ -226,6 +233,7 @@ import { auditOrder, closeOrderFlow, createOrderFlow, createOrderProductionPlan,
 import { confirmSample } from '../api/samples'
 import { loadLookupData } from '../api/lookups'
 import { dictOptions, enumOptions } from '../utils/options'
+import { getStoredUser } from '../utils/auth'
 import { AUDIT_RESULT, ORDER_STATUS, SAMPLE_STATUS } from '../constants/business'
 
 const props = defineProps({
@@ -260,6 +268,8 @@ const processOptions = ref([])
 const commonOptions = ref([])
 const closeVisible = ref(false)
 const closeForm = reactive({ closeReasonType: 3, closeReason: '' })
+const customerVisible = ref(false)
+const customerKeyword = ref('')
 const form = reactive({})
 let keySeed = 1
 
@@ -292,10 +302,58 @@ const viabilityText = computed(() => '订单金额 ' + money(form.amountTotal) +
 const colorOptions = computed(() => commonOptions.value.filter(item => String(item.dictType).toUpperCase() === 'COLOR'))
 const sizeOptions = computed(() => commonOptions.value.filter(item => String(item.dictType).toUpperCase() === 'SIZE'))
 
-// 初始化空白订单。
+// 客户弹框列表：按客户编码 / 客户名称本地模糊过滤（下拉数据已一次性加载全量客户）。
+const filteredCustomers = computed(() => {
+  const keyword = customerKeyword.value.trim().toLowerCase()
+  if (!keyword) return unitOptions.value
+  return unitOptions.value.filter(item =>
+    String(item.unitCode || '').toLowerCase().includes(keyword) || String(item.unitName || '').toLowerCase().includes(keyword))
+})
+// 客户单位输入框只读展示"编码 + 名称"，真正的值仍是 form.unitId。
+const customerLabel = computed(() => {
+  const unit = unitOptions.value.find(item => Number(item.id) === Number(form.unitId))
+  return unit ? [unit.unitCode, unit.unitName].filter(Boolean).join(' ') : ''
+})
+// 预计首款：取收款节点里首个节点（定金/预付）的计划金额，没有节点时取第一条，均无则为 0。
+const firstPayAmount = computed(() => {
+  const firstNode = plans.value.find(row => Number(row.nodeType) === 1) || plans.value[0]
+  return Number(firstNode?.planAmount || 0)
+})
+// 是否逾期：每次渲染都用当天日期与预计交期比较，不依赖库里的 delay_days 旧值。
+const isOverdue = computed(() => Boolean(form.deliveryDatePlan) && form.deliveryDatePlan < today())
+// 逾期天数：仅在判定为逾期时计算，避免出现负数。
+const overdueDays = computed(() => {
+  if (!isOverdue.value) return 0
+  const planned = new Date(form.deliveryDatePlan + 'T00:00:00')
+  const now = new Date()
+  now.setHours(0, 0, 0, 0)
+  return Math.max(0, Math.round((now.getTime() - planned.getTime()) / 86400000))
+})
+
+// 打开客户选择弹框。
+function openCustomerPicker() {
+  if (!formEditable.value) return
+  customerKeyword.value = ''
+  customerVisible.value = true
+}
+// 选中客户后回填客户单位及只读的客户名称、电话、客户方式。
+function pickCustomer(row) {
+  form.unitId = row.id
+  syncCustomer(row)
+  customerVisible.value = false
+}
+// 按客户档案同步三个只读展示字段（不提交后端，仅用于页面展示）。
+function syncCustomer(row) {
+  form.customerName = row?.unitName || ''
+  form.customerPhone = row?.phone || ''
+  form.customerSettleType = row?.settleType || ''
+}
+
+// 初始化空白订单：归属部门、跟单员、下单日期按当前操作人自动带出且不可改。
 function resetForm() {
   Object.keys(form).forEach(key => delete form[key])
-  Object.assign(form, { orderNo: '', unitId: null, orderType: 1, contractNo: '', deptId: null, salesmanId: null, orderDate: today(), startDate: '', deliveryDatePlan: '', deliveryDateAct: '', payDatePlan: '', currency: 'CNY', qtyTotal: 0, amountTotal: 0, taxRate: 0.13, amountTax: 0, costPlan: 0, materialCost: 0, laborCost: 0, costAct: 0, depositAmount: 0, isProducible: 0, releaseTime: '', status: 1, delayDays: 0, reviewResult: 0, closeReasonType: null, closeReason: '', remark: '', editable: true })
+  const user = getStoredUser() || {}
+  Object.assign(form, { orderNo: '', unitId: null, customerName: '', customerPhone: '', customerSettleType: '', orderType: 1, deptId: user.deptId ?? null, salesmanId: user.id ?? null, orderDate: today(), startDate: '', deliveryDatePlan: '', deliveryDateAct: '', payDatePlan: '', qtyTotal: 0, amountTotal: 0, taxRate: 0.13, amountTax: 0, costPlan: 0, materialCost: 0, laborCost: 0, costAct: 0, depositAmount: 0, isProducible: 0, releaseTime: '', status: 1, delayDays: 0, reviewResult: 0, closeReasonType: null, closeReason: '', remark: '', editable: true })
   items.value = [createBlankItem(1)]
   plans.value = []
   progress.value = [{ name: '订单创建', state: 'current' }, { name: '审核/评审', state: 'pending' }, { name: '样衣确认 / 放行', state: 'pending' }, { name: '生产与交付', state: 'pending' }, { name: '订单完成', state: 'pending' }]
@@ -368,6 +426,8 @@ async function loadDetail() {
   metrics.value = data.metrics || metrics.value
   progress.value = data.progress || []
   renumberItems()
+  // 客户名称/电话/客户方式不回库，按客户档案实时带出。
+  syncCustomer(unitOptions.value.find(item => Number(item.id) === Number(form.unitId)))
 }
 // 保存订单头和全部明细。
 async function save() {
@@ -379,7 +439,11 @@ async function save() {
   saving.value = true
   try {
     recalcTotals(); renumberItems()
-    const payload = { ...form, items: items.value.map(({ _key, grossProfit, grossMarginRate, ...item }) => ({ ...item, qty: Number(item.qty || 0), unitPrice: Number(item.unitPrice || 0), amount: Number(item.amount || 0), taxRate: Number(item.taxRate ?? form.taxRate ?? 0) })) }
+    // 合同号、币种、预计首款日期与客户展示字段不在页面维护，提交时剔除，避免覆盖库里的历史值。
+    const payload = { ...form }
+    const transientKeys = ['contractNo', 'currency', 'payDatePlan', 'delayDays', 'customerName', 'customerPhone', 'customerSettleType']
+    transientKeys.forEach(key => delete payload[key])
+    payload.items = items.value.map(({ _key, grossProfit, grossMarginRate, ...item }) => ({ ...item, qty: Number(item.qty || 0), unitPrice: Number(item.unitPrice || 0), amount: Number(item.amount || 0), taxRate: Number(item.taxRate ?? form.taxRate ?? 0) }))
     const response = isCreate.value ? await createOrderFlow(payload) : await updateOrderFlow(props.orderId, payload)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '保存订单失败')
     ElMessage.success('订单保存成功')

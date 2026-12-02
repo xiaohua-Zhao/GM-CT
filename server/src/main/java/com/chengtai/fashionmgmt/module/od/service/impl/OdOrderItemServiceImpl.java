@@ -40,6 +40,7 @@ public class OdOrderItemServiceImpl extends AbstractBaseService<OdOrderItemMappe
             throw new BusinessValidationException("订单内行号已存在：" + request.getItemNo());
         }
         int affected = mapper.insertBusiness(request, currentUserId());
+        // 明细一变动就按明细重算订单汇总（数量、金额、价税合计），保证单头数字不滞后于明细。
         orderMapper.recalculateTotals(request.getOrderId());
         log.info("[OD_ORDER_ITEM][CREATE][OUT] class={} method={} affected={} itemId={} orderId={} amount={} response={}",
                 "OdOrderItemServiceImpl", "create", affected, request.getId(), request.getOrderId(), request.getAmount(), logJson.toJson(request));
@@ -62,6 +63,7 @@ public class OdOrderItemServiceImpl extends AbstractBaseService<OdOrderItemMappe
             throw new BusinessValidationException("订单内行号已存在：" + existing.getItemNo());
         }
         int affected = mapper.updateBusiness(existing);
+        // 同新增：明细改完立刻重算订单汇总，避免单头金额与明细合计长期不一致。
         orderMapper.recalculateTotals(existing.getOrderId());
         log.info("[OD_ORDER_ITEM][UPDATE][OUT] class={} method={} affected={} itemId={} orderId={} amount={} response={}",
                 "OdOrderItemServiceImpl", "update", affected, existing.getId(), existing.getOrderId(), existing.getAmount(), logJson.toJson(existing));

@@ -136,31 +136,31 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         return success;
     }
 
-    /**
-     * 组长领取任务：只允许待下发状态领取，其余状态提示当前进度。
-     */
+    /** 组长领取任务：只允许待下发状态领取。 */
     @Override
     @Transactional
     public PlTask pickup(Long taskId) {
         PlTask task = requireTask(taskId);
+        // 驳回态要先在计划页撤销驳回，不能在任务页自行领取，否则驳回原因就形同虚设。
         if (BizEnums.ProdTaskStatus.REJECTED.matches(task.getStatus())) {
             throw new BusinessValidationException("该任务已被驳回，请先在计划页撤销驳回");
         }
+        // 领取只针对待下发（1）；已在领取/生产中/已完成都不再受理，避免重复推进状态。
         if (!BizEnums.ProdTaskStatus.DRAFT.matches(task.getStatus())) {
             throw new BusinessValidationException("该任务已领取或已开工，无需重复领取");
         }
+        // 状态 3 = 已领取；不写完成量，完成量只由报工累计回写。
         mapper.updateStatus(taskId, 3, null);
         log.info("[PL_TASK][PICKUP] taskId={} taskNo={}", taskId, task.getTaskNo());
         return findById(taskId);
     }
 
-    /**
-     * 开工：待下发可直接开工（视为同时领取），已领取则推进到生产中。
-     */
+    /** 开工：待下发可直接开工（视为同时领取），已领取则推进到生产中。 */
     @Override
     @Transactional
     public PlTask start(Long taskId) {
         PlTask task = requireTask(taskId);
+        // 驳回/已完成是终态，不允许再开工；其余（待下发、已领取）直接推进到生产中（4）。
         if (BizEnums.ProdTaskStatus.REJECTED.matches(task.getStatus())) {
             throw new BusinessValidationException("该任务已被驳回，不能开工");
         }
@@ -172,13 +172,12 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         return findById(taskId);
     }
 
-    /**
-     * 完工：生产中或已领取可确认完工，写实际完成时间；完成量仍以报工累计为准。
-     */
+    /** 完工：生产中或已领取可确认完工，写实际完成时间；完成量仍以报工累计为准。 */
     @Override
     @Transactional
     public PlTask finish(Long taskId) {
         PlTask task = requireTask(taskId);
+        // 完工只挡已完成和已驳回两个终态；完成量不回写，仍以报工累计到 qty_done 的值为准。
         if (BizEnums.ProdTaskStatus.DONE.matches(task.getStatus())) {
             throw new BusinessValidationException("该任务已是完成状态");
         }
@@ -187,6 +186,7 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         }
         String now = java.time.LocalDateTime.now()
                 .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        // 状态 5 = 已完成，同时写入实际完成时间，供计件工资与进度汇总取数。
         mapper.updateStatus(taskId, 5, now);
         log.info("[PL_TASK][FINISH] taskId={} taskNo={} qtyDone={} qtyPlan={}",
                 taskId, task.getTaskNo(), task.getQtyDone(), task.getQtyPlan());
@@ -207,6 +207,7 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
      */
     private void normalize(PlTask entity) {
         if (entity.getProcessStage() == null) entity.setProcessStage(1);
+        // 拆分序号按"计划 + 工序 + 执行组"维度取下一个号，保证同一组内 seq_no 连续不重复。
         if (entity.getProdPlanId() != null && (entity.getSeqNo() == null || entity.getSeqNo() <= 0)) {
             entity.setSeqNo(mapper.nextSeqNo(entity.getProdPlanId(), entity.getProcessStage(), entity.getDeptId()));
         }

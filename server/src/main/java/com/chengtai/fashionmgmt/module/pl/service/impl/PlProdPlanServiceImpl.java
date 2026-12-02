@@ -69,18 +69,15 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
     private final OdOrderMapper orderMapper;
     private final CtDeptMapper deptMapper;
 
-    /**
-     * 分页查询可创建生产计划的订单。
-     * <p>
-     * 业务筛选条件已全部下沉到 {@code PlProdPlanMapper.xml} 的 pageEligibleOrders：
-     * 未删除、可做性评审通过、样衣已放行、待生产、未关闭，且尚未创建有效生产计划。
-     */
+    /** 分页查询可创建生产计划的订单。 */
     @Override
     public IPage<OdOrder> pageEligibleOrders(long current, long size, String keyword, Long unitId,
                                              String orderDateStart, String orderDateEnd,
                                              String deliveryDateStart, String deliveryDateEnd) {
         String normalizedKeyword = StringUtils.hasText(keyword) ? keyword.trim() : null;
         Page<OdOrder> page = new Page<>(current, size);
+        // 可排产的判定（未删除、评审通过、样衣已放行、待生产、未关闭、还没建过有效计划）
+        // 全部写在 mapper 的 pageEligibleOrders 里，这里只做参数归一化，保证和订单页判定同源。
         return mapper.pageEligibleOrders(page, normalizedKeyword, unitId,
                 orderDateStart, orderDateEnd, deliveryDateStart, deliveryDateEnd);
     }
@@ -215,12 +212,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         return saved;
     }
 
-    /**
-     * 下发生产：生成"待确认"出库流水 → 领料单置待出库 → 生成五道工序任务 → 计划置待生产。
-     * <p>
-     * 下发阶段<b>不校验库存、不扣库存</b>，库存不足不再卡住排产；
-     * 库存校验与扣减推迟到出入库流水页面"确认出库"时整单执行（不足则整单拒绝）。
-     */
+    /** 下发生产：生成待确认出库流水、领料单置待出库、生成工序任务、计划置待生产。 */
     @Override
     @Transactional
     public PlProdPlan release(Long prodPlanId) {
@@ -228,10 +220,13 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (plan == null) {
             throw new BusinessValidationException("生产计划不存在");
         }
+        // 下发是一次性动作：只有"初始/待下发"能下发，重复点击直接拒绝，避免二次生成任务和流水。
         if (!Integer.valueOf(BizEnums.ProdPlanStatus.DRAFT.getCode()).equals(plan.getStatus())) {
             throw new BusinessValidationException("该计划已下发，不可重复下发");
         }
         // 1. 必须存在未作废的领料单（已取消审核环节），按 req_no 聚合成多张单。
+        // 1. 领料单是下发的前置硬条件：作废的单先剔除，剩下的按 req_no 聚合成多张单，
+        //    后面"一单一出库单号"就是按这个分组来的。
         List<PlMaterialReq> reqRows = materialReqMapper.listByPlan(prodPlanId);
         reqRows.removeIf(row -> Integer.valueOf(BizEnums.MaterialReqStatus.VOID.getCode()).equals(row.getStatus()));
         if (reqRows.isEmpty()) {
@@ -373,12 +368,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         return plan;
     }
 
-    /**
-     * 撤销驳回：把计划拉回可生产状态，并按实际进度还原该计划的工序行与工序任务。
-     * <p>
-     * 已下达过的计划回"待生产 2"，从未下达过的回"待下发 1"；
-     * 驳回时覆盖掉的状态按 qty_done / qty_plan 重新算回 1/2/3 与 1/4/5，不再丢失进度。
-     */
+    /** 撤销驳回：把计划拉回可生产状态，并按实际进度还原工序行与工序任务。 */
     @Override
     @Transactional
     public PlProdPlan reopen(Long prodPlanId) {
@@ -386,9 +376,12 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (plan == null) {
             throw new BusinessValidationException("生产计划不存在");
         }
+        // 只处理驳回态，别的状态撤销没有语义。
         if (!Integer.valueOf(BizEnums.ProdPlanStatus.REJECTED.getCode()).equals(plan.getStatus())) {
             throw new BusinessValidationException("只有已驳回的生产计划可以撤销驳回");
         }
+        // 状态还原口径全部写在 SQL 里：计划按"是否下达过"回 2/1，工序行与任务按 qty_done/qty_plan
+        // 重算回 1/2/3 与 1/4/5，Java 侧不重复算一套，避免两边口径分叉、丢掉已有进度。
         mapper.markReopened(prodPlanId);
         planProcessMapper.restoreByPlan(prodPlanId);
         taskMapper.restoreByPlan(prodPlanId);
@@ -439,9 +432,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         return mapper.findByIdForBusiness(id);
     }
 
-    /**
-     * 逻辑删除生产计划；仅初始状态可取消，已出库发料的需先退料。
-     */
+    /** 逻辑删除生产计划；仅初始状态可取消，已出库发料的需先退料。 */
     @Override
     @Transactional
     public boolean delete(Long id) {
@@ -450,6 +441,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (existing == null) {
             return false;
         }
+        // 取消的三道门：只有未下发的初始计划、没发过料、没生成过工序任务，才允许逻辑删除。
         if (!Integer.valueOf(BizEnums.ProdPlanStatus.DRAFT.getCode()).equals(existing.getStatus())) {
             throw new BusinessValidationException("已下发的生产计划不允许取消");
         }
@@ -486,6 +478,8 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             throw new BusinessValidationException("生产工序只能是裁剪、缝制、剪线、整烫、包装或质检");
         }
         if (creating) {
+            // 新建时额外走订单侧排产校验（评审通过 + 样衣放行 + 待生产/生产中）；
+            // 修改时不重复校验，避免历史计划被新规则卡住无法改数量。
             orderFlowService.assertCanCreatePlan(entity.getOrderId());
         }
         if (!StringUtils.hasText(entity.getStartDate()) || !StringUtils.hasText(entity.getEndDate())) {
@@ -549,17 +543,20 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
      * 款式工艺没配置该工序时，退化成一行以工序名命名的默认记录，保证报工始终有可选工序。
      */
     private void createPlanProcesses(PlProdPlan plan, Integer stage, Long userId) {
+        // 已有工序行直接跳过：下发自动生成与页面手工维护都会调到这里，重复插入会让报工数据翻倍。
         int exists = planProcessMapper.countByPlanId(plan.getId());
         if (exists > 0) {
             return;
         }
         List<SysStyleProcess> matched = new ArrayList<>();
+        // 只取属于本大工序的款式工艺行（matchStage 先按字典类别、再按名称兜底）。
         for (SysStyleProcess row : styleProcessMapper.selectByOrderId(plan.getOrderId())) {
             if (matchStage(row.getProcessType(), row.getProcessName(), stage)) {
                 matched.add(row);
             }
         }
         if (matched.isEmpty()) {
+            // 款式工艺没配这道工序时退化成一行整道工序，保证报工页面总有可选工序。
             PlPlanProcess row = new PlanProcessRow(plan, stage, 1, null, null,
                     stageName(stage), BigDecimal.ZERO).build();
             planProcessMapper.insertBusiness(row, userId);
@@ -569,6 +566,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         for (SysStyleProcess styleProcess : matched) {
             BigDecimal price = styleProcess.getPiecePrice() == null ? BigDecimal.ZERO : styleProcess.getPiecePrice();
             BigDecimal difficulty = styleProcess.getDifficultyRate() == null ? BigDecimal.ONE : styleProcess.getDifficultyRate();
+            // 落库工价 = 单件工价 × 难度系数，保留 4 位小数，计件工资按这个价算。
             price = price.multiply(difficulty).setScale(4, RoundingMode.HALF_UP);
             PlPlanProcess row = new PlanProcessRow(plan, stage, seq++,
                     styleProcess.getProcessId(), styleProcess.getId(),
@@ -622,6 +620,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
      * 按款式工序拆出小工序任务：同一工序阶段的款式工序多条时才拆，一条或没有就按整道工序报工。
      */
     private void createSubTasks(PlProdPlan plan, PlTask task, Integer stage, Long userId) {
+        // 已有小工序任务就跳过，避免下发/重开时重复生成。
         int exists = subMapper.countByTaskId(task.getId());
         if (exists > 0) {
             return;
@@ -633,6 +632,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             }
         }
         if (matched.isEmpty()) {
+            // 款式工艺一条都没配（只有一行整道工序的情况），不拆小工序，按整道工序报工。
             return;
         }
         int subSeq = 1;
@@ -730,6 +730,8 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             BigDecimal planTotal = BigDecimal.ZERO;
             BigDecimal doneTotal = BigDecimal.ZERO;
             int doneCount = 0;
+            // 任务层：每个工序任务带自己的小工序列表；小工序的 qty_done 已按"齐套最小值"回写过，
+            // 这里只做展示，不再二次推算，避免和报工写入的口径不一致。
             for (PlTask task : tasks) {
                 PlanProgress.TaskProgress tp = new PlanProgress.TaskProgress();
                 tp.setTaskId(task.getId());
@@ -761,7 +763,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
                 taskProgresses.add(tp);
             }
             progress.setTasks(taskProgresses);
-            // 有计划工序表时以工序件数汇总，否则回落到工序任务件数。
+            // 两套口径二选一：有计划工序表就用工序件数汇总（报工以它为准），没有才回落到任务件数。
             if (!processes.isEmpty()) {
                 planTotal = processPlan;
                 doneTotal = processDone;
@@ -808,6 +810,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (order == null) {
             return;
         }
+        // 已经是生产中就不再推进，避免同一订单多计划下发时反复写状态日志。
         if (Objects.equals(order.getStatus(), BizEnums.OrderStatus.PRODUCING.getCode())) {
             return;
         }

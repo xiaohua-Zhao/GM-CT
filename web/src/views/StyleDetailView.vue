@@ -83,18 +83,25 @@
       <div class="detail-section-heading">
         <div class="detail-section-title compact"><span>03</span><div><strong>工序</strong><small>按顺序维护，工序类别决定它在裁剪/缝制/剪线/整烫/包装/质检哪道流程出现</small></div></div>
         <div class="section-actions">
-          <el-button :disabled="isNew" @click="addProcessRow">+ 添加工序</el-button>
+          <el-button :disabled="isNew" @click="openProcessPicker()">+ 添加工序</el-button>
           <el-button type="primary" :disabled="isNew" :loading="savingProcesses" @click="saveProcesses">保存工序</el-button>
         </div>
       </div>
       <el-alert v-if="isNew" type="info" :closable="false" show-icon title="先保存主档拿到款号，再维护工序与用料。" style="margin-bottom:12px" />
-      <el-table :data="processRows" border size="small" :empty-text="isNew ? '保存主档后可维护' : '暂无工序，点击右上角添加工序'">
-        <el-table-column label="#" type="index" width="48" />
-        <el-table-column label="工序" min-width="180">
+      <el-table :data="processRows" border size="small" :row-class-name="newRowClass" :empty-text="isNew ? '保存主档后可维护' : '暂无工序，点击右上角添加工序'">
+        <el-table-column label="#" width="96">
+          <template #default="{ $index, row }">
+            <div class="row-index">
+              <span>{{ $index + 1 }}</span>
+              <el-tag v-if="row._isNew" type="warning" size="small" effect="dark">未保存</el-tag>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="工序" min-width="220">
           <template #default="{ row }">
-            <el-select v-model="row.processId" filterable placeholder="选择工序" :disabled="isNew" style="width:100%" @change="onProcessPick(row)">
-              <el-option v-for="p in processes" :key="p.id" :label="[p.processCode, p.processName].filter(Boolean).join(' ')" :value="p.id" />
-            </el-select>
+            <el-input :model-value="processDisplay(row)" readonly placeholder="点击选择工序" @click="openProcessPicker(row)">
+              <template #append><el-button :disabled="isNew" @click.stop="openProcessPicker(row)">选择</el-button></template>
+            </el-input>
           </template>
         </el-table-column>
         <el-table-column label="类别" min-width="100">
@@ -130,8 +137,15 @@
           <el-button type="primary" :disabled="isNew" :loading="savingMaterials" @click="saveMaterials">保存用料</el-button>
         </div>
       </div>
-      <el-table :data="materialRows" border size="small" :empty-text="isNew ? '保存主档后可维护' : '暂无用料，点击右上角添加物料'">
-        <el-table-column label="#" type="index" width="48" />
+      <el-table :data="materialRows" border size="small" :row-class-name="newRowClass" :empty-text="isNew ? '保存主档后可维护' : '暂无用料，点击右上角添加物料'">
+        <el-table-column label="#" width="96">
+          <template #default="{ $index, row }">
+            <div class="row-index">
+              <span>{{ $index + 1 }}</span>
+              <el-tag v-if="row._isNew" type="warning" size="small" effect="dark">未保存</el-tag>
+            </div>
+          </template>
+        </el-table-column>
         <el-table-column label="主辅料" width="105">
           <template #default="{ row }">
             <el-select v-model="row.isMain" :disabled="isNew" style="width:100%">
@@ -194,17 +208,81 @@
         <el-button type="primary" @click="confirmPicker">{{ pickerSingle ? '确定' : '加入用料表' }}</el-button>
       </template>
     </el-dialog>
+
+    <!-- 工序选择弹框：名称/编码模糊查询；工序管理 Tab 可直接新增基础工序 -->
+    <el-dialog v-model="processPickerVisible" title="选择工序" width="960px" append-to-body destroy-on-close>
+      <el-tabs v-model="processPickerTab">
+        <el-tab-pane label="选择工序" name="select">
+          <div class="picker-toolbar">
+            <el-input v-model="processNameKeyword" clearable placeholder="工序名称模糊查询" style="width:230px" />
+            <el-input v-model="processCodeKeyword" clearable placeholder="工序编码模糊查询" style="width:230px" />
+            <span class="picker-tip">点击一行选中，再点“确定回填”</span>
+          </div>
+          <el-table ref="processPickerTable" :data="filteredProcesses" height="380" border highlight-current-row
+            empty-text="没有匹配的工序" @current-change="onProcessPickerChange" @row-dblclick="onProcessDblClick">
+            <el-table-column prop="processCode" label="工序编码" width="130" />
+            <el-table-column prop="processName" label="工序名称" min-width="170" />
+            <el-table-column label="类别" width="90">
+              <template #default="{ row }"><el-tag type="info" effect="plain">{{ stageLabel(row.processType) }}</el-tag></template>
+            </el-table-column>
+            <el-table-column label="基础单价" width="110" align="right">
+              <template #default="{ row }">{{ money(row.basePrice) }}</template>
+            </el-table-column>
+            <el-table-column label="难度系数" width="100" align="right">
+              <template #default="{ row }">{{ difficultyText(row.difficultyRate) }}</template>
+            </el-table-column>
+            <el-table-column label="标准工时(分)" width="120" align="right">
+              <template #default="{ row }">{{ numberText(row.stdMinute) }}</template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+        <el-tab-pane label="工序管理" name="manage">
+          <el-alert type="info" :closable="false" show-icon title="可直接新增基础工序；工序编码由系统按编码规则自动生成。新增成功后会自动回填到当前款式工序行。" style="margin-bottom:14px" />
+          <el-form :model="processCreateForm" label-position="top">
+            <div class="process-create-grid">
+              <el-form-item label="工序名称" required>
+                <el-input v-model="processCreateForm.processName" maxlength="40" placeholder="如 上领缝合" />
+              </el-form-item>
+              <el-form-item label="工序类别" required>
+                <el-select v-model="processCreateForm.processType" style="width:100%">
+                  <el-option v-for="item in processTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="基础单价（元/件）">
+                <el-input-number v-model="processCreateForm.basePrice" :min="0" :precision="4" :step="0.0001" controls-position="right" style="width:100%" />
+              </el-form-item>
+              <el-form-item label="默认难度系数">
+                <el-input-number v-model="processCreateForm.difficultyRate" :min="0" :precision="2" :step="0.01" controls-position="right" style="width:100%" />
+              </el-form-item>
+              <el-form-item label="标准工时（分钟/件）">
+                <el-input-number v-model="processCreateForm.stdMinute" :min="0" :precision="2" :step="0.01" controls-position="right" style="width:100%" />
+              </el-form-item>
+            </div>
+          </el-form>
+        </el-tab-pane>
+      </el-tabs>
+      <template #footer>
+        <template v-if="processPickerTab === 'select'">
+          <el-button @click="processPickerVisible = false">取消</el-button>
+          <el-button type="primary" @click="confirmProcessPicker">确定回填</el-button>
+        </template>
+        <template v-else>
+          <el-button @click="processPickerTab = 'select'">返回选择</el-button>
+          <el-button type="primary" :loading="creatingProcess" @click="createProcessFromPicker">新增并回填</el-button>
+        </template>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { createOne, deleteOne, updateOne } from '../api/crud'
 import { loadLookupData } from '../api/lookups'
 import { createStyle, getStyle, listStyleMaterials, listStyleProcesses, updateStyle } from '../api/styles'
-import { dictOptions } from '../utils/options'
+import { dictOptions, enumOptions } from '../utils/options'
 
 const route = useRoute()
 const router = useRouter()
@@ -228,14 +306,26 @@ const form = reactive({
 
 const processRows = ref([])
 const materialRows = ref([])
+const processPickerVisible = ref(false)
+const processPickerTab = ref('select')
+const processNameKeyword = ref('')
+const processCodeKeyword = ref('')
+const processPickerTargetRow = ref(null)
+const processPickerCurrent = ref(null)
+const processPickerTable = ref(null)
+const creatingProcess = ref(false)
+const processCreateForm = reactive({
+  processName: '', processType: 2, basePrice: 0, difficultyRate: 1, stdMinute: 0
+})
 // 载入时的原始主键集合，保存时据此判断哪些行被删掉。
 let originalProcessIds = []
 let originalMaterialIds = []
 
 // 工序阶段归组规则（非值集，仅用于详情页把工序归类成裁剪/缝制/后道）。
-const STAGE_GROUPS = { 1: '裁剪', 2: '缝制', 6: '后道' }
+const STAGE_GROUPS = { 1: '裁剪', 2: '缝制', 3: '剪线', 4: '整烫', 5: '包装', 6: '质检' }
 // 物料类别下拉统一取公共信息管理字典。
 const materialCategoryOptions = computed(() => dictOptions('MATERIAL_CATEGORY'))
+const processTypeOptions = computed(() => enumOptions('PROCESS_STAGE'))
 
 function stageLabel(value) {
   return STAGE_GROUPS[Number(value)] || '未分类'
@@ -246,6 +336,12 @@ function materialCategoryLabel(value) {
 function money(value) {
   const number = Number(value || 0)
   return '¥' + number.toFixed(2)
+}
+function numberText(value) {
+  return Number(value || 0).toFixed(2)
+}
+function difficultyText(value) {
+  return Number(value ?? 1).toFixed(2)
 }
 
 // 工序工价合计：所有工序计件单价之和，用于和报价对比。
@@ -297,7 +393,7 @@ async function load() {
       piecePrice: Number(row.piecePrice || 0), difficultyRate: Number(row.difficultyRate || 1),
       isOutsource: Number(row.isOutsource || 0), effDate: row.effDate || '',
       status: Number(row.status || 1), remark: row.remark || ''
-    }))
+    })).sort((a, b) => a.seqNo - b.seqNo)
     originalProcessIds = processRows.value.map(row => row.id)
     materialRows.value = (materialResponse.data?.data || []).map(row => ({
       id: row.id, materialId: row.materialId,
@@ -305,7 +401,7 @@ async function load() {
       part: row.part || '整件', unit: row.unit || '米',
       unitConsume: Number(row.unitConsume || 0), lossRate: Number(row.lossRate || 0),
       isMain: Number(row.isMain || 0), seqNo: Number(row.seqNo || 0), remark: row.remark || ''
-    }))
+    })).sort((a, b) => a.seqNo - b.seqNo)
     originalMaterialIds = materialRows.value.map(row => row.id)
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || error.message || '加载款式详情失败')
@@ -374,24 +470,118 @@ async function saveHeader() {
   }
 }
 
-// 工序行：新行按当前最大顺序号追加，默认难度系数 1。
-function addProcessRow() {
-  const maxSeq = processRows.value.reduce((max, row) => Math.max(max, Number(row.seqNo || 0)), 0)
-  processRows.value.push({
-    id: null, processId: null, processName: '', processType: null,
-    seqNo: maxSeq + 1, stdMinute: 0, piecePrice: 0, difficultyRate: 1, isOutsource: 0,
-    effDate: '', status: 1, remark: ''
+// 工序行显示“编码 + 名称”，未匹配到主档时退化为已保存的名称快照。
+function processDisplay(row) {
+  const process = processes.value.find(item => Number(item.id) === Number(row.processId))
+  return process ? [process.processCode, process.processName].filter(Boolean).join(' ') : (row.processName || '')
+}
+// 名称、编码两个条件同时模糊匹配，停用工序不进入选择列表。
+const filteredProcesses = computed(() => {
+  const nameKey = String(processNameKeyword.value || '').trim().toLowerCase()
+  const codeKey = String(processCodeKeyword.value || '').trim().toLowerCase()
+  return processes.value.filter(process => {
+    if (Number(process.status ?? 1) !== 1) return false
+    const name = String(process.processName || '').toLowerCase()
+    const code = String(process.processCode || '').toLowerCase()
+    return (!nameKey || name.includes(nameKey)) && (!codeKey || code.includes(codeKey))
   })
+})
+// 打开工序弹框：传 row 表示替换当前行，不传表示新增款式工序行。
+function openProcessPicker(row = null) {
+  if (isNew.value) return
+  processPickerTargetRow.value = row || null
+  processPickerCurrent.value = row?.processId
+    ? processes.value.find(item => Number(item.id) === Number(row.processId)) || null
+    : null
+  processPickerTab.value = 'select'
+  processNameKeyword.value = ''
+  processCodeKeyword.value = ''
+  processPickerVisible.value = true
+  nextTick(() => processPickerTable.value?.setCurrentRow(processPickerCurrent.value))
+}
+function onProcessPickerChange(row) {
+  processPickerCurrent.value = row || null
+}
+function onProcessDblClick(row) {
+  processPickerCurrent.value = row || null
+  confirmProcessPicker()
 }
 function removeProcessRow(index) { processRows.value.splice(index, 1) }
-// 选中工序后自动带出名称、类别、标准工时和基础工价，可再手工改。
-function onProcessPick(row) {
-  const process = processes.value.find(item => Number(item.id) === Number(row.processId))
-  if (!process) return
+// 未保存的新行整行浅黄底 + 首列“未保存”标记：新增后插在首行，一眼就能找到刚加的那一行。
+function newRowClass({ row }) { return row?._isNew ? 'is-new-row' : '' }
+// 从工序主档构造一条新的款式工序行。
+function buildProcessRow(process) {
+  const maxSeq = processRows.value.reduce((max, row) => Math.max(max, Number(row.seqNo || 0)), 0)
+  return {
+    id: null, processId: process.id, processName: process.processName || '',
+    processType: Number(process.processType || 2), seqNo: maxSeq + 1,
+    stdMinute: Number(process.stdMinute || 0), piecePrice: Number(process.basePrice || 0),
+    difficultyRate: Number(process.difficultyRate ?? 1), isOutsource: 0,
+    effDate: '', status: 1, remark: '', _isNew: true
+  }
+}
+// 选择工序后覆盖回填名称、类别、标准工时、基础单价和难度系数。
+function applyProcessToRow(row, process) {
+  row.processId = process.id
   row.processName = process.processName || ''
-  row.processType = process.processType ? Number(process.processType) : null
-  if (!row.stdMinute) row.stdMinute = Number(process.stdMinute || 0)
-  if (!row.piecePrice) row.piecePrice = Number(process.basePrice || 0)
+  row.processType = Number(process.processType || 2)
+  row.stdMinute = Number(process.stdMinute || 0)
+  row.piecePrice = Number(process.basePrice || 0)
+  row.difficultyRate = Number(process.difficultyRate ?? 1)
+}
+// 确认回填：同一款式不允许重复选择同一道基础工序。
+function confirmProcessPicker() {
+  const process = processPickerCurrent.value
+  if (!process) { ElMessage.warning('请先选择一条工序'); return }
+  const target = processPickerTargetRow.value
+  const duplicate = processRows.value.find(row => row !== target && Number(row.processId) === Number(process.id))
+  if (duplicate) { ElMessage.warning('该工序已在当前款式中，请勿重复添加'); return }
+  if (target) applyProcessToRow(target, process)
+  else {
+    // 新行插到首行，配合“未保存”标记让用户立刻看到刚加的是哪一行；顺序号顺延到末尾，
+    // 保存成功后表格会按顺序号重新排列，所以新行最终落在它自己的序号位置。
+    const row = buildProcessRow(process)
+    processRows.value.unshift(row)
+    ElMessage.success(`已加入首行：${row.processName || ''}（顺序号 ${row.seqNo}），保存后按顺序号排列`)
+  }
+  processPickerVisible.value = false
+}
+function resetProcessCreateForm() {
+  Object.assign(processCreateForm, { processName: '', processType: 2, basePrice: 0, difficultyRate: 1, stdMinute: 0 })
+}
+// 工序管理 Tab：直接新增基础工序，成功后重新加载主档并回填到当前款式工序行。
+async function createProcessFromPicker() {
+  const processName = String(processCreateForm.processName || '').trim()
+  if (!processName) { ElMessage.warning('请填写工序名称'); return }
+  creatingProcess.value = true
+  try {
+    const response = await createOne('/sys/processes', {
+      processName,
+      processType: Number(processCreateForm.processType || 2),
+      basePrice: Number(processCreateForm.basePrice || 0),
+      difficultyRate: Number(processCreateForm.difficultyRate ?? 1),
+      stdMinute: Number(processCreateForm.stdMinute || 0),
+      isKey: 0, sortNo: 0, status: 1
+    })
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '新增工序失败')
+    const created = response.data?.data
+    try {
+      processes.value = await loadLookupData('processes')
+    } catch (reloadError) {
+      // 新增已经成功时，即使主档刷新失败也先把返回记录并入本地，避免重复新增。
+      if (created) processes.value = [...processes.value, created]
+    }
+    const selected = processes.value.find(item => Number(item.id) === Number(created?.id)) || created
+    if (!selected) throw new Error('工序已新增，但未能加载工序主档')
+    processPickerCurrent.value = selected
+    confirmProcessPicker()
+    resetProcessCreateForm()
+    ElMessage.success('工序已新增并回填')
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '新增工序失败')
+  } finally {
+    creatingProcess.value = false
+  }
 }
 
 // 保存工序：先删掉被移除的行，再逐行新增或更新。
@@ -417,13 +607,14 @@ async function saveProcesses() {
     }
     ElMessage.success('工序已保存')
     const response = await listStyleProcesses(styleId.value)
+    // 保存成功后按“顺序”列重排，新增行从临时首行回到它自己的序号位置。
     processRows.value = (response.data?.data || []).map(row => ({
       id: row.id, processId: row.processId, processName: row.processName,
       processType: processTypeOf(row.processId, row.processType),
       seqNo: Number(row.seqNo || 1), stdMinute: Number(row.stdMinute || 0),
       piecePrice: Number(row.piecePrice || 0), difficultyRate: Number(row.difficultyRate || 1),
       isOutsource: Number(row.isOutsource || 0), remark: row.remark || ''
-    }))
+    })).sort((a, b) => a.seqNo - b.seqNo)
     originalProcessIds = processRows.value.map(row => row.id)
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || error.message || '保存工序失败')
@@ -463,13 +654,14 @@ async function saveMaterials() {
     }
     ElMessage.success('用料已保存')
     const response = await listStyleMaterials(styleId.value)
+    // 保存时按表格显示顺序重编号 seq_no，保存后按顺序号重排，保证新增行落在它显示的位置。
     materialRows.value = (response.data?.data || []).map(row => ({
       id: row.id, materialId: row.materialId,
       materialCode: materialCodeOf(row.materialId), materialName: materialNameOf(row.materialId),
       part: row.part || '整件', unit: row.unit || '米',
       unitConsume: Number(row.unitConsume || 0), lossRate: Number(row.lossRate || 0),
       isMain: Number(row.isMain || 0), seqNo: Number(row.seqNo || 0), remark: row.remark || ''
-    }))
+    })).sort((a, b) => a.seqNo - b.seqNo)
     originalMaterialIds = materialRows.value.map(row => row.id)
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || error.message || '保存用料失败')
@@ -512,11 +704,12 @@ function onSelectionChange(rows) { pickerSelected.value = rows }
 // 新增一行用料：单耗默认 1、损耗默认 5%、主料按物料类别（面料）判定。
 function buildMaterialRow(material) {
   const exists = materialRows.value.some(row => Number(row.materialId) === Number(material.id))
+  const maxSeq = materialRows.value.reduce((max, row) => Math.max(max, Number(row.seqNo || 0)), 0)
   return {
     id: null, materialId: material.id, materialCode: material.matCode || '',
     materialName: material.matName || '', part: '整件', unit: material.unit || '米',
     unitConsume: exists ? 0 : 1, lossRate: 0.05,
-    isMain: Number(material.category) === 1 ? 1 : 0, seqNo: materialRows.value.length + 1, remark: ''
+    isMain: Number(material.category) === 1 ? 1 : 0, seqNo: maxSeq + 1, remark: '', _isNew: true
   }
 }
 function confirmPicker() {
@@ -535,11 +728,17 @@ function confirmPicker() {
   }
   const selected = pickerSelected.value.length ? pickerSelected.value : []
   if (!selected.length) { ElMessage.warning('请先勾选物料'); return }
+  const added = []
   selected.forEach(material => {
     const existing = materialRows.value.find(row => Number(row.materialId) === Number(material.id))
     if (existing) { ElMessage.warning(`${material.matName || material.matCode} 已在用料表中，未重复添加`); return }
-    materialRows.value.push(buildMaterialRow(material))
+    added.push(buildMaterialRow(material))
   })
+  // 批量新增时整批插到首行（保持勾选顺序），未保存标记帮用户认出刚加的行。
+  if (added.length) {
+    materialRows.value = [...added, ...materialRows.value]
+    ElMessage.success(`已加入首行 ${added.length} 行，保存后按顺序号排列`)
+  }
   pickerVisible.value = false
 }
 
@@ -574,6 +773,12 @@ onMounted(load)
 .stage-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .picker-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
 .picker-tip{color:#909399;font-size:12px}
+.process-create-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}
+.row-index{display:flex;align-items:center;justify-content:center;gap:6px}
+.row-index>span{color:#98a2b3;min-width:14px;text-align:right}
+/* 未保存的新行：整行浅黄底，配合首列“未保存”标签，避免新增后找不到是哪一行。 */
+:deep(.el-table__row.is-new-row>td.el-table__cell){background:#fff7e0!important}
+@media(max-width:680px){.process-create-grid{grid-template-columns:1fr}}
 @media(max-width:1050px){.detail-grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}.detail-section-heading{flex-direction:column}.section-actions{width:100%}}
 @media(max-width:680px){.detail-grid-3{grid-template-columns:1fr}}
 </style>

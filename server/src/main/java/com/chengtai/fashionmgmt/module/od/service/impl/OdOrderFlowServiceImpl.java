@@ -87,12 +87,15 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Override
     public IPage<OdOrder> listOrders(long current, long size, String keyword, Long unitId, Long salesmanId,
                                      Integer status, String deliveryStart, String deliveryEnd, Long deptId) {
+        // 条件全下推到手写 SQL：关键字在 XML 里同时模糊订单号/合同号/客户单位名；
+        // 数据范围由 Filter 片段按别名 o 拼条件，不在 Java 里拼 SQL。
         IPage<OdOrder> page = orderMapper.pageOrders(new Page<>(current, size),
                 StringUtils.hasText(keyword) ? keyword.trim() : null,
                 unitId, salesmanId, status,
                 StringUtils.hasText(deliveryStart) ? deliveryStart : null,
                 StringUtils.hasText(deliveryEnd) ? deliveryEnd : null,
                 deptId, dataScopeService.filter(OdOrder.class, "o"));
+        // 毛利按当前成本配置实时算，只回填不落库，配置改了列表立刻跟着变。
         page.getRecords().forEach(this::fillMetrics);
         return page;
     }
@@ -101,8 +104,10 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Override
     public OdOrderDetailResponse detail(Long orderId) {
         OdOrder order = requireOrder(orderId);
+        // 7 块数据各走自己的手写 SQL，一次组包返回，避免前端多次请求。
         List<OdOrderItem> items = itemMapper.listByOrderId(orderId);
         List<FinPlan> plans = planMapper.listBySource(1, orderId);
+        // 库里的 cost_plan 只是保存时的快照，BOM/工价改过就必须重算，否则和审核页判定对不上。
         CostBreakdown cost = calculateCost(orderId);
         order.setCostPlan(cost.total());
         order.setMaterialCost(cost.material());
@@ -139,6 +144,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Transactional
     public List<SmSample> createSamples(Long orderId, OrderCreateSamplesRequest request) {
         OdOrder order = requireOrder(orderId);
+        // 只允许"已审核 + 评审可做"的订单打样：没算过成本的单子不先做样衣。
         if (!Objects.equals(order.getStatus(), BizEnums.OrderStatus.AUDITED.getCode())) {
             throw new BusinessValidationException("只有已审核订单可以生成样衣");
         }
@@ -147,6 +153,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         }
         List<Long> ids = request == null ? null : request.getSelectedItemIds();
         if (ids == null || ids.isEmpty()) throw new BusinessValidationException("请至少选择一条订单明细");
+        // 一次查回并比对数量，防止前端混入别的订单的明细 id。
         List<OdOrderItem> selected = itemMapper.listByOrderIdAndItemIds(orderId, ids);
         if (selected.size() != ids.size()) throw new BusinessValidationException("部分订单明细不存在或不属于当前订单");
         for (OdOrderItem item : selected) {
@@ -164,23 +171,19 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
             sample.setStatus(BizEnums.SampleStatus.MAKING.getCode());
             sampleMapper.insert(sample);
         }
+        // 打样即推进订单状态并留痕，客户催单时能从状态日志看出卡在样衣环节。
         Long userId = currentUserId();
         orderMapper.updateStatus(orderId, BizEnums.OrderStatus.SAMPLE_GENERATING.getCode());
         orderMapper.insertStatusLog(orderId, order.getDeptId(), BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), userId, "已生成样衣 " + selected.size() + " 件");
         return sampleMapper.listByOrderIdAsc(orderId);
     }
 
-    /**
-     * 为待生产订单创建生产计划（只建档，不下发）。
-     * <p>
-     * 与计划页新建同口径：必须评审通过、样衣已放行、订单处于待生产/生产中；
-     * 计划落在生产部、状态为待下发，不下达时间、不生成任务、不推进订单状态——
-     * 出库流水与工序任务统一在"下发生产"时生成，杜绝无领料单也能排产的旁路。
-     */
+    /** 为待生产订单创建生产计划（只建档，不下发）。 */
     @Override
     @Transactional
     public PlProdPlan createProductionPlan(Long orderId, OrderCreateProductionPlanRequest request) {
         OdOrder order = requireOrder(orderId);
+        // 与计划页新建同口径：评审通过 + 样衣已放行 + 待生产/生产中，防止绕过订单直接排产。
         assertCanCreatePlan(orderId);
         SysProcess process = processMapper.selectById(request.getProcessId());
         if (process == null) throw new BusinessValidationException("工序不存在");
@@ -236,6 +239,8 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
             throw new BusinessValidationException("订单至少需要一条明细");
         }
 
+        // 保存是"整体覆盖"语义：先记住旧明细，再把行号整体后移，给本次要插入的新行腾出 item_no，
+        // 否则新增行和旧行撞唯一键。
         Map<Long, OdOrderItem> existingItems = new HashMap<>();
         if (existing != null) {
             itemMapper.listByOrderId(orderId).forEach(item -> existingItems.put(item.getId(), item));
@@ -245,6 +250,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         for (OdOrderItem item : requestedItems) {
             if (item.getId() != null) incomingIds.add(item.getId());
         }
+        // 前端没回传的旧明细视为删除，但已发货的不许删，否则发货单会找不到对应明细。
         for (OdOrderItem oldItem : existingItems.values()) {
             if (!incomingIds.contains(oldItem.getId())) {
                 if (BusinessValueUtils.zero(oldItem.getQtyShipped()).signum() > 0) {
@@ -258,7 +264,8 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         copyEditableFields(request, order);
         normalizeHeader(order);
         if (existing == null) {
-            // 订单号一律后台生成，忽略客户端传入值。
+            // 新建时订单号一律后台生成、忽略客户端传入值；状态/评审/可做标记全部复位，
+            // 保证再脏的请求也进不了生产流程。
             order.setOrderNo(codeGeneratorService.generate("ORDER").getPreviewCode());
             order.setStatus(BizEnums.OrderStatus.INITIAL.getCode());
             order.setReviewResult(0);
@@ -267,6 +274,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
             order.setCostAct(BigDecimal.ZERO);
         }
 
+        // 明细行号按提交顺序重排成 1..n；金额只由"数量×单价"算出，不采信页面传来的金额。
         BigDecimal qtyTotal = BigDecimal.ZERO;
         BigDecimal amountTotal = BigDecimal.ZERO;
         int seq = 1;
@@ -303,6 +311,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
                 itemMapper.updateBusiness(item);
             }
         }
+        // 明细落库后立刻按新数据重算物料+人工成本再回写，等于"保存即重新体检一次成本"。
         CostBreakdown calculatedCost = calculateCost(order.getId());
         order.setCostPlan(calculatedCost.total());
         order.setMaterialCost(calculatedCost.material());
@@ -327,6 +336,8 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         String remark = Integer.valueOf(BizEnums.OrderReview.PRODUCIBLE.getCode()).equals(request.getReviewResult())
                 ? "审核及可做性评审通过"
                 : request.getCloseReason();
+        // 最后一个参数 allowAlreadyApproved=true：已审核（待样衣）的订单也允许再评审一次，
+        // 方便商务改价后按新毛利重判；审核入口传 false，只处理初始/待复议。
         return unifiedAuditAndReview(orderId, true, request.getReviewResult(), remark,
                 request.getCloseReasonType(), request.getCloseReason(), true);
     }
@@ -339,6 +350,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
                                            String auditRemark, Integer closeReasonType, String closeReason,
                                            boolean allowAlreadyApproved) {
         OdOrder order = requireOrder(orderId);
+        // 允许的状态集合按入口区分：旧评审入口允许对"已审核"的订单重判，审核入口只处理初始/待复议。
         boolean allowedStatus = Objects.equals(order.getStatus(), BizEnums.OrderStatus.INITIAL.getCode())
                 || Objects.equals(order.getStatus(), BizEnums.OrderStatus.REAUDIT.getCode())
                 || (allowAlreadyApproved && Objects.equals(order.getStatus(), BizEnums.OrderStatus.AUDITED.getCode()));
@@ -349,12 +361,14 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         Long userId = currentUserId();
         int fromStatus = order.getStatus();
         if (!auditPass) {
+            // 审核不通过只需置"待复议"，草稿单不重算成本。
             orderMapper.updateAuditRejected(orderId, userId, now, auditRemark);
             orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, BizEnums.OrderStatus.REAUDIT.getCode(), userId,
                     StringUtils.hasText(auditRemark) ? auditRemark : "订单审核不通过，待复议");
             return refreshCostAndMetrics(orderId);
         }
 
+        // 审核通过：先确认有明细、按最新 BOM/工价重算成本并落库，评审结论必须基于这份新成本。
         validateOrderItems(orderId);
         CostBreakdown calculatedCost = calculateCost(orderId);
         order.setCostPlan(calculatedCost.total());
@@ -362,8 +376,10 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         order.setLaborCost(calculatedCost.labor());
         orderMapper.updateBusiness(order);
         OdOrderMetrics metrics = calculateMetrics(order);
+        // 人判不可做时直接短路：指标再好也关单，人的结论优先。
         boolean reviewPass = !Integer.valueOf(BizEnums.OrderReview.NOT_PRODUCIBLE.getCode()).equals(explicitReviewResult) && metrics.isViable();
         if (!reviewPass) {
+            // 关闭原因优先取人工填写；没填就按指标生成"预计成本/订单金额/毛利率"说明，保证事后能解释清。
             CloseReason reason = normalizeCloseReason(closeReasonType, closeReason, metrics, true);
             String rejectedRemark = StringUtils.hasText(auditRemark) ? auditRemark : reason.text;
             orderMapper.updateAuditReviewRejected(orderId, userId, now, rejectedRemark, reason.type, reason.text);
@@ -385,6 +401,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Transactional
     public OdOrder pause(Long orderId) {
         OdOrder order = requireOrder(orderId);
+        // 只允许在途状态暂停；已完成/已关闭/已暂停不再受理，避免暂停态叠暂停导致恢复时找不到原状态。
         if (!List.of(BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.PRODUCING.getCode(), BizEnums.OrderStatus.PART_DELIVERED.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode()).contains(order.getStatus())) {
             throw new BusinessValidationException("当前状态不允许暂停");
         }
@@ -402,6 +419,8 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         if (!Objects.equals(order.getStatus(), BizEnums.OrderStatus.PAUSED.getCode())) {
             throw new BusinessValidationException("只有暂停状态订单可以恢复");
         }
+        // 目标状态不写死：回查状态日志里"进入暂停"之前的那条（selectPreviousStatus），
+        // 查不到或本身就是暂停态时退回已审核，至少让订单回到可继续操作的节点。
         Integer previous = orderMapper.selectPreviousStatus(orderId);
         int target = previous == null || previous == BizEnums.OrderStatus.PAUSED.getCode() ? BizEnums.OrderStatus.AUDITED.getCode() : previous;
         Long userId = currentUserId();
@@ -415,6 +434,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Transactional
     public OdOrder close(Long orderId, OdOrderCloseRequest request) {
         OdOrder order = requireOrder(orderId);
+        // 已完成/已关闭的再关没意义；已进入生产或交付的必须走退货或收尾流程，不能一键关闭。
         if (Objects.equals(order.getStatus(), BizEnums.OrderStatus.DONE.getCode()) || Objects.equals(order.getStatus(), BizEnums.OrderStatus.CLOSED.getCode())) {
             throw new BusinessValidationException("已完成或已关闭订单不能关闭");
         }
@@ -433,9 +453,11 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Override
     public void assertCanCreatePlan(Long orderId) {
         OdOrder order = requireOrder(orderId);
+        // 三道门按业务顺序走：先看是否关闭/评审结论，再看样衣放行，最后看订单所处状态。
         if (Objects.equals(order.getStatus(), BizEnums.OrderStatus.CLOSED.getCode()) || !Integer.valueOf(BizEnums.OrderReview.PRODUCIBLE.getCode()).equals(order.getReviewResult())) {
             throw new BusinessValidationException("订单未评审通过或已关闭，不能排产");
         }
+        // 样衣没确认（is_producible 非启用）就不许排产，防止客户还没认样就占用产能。
         if (!Integer.valueOf(BizEnums.EnableStatus.ENABLED.getCode()).equals(order.getIsProducible())) {
             throw new BusinessValidationException("样衣尚未确认，订单未放行，不能排产");
         }
@@ -457,6 +479,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         if (List.of(BizEnums.OrderStatus.INITIAL.getCode(), BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.REAUDIT.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode()).contains(order.getStatus())) {
             return true;
         }
+        // 暂停态本身看不出进度，得回查日志里的上一个状态：上一状态还在生产前才允许改订单。
         if (Objects.equals(order.getStatus(), BizEnums.OrderStatus.PAUSED.getCode())) {
             Integer previous = orderMapper.selectPreviousStatus(order.getId());
             return previous == null || List.of(BizEnums.OrderStatus.INITIAL.getCode(), BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.REAUDIT.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode()).contains(previous);
@@ -468,14 +491,16 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     private void copyEditableFields(OdOrderSaveRequest source, OdOrder target) {
         target.setUnitId(source.getUnitId());
         target.setOrderType(source.getOrderType());
-        target.setContractNo(source.getContractNo());
+        // 合同号、预计首款日期、币种已从订单页面移除：仅在请求显式带值时才覆盖，
+        // 避免页面保存时把历史数据清空（新建时由 normalizeHeader 兜底默认币种）。
+        if (source.getContractNo() != null) target.setContractNo(source.getContractNo());
+        if (source.getPayDatePlan() != null) target.setPayDatePlan(source.getPayDatePlan());
+        if (source.getCurrency() != null) target.setCurrency(source.getCurrency());
         target.setDeptId(source.getDeptId());
         target.setSalesmanId(source.getSalesmanId());
         target.setOrderDate(source.getOrderDate());
         target.setStartDate(source.getStartDate());
         target.setDeliveryDatePlan(source.getDeliveryDatePlan());
-        target.setPayDatePlan(source.getPayDatePlan());
-        target.setCurrency(source.getCurrency());
         target.setTaxRate(source.getTaxRate());
         target.setRemark(source.getRemark());
     }
@@ -547,10 +572,13 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         BigDecimal cost = BusinessValueUtils.money(order.getCostPlan());
         BigDecimal gross = amount.subtract(cost);
         BigDecimal rate = amount.signum() == 0 ? BigDecimal.ZERO : gross.divide(amount, 4, RoundingMode.HALF_UP);
+        // 判可做要用"含税还是不含税"同一口径：配置 COST_COMPARE_MODE=IN_TAX 时拿含税额比，
+        // 否则用不含税额，避免含税报价看起来毛利虚高。
         BigDecimal minMargin = loadMinGrossMargin();
         String compareMode = loadConfig("COST_COMPARE_MODE", "EX_TAX");
         BigDecimal compareBase = "IN_TAX".equalsIgnoreCase(compareMode)
                 ? BusinessValueUtils.money(order.getAmountTax()) : amount;
+        // 三个条件同时满足才算可做：有金额、成本不高于比较基数、毛利率达到配置下限。
         boolean viable = compareBase.signum() > 0 && cost.compareTo(compareBase) < 0 && rate.compareTo(minMargin) >= 0;
         String warning = gross.signum() < 0 ? "LOSS" : gross.signum() == 0 ? "BREAK_EVEN" : "PROFIT";
         return new OdOrderMetrics(gross, rate, compareBase, minMargin, viable, warning);
@@ -619,6 +647,8 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         BigDecimal material = BigDecimal.ZERO;
         BigDecimal labor = BigDecimal.ZERO;
         if (items != null) {
+            // 明细还没落库，只能逐行按款式取单件物料/工价再乘数量；款式多时是 N 次查询，
+            // 这条路径只服务"页面成本预览"，保存和审核走 calculateCost 的整单聚合。
             for (OdOrderItem item : items) {
                 if (item.getStyleId() == null) continue;
                 BigDecimal qty = BusinessValueUtils.zero(item.getQty());
@@ -656,6 +686,8 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         if (closeType < 1 || closeType > 4) throw new BusinessValidationException("请选择有效的关闭原因类型");
         String text = reason == null ? "" : reason.trim();
         if (!StringUtils.hasText(text) && closeType == 1) {
+            // 类型 1（订单不可做）允许不填原因，这里按指标自动拼一段"预计成本/订单金额/毛利率"，
+            // 让关闭记录自带证据，事后不用再翻当时的成本表。
             text = "预计成本 " + metrics.getCostCompareBase().subtract(metrics.getGrossProfit()).stripTrailingZeros().toPlainString()
                     + "，订单金额 " + metrics.getCostCompareBase().stripTrailingZeros().toPlainString()
                     + "，毛利率 " + metrics.getGrossMarginRate().multiply(new BigDecimal("100")).setScale(2, RoundingMode.HALF_UP) + "%";
@@ -673,10 +705,12 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
 
     /** 构建订单流程进度。 */
     private List<OdOrderProgressNode> buildProgress(OdOrder order) {
+        // 进度节点全部由状态+评审结论+放行标记推导，不落库，避免状态日志和进度表两处不一致。
         List<OdOrderProgressNode> nodes = new ArrayList<>();
         nodes.add(new OdOrderProgressNode("订单创建", Constants.ProgressState.DONE));
         int status = order.getStatus() == null ? BizEnums.OrderStatus.INITIAL.getCode() : order.getStatus();
         if (status == BizEnums.OrderStatus.CLOSED.getCode()) {
+            // 已关闭的单一律停在"审核/评审"，后面两步不再亮灯。
             nodes.add(new OdOrderProgressNode("审核/评审", Constants.ProgressState.CLOSED));
             nodes.add(new OdOrderProgressNode("样衣确认 / 放行", Constants.ProgressState.PENDING));
             nodes.add(new OdOrderProgressNode("生产与交付", Constants.ProgressState.PENDING));
@@ -693,7 +727,9 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     /** 查询并校验订单存在。 */
     private OdOrder requireOrder(Long orderId) {
         OdOrder order = orderMapper.selectActiveById(orderId);
+        // 用 selectActiveById 而非 selectById：已逻辑删除的订单一律按"不存在"处理。
         if (order == null) throw new BusinessValidationException("订单不存在");
+        // 权限不足抛 403 而不是返回 null，避免上层把"越权"误判成"订单不存在"而继续往下走。
         if (!dataScopeService.canAccess(order)) throw new ForbiddenException("无权访问该订单");
         return order;
     }
