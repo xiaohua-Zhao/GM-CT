@@ -23,6 +23,7 @@ public class SysProcess extends BaseEntity {
     private Long deptId; // 执行部门ID
     private BigDecimal stdMinute; // 标准工时
     private BigDecimal basePrice; // 基础工价
+    private BigDecimal difficultyRate = BigDecimal.ONE; // 默认难度系数，款式工序选用时回填
     private String needEquipment; // 需要设备
     private Integer isKey = 0; // 是否关键工序
     private Integer sortNo = 0; // 排序

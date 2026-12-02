@@ -194,6 +194,7 @@ export const crudConfigs = [
       { prop: 'processCode', label: '工序编码', width: 120 }, { prop: 'processName', label: '工序名称', width: 150 },
       { prop: 'processType', label: '工序类型', width: 100, type: 'option', options: 'ENUM:PROCESS_STAGE' },
       { prop: 'stdMinute', label: '标准工时', width: 100 }, { prop: 'basePrice', label: '基础工价', width: 100, type: 'money' },
+      { prop: 'difficultyRate', label: '默认难度系数', width: 120 },
       { prop: 'isKey', label: '关键工序', width: 90, type: 'yesNo' }, ...commonColumns
     ],
     fields: [
@@ -201,7 +202,9 @@ export const crudConfigs = [
       { prop: 'processName', label: '工序名称', type: 'input', required: true },
       { prop: 'processType', label: '工序类型', type: 'select', options: 'ENUM:PROCESS_STAGE', default: 2 },
       { prop: 'deptId', label: '执行部门ID', type: 'number' }, { prop: 'stdMinute', label: '标准工时', type: 'number', default: 0 },
-      { prop: 'basePrice', label: '基础工价', type: 'number', default: 0 }, { prop: 'needEquipment', label: '需要设备', type: 'input' },
+      { prop: 'basePrice', label: '基础工价', type: 'number', default: 0 },
+      { prop: 'difficultyRate', label: '默认难度系数', type: 'number', default: 1, precision: 2 },
+      { prop: 'needEquipment', label: '需要设备', type: 'input' },
       { prop: 'isKey', label: '是否关键工序', type: 'select', options: 'DICT:YES_NO', default: 0 },
       { prop: 'sortNo', label: '排序', type: 'number', default: 0 }, { prop: 'status', label: '状态', type: 'select', options: 'ENUM:ENABLE_STATUS', default: 1 },
       { prop: 'remark', label: '备注', type: 'textarea' }

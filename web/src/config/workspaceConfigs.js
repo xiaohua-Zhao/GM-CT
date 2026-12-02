@@ -454,6 +454,7 @@ const columnOverrides = {
     { prop: 'processType', label: '工序类型', width: 100, type: 'option', options: 'ENUM:PROCESS_STAGE' },
     { prop: 'stdMinute', label: '标准工时', width: 100 },
     { prop: 'basePrice', label: '基础工价', width: 100, type: 'money' },
+    { prop: 'difficultyRate', label: '默认难度系数', width: 120 },
     { prop: 'isKey', label: '关键工序', width: 90, type: 'yesNo' },
     statusColumn
   ],

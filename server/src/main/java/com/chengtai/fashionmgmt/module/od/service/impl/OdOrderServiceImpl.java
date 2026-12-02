@@ -63,6 +63,8 @@ public class OdOrderServiceImpl extends AbstractBaseService<OdOrderMapper, OdOrd
             throw new BusinessValidationException("订单已开始生产或已关闭，不允许修改");
         }
         String originalOrderNo = existing.getOrderNo();
+        // 这几列是流程产物（单号、状态、评审、关闭、放行、下达、定金、实耗），只能由对应业务动作写入，
+        // 编辑保存前先记下原值、合并后再盖回去，避免前端顺手改出"未审核却已放行"这类脏数据。
         Integer originalStatus = existing.getStatus();
         Integer originalReviewResult = existing.getReviewResult();
         Long originalReviewBy = existing.getReviewBy();
@@ -105,6 +107,7 @@ public class OdOrderServiceImpl extends AbstractBaseService<OdOrderMapper, OdOrd
         if (Integer.valueOf(BizEnums.OrderStatus.INITIAL.getCode()).equals(order.getStatus())
                 || Integer.valueOf(BizEnums.OrderStatus.AUDITED.getCode()).equals(order.getStatus())) return true;
         if (Integer.valueOf(BizEnums.OrderStatus.PAUSED.getCode()).equals(order.getStatus())) {
+            // 暂停态要看暂停前的状态：之前还在初始/已审核（没进生产）才允许改，已在生产的不能回头改单。
             Integer previous = mapper.selectPreviousStatus(order.getId());
             return previous == null
                     || Integer.valueOf(BizEnums.OrderStatus.INITIAL.getCode()).equals(previous)
