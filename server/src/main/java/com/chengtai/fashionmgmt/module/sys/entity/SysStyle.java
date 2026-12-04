@@ -1,6 +1,8 @@
 package com.chengtai.fashionmgmt.module.sys.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.chengtai.fashionmgmt.common.BaseEntity;
@@ -18,6 +20,8 @@ public class SysStyle extends BaseEntity {
     @TableId(value = "style_id", type = IdType.AUTO)
     private Long id;
     private Long deptId; // 归属部门ID
+    @TableField(value = "created_by", fill = FieldFill.INSERT)
+    private Long createdBy; // 创建人，新增时由审计填充写成当前登录账号
     private String styleCode; // 款号
     private String styleName; // 款式名称
     private String custStyleCode; // 客户款号

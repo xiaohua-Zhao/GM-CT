@@ -25,6 +25,7 @@ import com.chengtai.fashionmgmt.module.pl.mapper.PlPlanProcessMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlProdPlanMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlTaskMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlTaskSubMapper;
+import com.chengtai.fashionmgmt.module.pl.service.PlMaterialReqService;
 import com.chengtai.fashionmgmt.module.pl.service.PlProdPlanService;
 import com.chengtai.fashionmgmt.module.st.entity.StFlow;
 import com.chengtai.fashionmgmt.module.st.mapper.StFlowMapper;
@@ -61,6 +62,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
     private final PlTaskSubMapper subMapper;
     private final PlPlanProcessMapper planProcessMapper;
     private final PlMaterialReqMapper materialReqMapper;
+    private final PlMaterialReqService materialReqService;
     private final StFlowMapper flowMapper;
     private final SysStyleProcessMapper styleProcessMapper;
     private final CodeGeneratorService codeGeneratorService;
@@ -107,8 +109,23 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             throw new BusinessValidationException("该订单的" + stageName(request.getProdProcess()) + "工序已存在生产计划");
         }
         int affected = mapper.insertBusiness(request, currentUserId());
-        log.info("[PL_PROD_PLAN][CREATE][OUT] class={} method={} affected={} id={} planNo={}",
-                "PlProdPlanServiceImpl", "create", affected, request.getId(), request.getProdPlanNo());
+        if (affected == 1) {
+            // 新增弹框一次提交：计划头落库后，在同一事务内保存可编辑的工序清单与领料单。
+            // 任一下游保存失败都会回滚计划头，避免留下只有计划头、无法下发的半成品。
+            if (request.getProcessRows() != null && !request.getProcessRows().isEmpty()) {
+                saveProcesses(request.getId(), request.getProcessRows());
+            }
+            if (request.getMaterialReq() != null) {
+                materialReqService.save(request.getId(), request.getMaterialReq());
+            }
+            markOrderWaitProducing(request.getId(), request.getOrderId(), currentUserId(),
+                    "新增生产计划：" + request.getProdPlanNo());
+        }
+        log.info("[PL_PROD_PLAN][CREATE][OUT] class={} method={} affected={} id={} planNo={} processRows={} materialRows={}",
+                "PlProdPlanServiceImpl", "create", affected, request.getId(), request.getProdPlanNo(),
+                request.getProcessRows() == null ? 0 : request.getProcessRows().size(),
+                request.getMaterialReq() == null || request.getMaterialReq().getItems() == null
+                        ? 0 : request.getMaterialReq().getItems().size());
         return affected == 1;
     }
 
@@ -139,8 +156,21 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         normalize(existing);
         validate(existing, false);
         int affected = mapper.updateBusiness(existing);
-        log.info("[PL_PROD_PLAN][UPDATE][OUT] class={} method={} affected={} id={} planNo={}",
-                "PlProdPlanServiceImpl", "update", affected, existing.getId(), existing.getProdPlanNo());
+        if (affected == 1) {
+            // 编辑弹框与新增弹框保持一致：计划头、工序清单、领料单一次提交，
+            // 任意后续保存失败都回滚计划头修改，避免界面显示成功但明细未更新。
+            if (request.getProcessRows() != null && !request.getProcessRows().isEmpty()) {
+                saveProcesses(existing.getId(), request.getProcessRows());
+            }
+            if (request.getMaterialReq() != null) {
+                materialReqService.save(existing.getId(), request.getMaterialReq());
+            }
+        }
+        log.info("[PL_PROD_PLAN][UPDATE][OUT] class={} method={} affected={} id={} planNo={} processRows={} materialRows={}",
+                "PlProdPlanServiceImpl", "update", affected, existing.getId(), existing.getProdPlanNo(),
+                request.getProcessRows() == null ? 0 : request.getProcessRows().size(),
+                request.getMaterialReq() == null || request.getMaterialReq().getItems() == null
+                        ? 0 : request.getMaterialReq().getItems().size());
         return affected == 1;
     }
 
@@ -302,8 +332,8 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         plan.setReleaseTime(now);
         mapper.updateBusiness(plan);
 
-        // 7. 订单随之下发进入生产中。
-        markOrderProducing(plan, userId);
+        // 7. 下发计划只推进到待生产；生产中由领料确认触发。
+        markOrderWaitProducing(plan.getId(), plan.getOrderId(), userId, "生产计划已下发：" + plan.getProdPlanNo());
 
         log.info("[PL_PROD_PLAN][RELEASE] planId={} planNo={} reqCount={} lines={}",
                 prodPlanId, plan.getProdPlanNo(), reqGroups.size(), reqRows.size());
@@ -625,6 +655,29 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (exists > 0) {
             return;
         }
+        // 新流程以新增弹框保存的计划工序为准：只拆所选订单明细对应、且允许人工修改过的工序。
+        List<PlPlanProcess> plannedRows = planProcessMapper.listByPlanStage(plan.getId(), stage);
+        if (!plannedRows.isEmpty()) {
+            int plannedSeq = 1;
+            for (PlPlanProcess planned : plannedRows) {
+                PlTaskSub sub = new PlTaskSub();
+                sub.setTaskId(task.getId());
+                sub.setProdPlanId(plan.getId());
+                sub.setStyleProcessId(planned.getStyleProcessId());
+                sub.setSubSeq(plannedSeq++);
+                sub.setSubName(StringUtils.hasText(planned.getProcessName())
+                        ? planned.getProcessName() : "小工序" + plannedSeq);
+                sub.setProcessStage(stage);
+                sub.setQtyPlan(planned.getQtyPlan() == null ? plan.getProdQty() : planned.getQtyPlan());
+                sub.setQtyDone(BigDecimal.ZERO);
+                sub.setPrice(planned.getPrice() == null ? BigDecimal.ZERO : planned.getPrice());
+                sub.setStatus(BizEnums.TaskSubStatus.WAIT.getCode());
+                sub.setRemark("由生产计划工序生成");
+                subMapper.insertBusiness(sub, userId);
+            }
+            return;
+        }
+        // 兼容历史计划：没有计划工序表记录时，仍按订单款式工序兜底生成。
         List<SysStyleProcess> matched = new ArrayList<>();
         for (SysStyleProcess row : styleProcessMapper.selectByOrderId(plan.getOrderId())) {
             if (matchStage(row.getProcessType(), row.getProcessName(), stage)) {
@@ -804,19 +857,27 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         };
     }
 
-    /** 生产计划下发后，将关联订单推进为生产中并写入状态日志。 */
-    private void markOrderProducing(PlProdPlan plan, Long userId) {
-        OdOrder order = orderMapper.selectActiveById(plan.getOrderId());
+    /** 新增或下发计划后，将订单从样衣已完成推进到待生产。 */
+    private void markOrderWaitProducing(Long prodPlanId, Long orderId, Long userId, String remark) {
+        OdOrder order = orderMapper.selectActiveById(orderId);
         if (order == null) {
+            throw new BusinessValidationException("订单不存在");
+        }
+        if (BizEnums.OrderStatus.WAIT_PRODUCING.matches(order.getStatus())) {
             return;
         }
-        // 已经是生产中就不再推进，避免同一订单多计划下发时反复写状态日志。
-        if (Objects.equals(order.getStatus(), BizEnums.OrderStatus.PRODUCING.getCode())) {
-            return;
+        if (!BizEnums.OrderStatus.SAMPLE_COMPLETED.matches(order.getStatus())) {
+            throw new BusinessValidationException("订单状态已变更，请刷新页面");
         }
-        orderMapper.updateStatus(order.getId(), BizEnums.OrderStatus.PRODUCING.getCode());
-        orderMapper.insertStatusLog(order.getId(), order.getDeptId(), order.getStatus(),
-                BizEnums.OrderStatus.PRODUCING.getCode(), userId, "生产计划已下发：" + plan.getProdPlanNo());
+        int changed = orderMapper.updateStatusIfCurrent(orderId,
+                BizEnums.OrderStatus.SAMPLE_COMPLETED.getCode(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode());
+        if (changed != 1) {
+            throw new BusinessValidationException("订单状态已变更，请刷新页面");
+        }
+        orderMapper.insertStatusLog(orderId, order.getDeptId(), order.getStatus(),
+                BizEnums.OrderStatus.WAIT_PRODUCING.getCode(), userId, remark);
+        log.info("[PL_PROD_PLAN][ORDER_WAIT_PRODUCING] planId={} orderId={} from={} to={}",
+                prodPlanId, orderId, order.getStatus(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode());
     }
 
     /** 领料行的材料展示名：优先材料名称，其次材料编码，最后按 ID 兜底。 */

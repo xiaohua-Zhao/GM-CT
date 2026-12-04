@@ -105,13 +105,13 @@ public class OdOrderServiceImpl extends AbstractBaseService<OdOrderMapper, OdOrd
     /** 判断通用接口是否允许修改该订单。 */
     private boolean isEditableStatus(OdOrder order) {
         if (Integer.valueOf(BizEnums.OrderStatus.INITIAL.getCode()).equals(order.getStatus())
-                || Integer.valueOf(BizEnums.OrderStatus.AUDITED.getCode()).equals(order.getStatus())) return true;
+                || Integer.valueOf(BizEnums.OrderStatus.REAUDIT.getCode()).equals(order.getStatus())) return true;
         if (Integer.valueOf(BizEnums.OrderStatus.PAUSED.getCode()).equals(order.getStatus())) {
-            // 暂停态要看暂停前的状态：之前还在初始/已审核（没进生产）才允许改，已在生产的不能回头改单。
+            // 兼容历史暂停态：只有暂停前仍在初始/待复议时才允许改。
             Integer previous = mapper.selectPreviousStatus(order.getId());
             return previous == null
                     || Integer.valueOf(BizEnums.OrderStatus.INITIAL.getCode()).equals(previous)
-                    || Integer.valueOf(BizEnums.OrderStatus.AUDITED.getCode()).equals(previous);
+                    || Integer.valueOf(BizEnums.OrderStatus.REAUDIT.getCode()).equals(previous);
         }
         return false;
     }

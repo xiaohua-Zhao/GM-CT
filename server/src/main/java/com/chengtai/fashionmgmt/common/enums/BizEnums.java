@@ -12,17 +12,19 @@ public final class BizEnums {
 
     /** 订单状态，与 OdOrderFlowServiceImpl 的状态机保持一致。 */
     public enum OrderStatus implements CodeEnum {
-        INITIAL(1, "初始"),
-        AUDITED(2, "已审核"),
-        PRODUCING(3, "生产中"),
-        PART_DELIVERED(4, "部分交付"),
-        DONE(5, "已完成"),
-        DELAYED(6, "延期"),
-        PAUSED(7, "暂停"),
-        CLOSED(8, "已关闭"),
-        REAUDIT(9, "待复议"),
-        SAMPLE_GENERATING(10, "样衣生成中"),
-        WAIT_PRODUCING(11, "待生产");
+        INITIAL(10, "初始"),
+        REAUDIT(15, "待复议"),
+        AUDITED(20, "已审核"),
+        SAMPLE_GENERATING(30, "样衣生成中"),
+        SAMPLE_COMPLETED(40, "样衣已完成"),
+        WAIT_PRODUCING(50, "待生产"),
+        PRODUCING(60, "生产中"),
+        PRODUCTION_COMPLETED(70, "生产完成"),
+        CLOSED(80, "已关闭"),
+        PAUSED(85, "暂停"),
+        PART_DELIVERED(90, "部分交付"),
+        DONE(95, "已完成"),
+        DELAYED(96, "延期");
 
         private final int value;
         private final String text;

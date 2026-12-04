@@ -314,6 +314,7 @@ import { createOne, deleteOne, getPage, updateOne } from '../api/crud'
 import http from '../api/http'
 import { confirmPickBatch, getMaterialReqs, rejectPlan, pickupTask, startTask, finishTask } from '../api/productionPlans'
 import { generateWageBills } from '../api/wageReports'
+import { copyStyles as copyStyleApi } from '../api/styles'
 import { resolveOptions, loadOptions, enumOptions, dictOptions } from '../utils/options'
 // 状态颜色统一由 flowRules 维护，页面不再各自维护状态色表。
 import { actionsOf as flowActionsOf, tagTypeOf } from '../config/flowRules'
@@ -443,6 +444,7 @@ const rowHandlers = {
   start: row => changeTaskStatus(row, 'start'),
   finish: row => changeTaskStatus(row, 'finish'),
   reject: openReject,
+  copyStyle: row => copyStyle(row),
   remove
 }
 
@@ -481,6 +483,32 @@ async function confirmFinanceFlow(row) {
     if (error !== 'cancel' && error !== 'close') {
       ElMessage.error(error?.response?.data?.message || error?.message || '核销失败')
     }
+  }
+}
+
+// 复制款式：后台按源款式连同工序、所需物料生成一条新记录，随后进入新记录详情页继续修改。
+async function copyStyle(row) {
+  const label = [row.styleCode, row.styleName].filter(Boolean).join(' ')
+  try {
+    await ElMessageBox.confirm(
+      `复制款式「${label}」？将连同工序和所需物料一起复制成一条新记录，创建人与部门取当前登录账号。`,
+      '复制款式',
+      { type: 'warning', confirmButtonText: '复制' }
+    )
+  } catch (error) {
+    if (error === 'cancel' || error === 'close') return
+    throw error
+  }
+  try {
+    const response = await copyStyleApi(row.id)
+    const payload = response.data
+    if (payload?.code !== 0) throw new Error(payload?.message || '复制失败')
+    const created = payload?.data
+    if (!created?.id) throw new Error('复制成功但未返回款式主键')
+    ElMessage.success(`已复制为 ${created.styleCode || created.id}，可修改后保存`)
+    router.push(`/styles/${created.id}`)
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error?.message || '复制失败')
   }
 }
 

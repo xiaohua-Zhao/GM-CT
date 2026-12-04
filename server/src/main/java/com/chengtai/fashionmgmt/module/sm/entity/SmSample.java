@@ -19,6 +19,7 @@ public class SmSample extends LogicEntity {
     private Long deptId;
     private String sampleNo;
     private Long orderId;
+    private Long orderItemId;
     private Long styleId;
     private Integer sampleType;
     private Integer roundNo;

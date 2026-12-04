@@ -62,6 +62,14 @@
         WHERE order_item_id = #{itemId}
           AND is_del = 0
     </update>
+    <!-- 用途：删除订单时同步逻辑删除全部明细。 -->
+    <update id="logicalDeleteByOrderId">
+        UPDATE ct_gm.t_od_order_item
+        SET is_del=1,
+            updated_at=NOW()
+        WHERE order_id = #{orderId}
+          AND is_del = 0
+    </update>
     <!-- 用途：按订单测算材料成本 = Σ（明细数量 × 款式单件材料成本）；单件成本 = 单耗 ×（1+损耗率）× 标准价。
          子查询先按本订单款式过滤再聚合，避免为全库款式做聚合。 -->
     <select id="selectMaterialCostByOrderId" resultType="java.math.BigDecimal">

@@ -146,21 +146,37 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         OdOrder order = requireOrder(orderId);
         // 只允许"已审核 + 评审可做"的订单打样：没算过成本的单子不先做样衣。
         if (!Objects.equals(order.getStatus(), BizEnums.OrderStatus.AUDITED.getCode())) {
-            throw new BusinessValidationException("只有已审核订单可以生成样衣");
+            throw new BusinessValidationException("订单状态已变更，请刷新页面");
         }
         if (!Integer.valueOf(BizEnums.OrderReview.PRODUCIBLE.getCode()).equals(order.getReviewResult())) {
             throw new BusinessValidationException("订单尚未完成可做性评审，不能制作样衣");
         }
+        List<OdOrderItem> allItems = itemMapper.listByOrderId(orderId);
+        if (allItems.isEmpty()) throw new BusinessValidationException("该订单暂无订单明细，无法生成样衣");
         List<Long> ids = request == null ? null : request.getSelectedItemIds();
-        if (ids == null || ids.isEmpty()) throw new BusinessValidationException("请至少选择一条订单明细");
+        if (ids == null || ids.isEmpty()) {
+            throw new BusinessValidationException("请选择需要生成样衣的订单明细");
+        }
         // 一次查回并比对数量，防止前端混入别的订单的明细 id。
         List<OdOrderItem> selected = itemMapper.listByOrderIdAndItemIds(orderId, ids);
         if (selected.size() != ids.size()) throw new BusinessValidationException("部分订单明细不存在或不属于当前订单");
+        for (OdOrderItem item : selected) {
+            if (sampleMapper.countByOrderItemId(orderId, item.getId()) > 0) {
+                throw new BusinessValidationException("该明细已存在样衣记录，请勿重复生成");
+            }
+        }
+        // 并发保护：只有仍处于“已审核”的订单才能从 2 推进到 30。
+        int transitioned = orderMapper.updateStatusIfCurrent(orderId,
+                BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode());
+        if (transitioned != 1) {
+            throw new BusinessValidationException("订单状态已变更，请刷新页面");
+        }
         for (OdOrderItem item : selected) {
             SmSample sample = new SmSample();
             sample.setDeptId(order.getDeptId());
             sample.setSampleNo(codeGeneratorService.generate("SAMPLE").getPreviewCode());
             sample.setOrderId(orderId);
+            sample.setOrderItemId(item.getId());
             sample.setStyleId(item.getStyleId());
             sample.setSampleType(1);
             // 同一款式再次打样时轮次自动递增，便于样衣列表区分第几轮。
@@ -171,10 +187,10 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
             sample.setStatus(BizEnums.SampleStatus.MAKING.getCode());
             sampleMapper.insert(sample);
         }
-        // 打样即推进订单状态并留痕，客户催单时能从状态日志看出卡在样衣环节。
         Long userId = currentUserId();
-        orderMapper.updateStatus(orderId, BizEnums.OrderStatus.SAMPLE_GENERATING.getCode());
-        orderMapper.insertStatusLog(orderId, order.getDeptId(), BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), userId, "已生成样衣 " + selected.size() + " 件");
+        orderMapper.insertStatusLog(orderId, order.getDeptId(),
+                BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(),
+                userId, "已生成样衣 " + selected.size() + " 件");
         return sampleMapper.listByOrderIdAsc(orderId);
     }
 
@@ -219,6 +235,17 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         plan.setPlannerId(userId);
         plan.setRemark("由订单 " + order.getOrderNo() + " 创建");
         prodPlanMapper.insertBusiness(plan, userId);
+        // 新增生产计划即进入待生产；生产中要等领料确认后再流转。
+        if (!BizEnums.OrderStatus.WAIT_PRODUCING.matches(order.getStatus())) {
+            if (!BizEnums.OrderStatus.SAMPLE_COMPLETED.matches(order.getStatus())) {
+                throw new BusinessValidationException("订单状态已变更，请刷新页面");
+            }
+            int changed = orderMapper.updateStatusIfCurrent(orderId,
+                    BizEnums.OrderStatus.SAMPLE_COMPLETED.getCode(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode());
+            if (changed != 1) throw new BusinessValidationException("订单状态已变更，请刷新页面");
+            orderMapper.insertStatusLog(orderId, order.getDeptId(), order.getStatus(),
+                    BizEnums.OrderStatus.WAIT_PRODUCING.getCode(), userId, "新增生产计划：" + plan.getProdPlanNo());
+        }
         // 工序任务与计划工序由下发生产时生成，此处不预生成，避免出现"已下达但无领料单"的空计划。
         log.info("[OD_ORDER_FLOW][CREATE_PLAN] orderId={} planId={} planNo={} stage={}",
                 orderId, plan.getId(), plan.getProdPlanNo(), stage);
@@ -339,7 +366,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         // 最后一个参数 allowAlreadyApproved=true：已审核（待样衣）的订单也允许再评审一次，
         // 方便商务改价后按新毛利重判；审核入口传 false，只处理初始/待复议。
         return unifiedAuditAndReview(orderId, true, request.getReviewResult(), remark,
-                request.getCloseReasonType(), request.getCloseReason(), true);
+                request.getCloseReasonType(), request.getCloseReason(), false);
     }
 
     /**
@@ -402,7 +429,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     public OdOrder pause(Long orderId) {
         OdOrder order = requireOrder(orderId);
         // 只允许在途状态暂停；已完成/已关闭/已暂停不再受理，避免暂停态叠暂停导致恢复时找不到原状态。
-        if (!List.of(BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.PRODUCING.getCode(), BizEnums.OrderStatus.PART_DELIVERED.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode()).contains(order.getStatus())) {
+        if (!List.of(BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.PRODUCING.getCode(), BizEnums.OrderStatus.PART_DELIVERED.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), BizEnums.OrderStatus.SAMPLE_COMPLETED.getCode(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode()).contains(order.getStatus())) {
             throw new BusinessValidationException("当前状态不允许暂停");
         }
         Long userId = currentUserId();
@@ -434,12 +461,9 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     @Transactional
     public OdOrder close(Long orderId, OdOrderCloseRequest request) {
         OdOrder order = requireOrder(orderId);
-        // 已完成/已关闭的再关没意义；已进入生产或交付的必须走退货或收尾流程，不能一键关闭。
-        if (Objects.equals(order.getStatus(), BizEnums.OrderStatus.DONE.getCode()) || Objects.equals(order.getStatus(), BizEnums.OrderStatus.CLOSED.getCode())) {
-            throw new BusinessValidationException("已完成或已关闭订单不能关闭");
-        }
-        if (List.of(BizEnums.OrderStatus.PRODUCING.getCode(), BizEnums.OrderStatus.PART_DELIVERED.getCode(), BizEnums.OrderStatus.DELAYED.getCode(), BizEnums.OrderStatus.PAUSED.getCode()).contains(order.getStatus())) {
-            throw new BusinessValidationException("订单已进入生产或交付阶段，不能直接关闭");
+        // 新状态规则：只有初始、待复议状态允许关闭，后续环节必须走各自业务收尾。
+        if (!List.of(BizEnums.OrderStatus.INITIAL.getCode(), BizEnums.OrderStatus.REAUDIT.getCode()).contains(order.getStatus())) {
+            throw new BusinessValidationException("只有初始或待复议状态订单可以关闭");
         }
         CloseReason reason = normalizeCloseReason(request.getCloseReasonType(), request.getCloseReason(), calculateMetrics(order), false);
         Long userId = currentUserId();
@@ -447,6 +471,42 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         orderMapper.updateClose(orderId, reason.type, reason.text, userId, now);
         orderMapper.insertStatusLog(orderId, order.getDeptId(), order.getStatus(), BizEnums.OrderStatus.CLOSED.getCode(), userId, "关闭订单：" + reason.text);
         return requireOrder(orderId);
+    }
+
+    /** 手工兜底：无需样衣或样衣已清理时，允许从已审核/样衣生成中直接标记样衣已完成。 */
+    @Override
+    @Transactional
+    public OdOrder markSampleCompleted(Long orderId) {
+        OdOrder order = requireOrder(orderId);
+        if (!Integer.valueOf(BizEnums.OrderReview.PRODUCIBLE.getCode()).equals(order.getReviewResult())) {
+            throw new BusinessValidationException("订单尚未评审通过，不能标记样衣已完成");
+        }
+        if (!List.of(BizEnums.OrderStatus.AUDITED.getCode(),
+                BizEnums.OrderStatus.SAMPLE_GENERATING.getCode()).contains(order.getStatus())) {
+            throw new BusinessValidationException("只有已审核或样衣生成中的订单可以标记样衣已完成");
+        }
+        Long userId = currentUserId();
+        String now = LocalDateTime.now().format(DATE_TIME_FORMATTER);
+        orderMapper.releaseForProduction(orderId, now);
+        orderMapper.updateStatus(orderId, BizEnums.OrderStatus.SAMPLE_COMPLETED.getCode());
+        orderMapper.insertStatusLog(orderId, order.getDeptId(), order.getStatus(),
+                BizEnums.OrderStatus.SAMPLE_COMPLETED.getCode(), userId, "手工标记样衣已完成");
+        return requireOrder(orderId);
+    }
+
+    /** 删除初始/待复议订单及其明细。 */
+    @Override
+    @Transactional
+    public void deleteOrder(Long orderId) {
+        OdOrder order = requireOrder(orderId);
+        if (!List.of(BizEnums.OrderStatus.INITIAL.getCode(),
+                BizEnums.OrderStatus.REAUDIT.getCode()).contains(order.getStatus())) {
+            throw new BusinessValidationException("只有初始或待复议状态订单可以删除");
+        }
+        itemMapper.logicalDeleteByOrderId(orderId);
+        orderMapper.logicalDelete(orderId);
+        log.info("[OD_ORDER_FLOW][DELETE] orderId={} orderNo={} status={}",
+                orderId, order.getOrderNo(), order.getStatus());
     }
 
     /** 校验订单评审通过且样衣已放行，阻止未放行订单排产。 */
@@ -461,9 +521,8 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         if (!Integer.valueOf(BizEnums.EnableStatus.ENABLED.getCode()).equals(order.getIsProducible())) {
             throw new BusinessValidationException("样衣尚未确认，订单未放行，不能排产");
         }
-        if (!Objects.equals(order.getStatus(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode())
-                && !Objects.equals(order.getStatus(), BizEnums.OrderStatus.PRODUCING.getCode())) {
-            throw new BusinessValidationException("只有待生产或生产中的订单可以创建生产计划");
+        if (!Objects.equals(order.getStatus(), BizEnums.OrderStatus.SAMPLE_COMPLETED.getCode())) {
+            throw new BusinessValidationException("只有样衣已完成订单可以创建生产计划");
         }
     }
 
@@ -476,13 +535,13 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
 
     /** 判断订单是否处于生产开始前，可编辑初始、待样衣/待排产及生产前暂停状态。 */
     private boolean isOrderEditable(OdOrder order) {
-        if (List.of(BizEnums.OrderStatus.INITIAL.getCode(), BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.REAUDIT.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode()).contains(order.getStatus())) {
+        if (List.of(BizEnums.OrderStatus.INITIAL.getCode(), BizEnums.OrderStatus.REAUDIT.getCode()).contains(order.getStatus())) {
             return true;
         }
-        // 暂停态本身看不出进度，得回查日志里的上一个状态：上一状态还在生产前才允许改订单。
+        // 兼容历史暂停态：只有暂停前仍在初始/待复议时才允许改。
         if (Objects.equals(order.getStatus(), BizEnums.OrderStatus.PAUSED.getCode())) {
             Integer previous = orderMapper.selectPreviousStatus(order.getId());
-            return previous == null || List.of(BizEnums.OrderStatus.INITIAL.getCode(), BizEnums.OrderStatus.AUDITED.getCode(), BizEnums.OrderStatus.REAUDIT.getCode(), BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode()).contains(previous);
+            return previous == null || List.of(BizEnums.OrderStatus.INITIAL.getCode(), BizEnums.OrderStatus.REAUDIT.getCode()).contains(previous);
         }
         return false;
     }
@@ -718,8 +777,8 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         }
         nodes.add(new OdOrderProgressNode("审核/评审", status == BizEnums.OrderStatus.REAUDIT.getCode() ? Constants.ProgressState.CLOSED
                 : Integer.valueOf(BizEnums.OrderReview.PRODUCIBLE.getCode()).equals(order.getReviewResult()) ? Constants.ProgressState.DONE : Constants.ProgressState.CURRENT));
-        nodes.add(new OdOrderProgressNode("样衣确认 / 放行", Integer.valueOf(BizEnums.EnableStatus.ENABLED.getCode()).equals(order.getIsProducible()) ? Constants.ProgressState.DONE : (List.of(BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode()).contains(status) ? Constants.ProgressState.CURRENT : Constants.ProgressState.PENDING)));
-        nodes.add(new OdOrderProgressNode("生产与交付", status == BizEnums.OrderStatus.DONE.getCode() ? Constants.ProgressState.DONE : (status >= BizEnums.OrderStatus.PRODUCING.getCode() && status <= BizEnums.OrderStatus.PART_DELIVERED.getCode() ? Constants.ProgressState.CURRENT : Constants.ProgressState.PENDING)));
+        nodes.add(new OdOrderProgressNode("样衣确认 / 放行", Integer.valueOf(BizEnums.EnableStatus.ENABLED.getCode()).equals(order.getIsProducible()) ? Constants.ProgressState.DONE : (List.of(BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), BizEnums.OrderStatus.SAMPLE_COMPLETED.getCode(), BizEnums.OrderStatus.WAIT_PRODUCING.getCode()).contains(status) ? Constants.ProgressState.CURRENT : Constants.ProgressState.PENDING)));
+        nodes.add(new OdOrderProgressNode("生产与交付", List.of(BizEnums.OrderStatus.PRODUCTION_COMPLETED.getCode(), BizEnums.OrderStatus.DONE.getCode()).contains(status) ? Constants.ProgressState.DONE : (List.of(BizEnums.OrderStatus.PRODUCING.getCode(), BizEnums.OrderStatus.PART_DELIVERED.getCode()).contains(status) ? Constants.ProgressState.CURRENT : Constants.ProgressState.PENDING)));
         nodes.add(new OdOrderProgressNode("订单完成", status == BizEnums.OrderStatus.DONE.getCode() ? Constants.ProgressState.DONE : Constants.ProgressState.PENDING));
         return nodes;
     }

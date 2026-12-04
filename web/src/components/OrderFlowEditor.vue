@@ -10,12 +10,12 @@
         <el-button @click="router.push('/orders')">返回订单列表</el-button>
         <el-button v-if="mode === 'detail' && form.editable" type="primary" @click="router.push('/orders/' + orderId + '/edit')">编辑订单</el-button>
         <el-button v-if="formEditable && mode !== 'detail'" type="primary" :loading="saving" @click="save">保存草稿</el-button>
-        <el-button v-if="canAudit" type="warning" @click="openAudit">{{ form.status === ORDER_STATUS.REAUDIT ? '重新审核/评审' : '订单审核/评审' }}</el-button>
+        <el-button v-if="canAudit" type="warning" @click="openAudit">{{ form.status === ORDER_STATUS.REAUDIT ? '重新发起评审' : '订单评审' }}</el-button>
         <el-button v-if="canMakeSamples" type="primary" @click="openCreateSamples">制作样衣</el-button>
-        <el-button v-if="canCreatePlan" type="primary" @click="openPlanManage">操作生产计划</el-button>
-        <el-button v-if="canPause" @click="pause">暂停</el-button>
-        <el-button v-if="canResume" type="success" @click="resume">恢复</el-button>
+        <el-button v-if="canMarkSampleCompleted" type="success" plain @click="doMarkSampleCompleted">标记样衣已完成</el-button>
+        <el-button v-if="canCreatePlan" type="primary" @click="openPlanManage">新增生产计划</el-button>
         <el-button v-if="canClose" type="danger" plain @click="openClose">关闭订单</el-button>
+        <el-button v-if="canDelete" type="danger" @click="doDeleteOrder">删除订单</el-button>
       </div>
     </div>
 
@@ -82,15 +82,25 @@
       <section class="content-panel detail-section">
         <div class="detail-section-heading">
           <div class="detail-section-title compact"><span>03</span><div><strong>订单明细</strong><small>一款一色一码一行，数量和金额由明细汇总</small></div></div>
-          <el-button v-if="formEditable" type="primary" plain @click="addItem">添加一行</el-button>
+          <div v-if="formEditable" class="detail-actions">
+            <el-button type="primary" plain @click="openStylePicker()">选择款式</el-button>
+            <el-button type="primary" plain @click="addItem">添加一行</el-button>
+          </div>
         </div>
-        <el-table :data="items" border stripe row-key="_key" empty-text="订单至少需要一条明细">
-          <el-table-column prop="itemNo" label="行号" width="70" />
-          <el-table-column label="款式" min-width="180">
+        <el-table :data="items" border stripe row-key="_key" :row-class-name="newRowClass" empty-text="订单至少需要一条明细">
+          <el-table-column label="行号" width="96">
+            <template #default="{ $index, row }">
+              <div class="row-index">
+                <span>{{ row.itemNo || $index + 1 }}</span>
+                <el-tag v-if="row._isNew" type="warning" size="small" effect="dark">未保存</el-tag>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="款式" min-width="200">
             <template #default="{ row }">
-              <el-select v-if="formEditable" v-model="row.styleId" filterable style="width:100%" @change="syncStyleCode(row)">
-                <el-option v-for="item in styleOptions" :key="item.id" :label="item.styleCode + ' ' + item.styleName" :value="item.id" />
-              </el-select>
+              <el-input v-if="formEditable" :model-value="styleText(row.styleId)" readonly placeholder="点击选择款式" @click="openStylePicker(row)">
+                <template #append><el-button @click.stop="openStylePicker(row)">选择</el-button></template>
+              </el-input>
               <span v-else>{{ styleText(row.styleId) }}</span>
             </template>
           </el-table-column>
@@ -104,23 +114,41 @@
           <el-table-column label="数量" width="125"><template #default="{ row }"><el-input v-model="row.qty" inputmode="decimal" @input="syncItemAmount(row)" @blur="normalizeItemNumber(row, 'qty')" /></template></el-table-column>
           <el-table-column label="单价" width="130"><template #default="{ row }"><el-input v-model="row.unitPrice" inputmode="decimal" @input="syncItemAmount(row)" @blur="normalizeItemNumber(row, 'unitPrice')" /></template></el-table-column>
           <el-table-column label="金额" width="115"><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column>
+          <el-table-column label="预计成本" width="130">
+            <template #default="{ row }"><span class="plan-cost">{{ money(itemPlanCost(row)) }}</span></template>
+          </el-table-column>
           <el-table-column label="行税率" width="155"><template #default="{ row }"><el-input v-model="row.taxRate" inputmode="decimal" @blur="normalizeItemNumber(row, 'taxRate')" /></template></el-table-column>
           <el-table-column label="行交期" width="145"><template #default="{ row }"><el-date-picker v-model="row.deliveryDatePlan" type="date" value-format="YYYY-MM-DD" style="width:100%" /></template></el-table-column>
           <el-table-column prop="qtyShipped" label="已发" width="85" />
           <el-table-column label="工艺要求" min-width="160"><template #default="{ row }"><el-input v-model="row.techDesc" maxlength="300" /></template></el-table-column>
           <el-table-column label="备注" min-width="130"><template #default="{ row }"><el-input v-model="row.remark" maxlength="200" /></template></el-table-column>
-          <el-table-column v-if="formEditable" label="操作" width="80" fixed="right"><template #default="{ $index, row }"><el-button link type="danger" :disabled="Number(row.qtyShipped || 0) > 0" @click="removeItem($index)">删除</el-button></template></el-table-column>
+          <el-table-column v-if="formEditable" label="操作" width="80" fixed="right"><template #default="{ $index, row }"><el-button link type="danger" :disabled="Number(row.qtyShipped || 0) > 0" @click="removeItem(row)">删除</el-button></template></el-table-column>
         </el-table>
       </section>
 
       <section class="content-panel detail-section">
-        <div class="detail-section-title"><span>04</span><div><strong>收款节点</strong><small>数据来自财务收付款计划，本页只读</small></div></div>
-        <el-table :data="plans" border stripe empty-text="暂无收款节点">
-          <el-table-column label="节点类型" width="120"><template #default="{ row }">{{ optionText(nodeTypeOptions, row.nodeType) }}</template></el-table-column>
-          <el-table-column prop="planDate" label="计划日期" width="120" />
-          <el-table-column label="计划金额" width="130"><template #default="{ row }">{{ money(row.planAmount) }}</template></el-table-column>
-          <el-table-column label="已收金额" width="130"><template #default="{ row }">{{ money(row.paidAmount) }}</template></el-table-column>
-          <el-table-column label="节点状态" width="120"><template #default="{ row }">{{ optionText(planStatusOptions, row.status) }}</template></el-table-column>
+        <div class="detail-section-title">
+          <span>04</span>
+          <div><strong>收款计划</strong><small>与财务收付款计划的收款类型共用，收款编码由系统自动生成</small></div>
+          <el-button v-if="canManageReceiptPlans" type="primary" plain style="margin-left:auto" @click="openReceiptPlanCreate">新增收款计划</el-button>
+        </div>
+        <el-table :data="plans" border stripe empty-text="暂无收款计划">
+          <el-table-column prop="planNo" label="收款编码" width="155" />
+          <el-table-column label="收款类型" width="130"><template #default="{ row }">{{ optionText(nodeTypeOptions, row.nodeType) }}</template></el-table-column>
+          <el-table-column prop="planDate" label="收款日期" width="120" />
+          <el-table-column label="收款金额" width="125"><template #default="{ row }">{{ money(row.planAmount) }}</template></el-table-column>
+          <el-table-column label="客户单位" width="120"><template #default="{ row }">{{ row.partnerCode || '—' }}</template></el-table-column>
+          <el-table-column label="客户名称" min-width="150"><template #default="{ row }">{{ row.partnerName || '—' }}</template></el-table-column>
+          <el-table-column label="客户联系方式" width="145"><template #default="{ row }">{{ row.partnerPhone || '—' }}</template></el-table-column>
+          <el-table-column label="是否收款" width="100" align="center">
+            <template #default="{ row }"><el-tag :type="isReceiptPlanReceived(row) ? 'success' : 'info'">{{ isReceiptPlanReceived(row) ? '已收款' : '未收款' }}</el-tag></template>
+          </el-table-column>
+          <el-table-column v-if="canManageReceiptPlans" label="操作" width="130" align="center">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openReceiptPlanEdit(row)">修改</el-button>
+              <el-button link type="danger" @click="removeReceiptPlan(row)">删除</el-button>
+            </template>
+          </el-table-column>
         </el-table>
       </section>
     </el-form>
@@ -161,19 +189,20 @@
       <template #footer><el-button @click="auditVisible=false">取消</el-button><el-button type="primary" :loading="saving" @click="submitAudit">提交审核/评审</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="createSamplesVisible" title="制作样衣" width="760px" destroy-on-close>
-      <el-alert title="请选择需要制作样衣的订单明细，系统按款式生成样衣记录" type="info" show-icon :closable="false" style="margin-bottom:14px" />
+    <el-dialog v-model="createSamplesVisible" title="生成样衣" width="820px" destroy-on-close>
+      <el-alert title="勾选一条或多条订单明细，每勾选一条生成一条样衣记录" type="info" show-icon :closable="false" style="margin-bottom:14px" />
       <el-checkbox-group v-model="selectedItemIds">
         <el-table :data="items" border stripe>
           <el-table-column width="55"><template #default="{ row }"><el-checkbox :value="row.id" /></template></el-table-column>
-          <el-table-column prop="itemNo" label="行号" width="70" />
-          <el-table-column label="款式" min-width="180"><template #default="{ row }">{{ styleText(row.styleId) }}</template></el-table-column>
+          <el-table-column prop="itemNo" label="订单明细序号" width="120" />
+          <el-table-column label="款式名称" min-width="160"><template #default="{ row }">{{ itemStyleName(row) }}</template></el-table-column>
+          <el-table-column label="款号" width="130"><template #default="{ row }">{{ itemStyleCode(row) }}</template></el-table-column>
           <el-table-column prop="color" label="颜色" width="100" />
           <el-table-column prop="size" label="尺码" width="80" />
           <el-table-column prop="qty" label="订单数量" width="100" />
         </el-table>
       </el-checkbox-group>
-      <template #footer><el-button @click="createSamplesVisible=false">取消</el-button><el-button type="primary" :loading="saving" @click="submitCreateSamples">生成样衣</el-button></template>
+      <template #footer><el-button @click="createSamplesVisible=false">取消</el-button><el-button type="primary" :loading="saving" @click="submitCreateSamples">确认生成</el-button></template>
     </el-dialog>
 
     <el-dialog v-model="sampleConfirmVisible" title="样衣客户确认" width="520px" destroy-on-close>
@@ -215,12 +244,49 @@
       <template #footer><el-button @click="customerVisible = false">取消</el-button></template>
     </el-dialog>
 
+    <el-dialog v-model="stylePickerVisible" :title="stylePickerTargetRow ? '选择款式' : '勾选款式（可多选）'" width="860px" append-to-body destroy-on-close>
+      <div class="style-picker-toolbar">
+        <el-input v-model="stylePickerKeyword" clearable placeholder="按款号 / 款式名称模糊查询" style="width:300px" />
+        <span class="style-picker-tip">{{ stylePickerTargetRow ? '点一行即可替换当前明细的款式' : '勾选多个款式后一次加入明细，新增行放在最上面' }}</span>
+      </div>
+      <el-table :data="filteredStyles" border stripe height="380" highlight-current-row empty-text="没有匹配的款式" @row-click="onStyleRowClick" @selection-change="onStyleSelectionChange">
+        <el-table-column v-if="!stylePickerTargetRow" type="selection" width="46" />
+        <el-table-column prop="styleCode" label="款号" width="140" />
+        <el-table-column prop="styleName" label="款式名称" min-width="200" />
+        <el-table-column prop="season" label="季节" width="110" />
+        <el-table-column label="报价" width="120"><template #default="{ row }">{{ money(row.quotePrice) }}</template></el-table-column>
+      </el-table>
+      <template #footer>
+        <el-button @click="stylePickerVisible = false">取消</el-button>
+        <el-button v-if="!stylePickerTargetRow" type="primary" :disabled="!stylePickerSelected.length" @click="confirmStylePicker">加入明细</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="closeVisible" title="关闭订单" width="540px" destroy-on-close>
       <el-form label-width="100px">
         <el-form-item label="关闭原因"><el-select v-model="closeForm.closeReasonType" style="width:100%"><el-option v-for="item in closeTypeOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select></el-form-item>
         <el-form-item label="原因说明"><el-input v-model="closeForm.closeReason" type="textarea" :rows="4" maxlength="200" show-word-limit /></el-form-item>
       </el-form>
       <template #footer><el-button @click="closeVisible=false">取消</el-button><el-button type="danger" :loading="saving" @click="doClose">确认关闭</el-button></template>
+    </el-dialog>
+
+    <el-dialog v-model="receiptPlanVisible" :title="receiptPlanEditingId ? '修改收款计划' : '新增收款计划'" width="620px" destroy-on-close>
+      <el-form :model="receiptPlanForm" label-width="110px">
+        <el-form-item label="收款编码"><el-input v-model="receiptPlanForm.planNo" disabled :placeholder="receiptPlanEditingId ? '' : '保存后由系统自动生成'" /></el-form-item>
+        <el-form-item label="收款类型" required>
+          <el-select v-model="receiptPlanForm.nodeType" style="width:100%">
+            <el-option v-for="item in nodeTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="收款日期" required><el-date-picker v-model="receiptPlanForm.planDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
+        <el-form-item label="收款金额" required><el-input-number v-model="receiptPlanForm.planAmount" :min="0" :precision="2" :step="0.01" controls-position="right" style="width:100%" /></el-form-item>
+        <el-form-item label="是否收款"><el-switch v-model="receiptPlanForm.received" active-text="已收款" inactive-text="未收款" /></el-form-item>
+        <el-form-item label="客户单位"><el-input :model-value="receiptPlanForm.customerCode || currentCustomerCode" disabled /></el-form-item>
+        <el-form-item label="客户名称"><el-input :model-value="receiptPlanForm.customerName || form.customerName" disabled /></el-form-item>
+        <el-form-item label="客户联系方式"><el-input :model-value="receiptPlanForm.customerPhone || form.customerPhone" disabled /></el-form-item>
+        <el-form-item label="备注"><el-input v-model="receiptPlanForm.remark" type="textarea" :rows="3" maxlength="200" show-word-limit /></el-form-item>
+      </el-form>
+      <template #footer><el-button @click="receiptPlanVisible=false">取消</el-button><el-button type="primary" :loading="receiptPlanSaving" @click="saveReceiptPlan">保存</el-button></template>
     </el-dialog>
   </section>
 </template>
@@ -229,12 +295,12 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { auditOrder, closeOrderFlow, createOrderFlow, createOrderProductionPlan, createOrderSamples, getOrderFlow, pauseOrderFlow, previewOrderCost, resumeOrderFlow, updateOrderFlow } from '../api/orderDetail'
+import { auditOrder, closeOrderFlow, createOrderFlow, createOrderProductionPlan, createOrderSamples, createPlan as createReceiptPlan, deleteOrder, deletePlan as deleteReceiptPlan, getOrderFlow, markSampleCompleted, pauseOrderFlow, previewOrderCost, resumeOrderFlow, updateOrderFlow, updatePlan as updateReceiptPlan } from '../api/orderDetail'
 import { confirmSample } from '../api/samples'
 import { loadLookupData } from '../api/lookups'
 import { dictOptions, enumOptions } from '../utils/options'
 import { getStoredUser } from '../utils/auth'
-import { AUDIT_RESULT, ORDER_STATUS, SAMPLE_STATUS } from '../constants/business'
+import { AUDIT_RESULT, FIN_PLAN_STATUS, ORDER_STATUS, SAMPLE_STATUS } from '../constants/business'
 
 const props = defineProps({
   mode: { type: String, default: 'detail' },
@@ -254,11 +320,18 @@ const createSamplesVisible = ref(false)
 const sampleConfirmVisible = ref(false)
 const planManageVisible = ref(false)
 const planFormVisible = ref(false)
+const receiptPlanVisible = ref(false)
+const receiptPlanSaving = ref(false)
+const receiptPlanEditingId = ref(null)
 const selectedItemIds = ref([])
 const activeSample = ref(null)
 const auditForm = reactive({ auditResult: AUDIT_RESULT.PASS, auditRemark: '', closeReasonType: 1, closeReason: '' })
 const sampleConfirmForm = reactive({ confirmResult: 1, confirmDate: '', remark: '' })
 const planForm = reactive({ processId: null, planQty: 0 })
+const receiptPlanForm = reactive({
+  planNo: '', nodeType: 1, planDate: '', planAmount: 0, received: false,
+  remark: '', seqNo: 1, customerCode: '', customerName: '', customerPhone: ''
+})
 const metrics = ref({ viable: false, grossProfit: 0, grossMarginRate: 0, costCompareBase: 0, minGrossMargin: 0 })
 const unitOptions = ref([])
 const staffOptions = ref([])
@@ -270,6 +343,12 @@ const closeVisible = ref(false)
 const closeForm = reactive({ closeReasonType: 3, closeReason: '' })
 const customerVisible = ref(false)
 const customerKeyword = ref('')
+const stylePickerVisible = ref(false)
+const stylePickerKeyword = ref('')
+const stylePickerSelected = ref([])
+const stylePickerTargetRow = ref(null)
+// 按款式缓存的单件成本 { styleId: { material, labor, total } }，供明细“预计成本”列使用。
+const styleUnitCost = ref({})
 const form = reactive({})
 let keySeed = 1
 
@@ -279,17 +358,18 @@ const statusOptions = computed(() => enumOptions('ORDER_STATUS'))
 const reviewOptions = computed(() => enumOptions('ORDER_REVIEW'))
 const closeTypeOptions = computed(() => dictOptions('ORDER_CLOSE_REASON'))
 const nodeTypeOptions = computed(() => dictOptions('FIN_PLAN_NODE'))
-const planStatusOptions = computed(() => enumOptions('FIN_PLAN_STATUS'))
 
 const isCreate = computed(() => props.mode === 'create')
 const pageTitle = computed(() => isCreate.value ? '新增订单' : props.mode === 'edit' ? '编辑订单' : '订单详情')
 const formEditable = computed(() => isCreate.value || (props.mode === 'edit' && form.editable === true))
 const canAudit = computed(() => !isCreate.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT].includes(form.status))
 const canMakeSamples = computed(() => !isCreate.value && form.status === ORDER_STATUS.AUDITED)
-const canCreatePlan = computed(() => !isCreate.value && form.status === ORDER_STATUS.WAIT_PRODUCING)
-const canPause = computed(() => !isCreate.value && [ORDER_STATUS.AUDITED, ORDER_STATUS.PRODUCING, ORDER_STATUS.PART_DELIVERED, ORDER_STATUS.SAMPLE_GENERATING, ORDER_STATUS.WAIT_PRODUCING].includes(form.status))
-const canResume = computed(() => !isCreate.value && form.status === ORDER_STATUS.PAUSED)
-const canClose = computed(() => !isCreate.value && ![ORDER_STATUS.DONE, ORDER_STATUS.CLOSED].includes(form.status))
+const canCreatePlan = computed(() => !isCreate.value && form.status === ORDER_STATUS.SAMPLE_COMPLETED)
+const canMarkSampleCompleted = computed(() => !isCreate.value && [ORDER_STATUS.AUDITED, ORDER_STATUS.SAMPLE_GENERATING].includes(form.status))
+const canDelete = computed(() => !isCreate.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT].includes(form.status))
+const canManageReceiptPlans = computed(() => !isCreate.value && !!props.orderId && [ORDER_STATUS.AUDITED, ORDER_STATUS.SAMPLE_GENERATING, ORDER_STATUS.SAMPLE_COMPLETED, ORDER_STATUS.WAIT_PRODUCING, ORDER_STATUS.PRODUCING, ORDER_STATUS.PRODUCTION_COMPLETED].includes(form.status))
+const currentCustomerCode = computed(() => unitOptions.value.find(item => Number(item.id) === Number(form.unitId))?.unitCode || '')
+const canClose = computed(() => !isCreate.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT].includes(form.status))
 const taxRatePercent = computed({
   get: () => Number(((form.taxRate ?? 0.13) * 100).toFixed(2)),
   set: value => { form.taxRate = Number(value || 0) / 100; recalcTotals() }
@@ -309,12 +389,19 @@ const filteredCustomers = computed(() => {
   return unitOptions.value.filter(item =>
     String(item.unitCode || '').toLowerCase().includes(keyword) || String(item.unitName || '').toLowerCase().includes(keyword))
 })
+// 款式弹框列表：按款号 / 款式名称双向模糊查询。
+const filteredStyles = computed(() => {
+  const keyword = stylePickerKeyword.value.trim().toLowerCase()
+  if (!keyword) return styleOptions.value
+  return styleOptions.value.filter(item =>
+    String(item.styleCode || '').toLowerCase().includes(keyword) || String(item.styleName || '').toLowerCase().includes(keyword))
+})
 // 客户单位输入框只读展示"编码 + 名称"，真正的值仍是 form.unitId。
 const customerLabel = computed(() => {
   const unit = unitOptions.value.find(item => Number(item.id) === Number(form.unitId))
   return unit ? [unit.unitCode, unit.unitName].filter(Boolean).join(' ') : ''
 })
-// 预计首款：取收款节点里首个节点（定金/预付）的计划金额，没有节点时取第一条，均无则为 0。
+// 预计首款：取收款计划里首个节点（定金/预付）的计划金额，没有节点时取第一条，均无则为 0。
 const firstPayAmount = computed(() => {
   const firstNode = plans.value.find(row => Number(row.nodeType) === 1) || plans.value[0]
   return Number(firstNode?.planAmount || 0)
@@ -349,27 +436,85 @@ function syncCustomer(row) {
   form.customerSettleType = row?.settleType || ''
 }
 
+// 打开款式弹框：传 row 表示替换当前明细行的款式，不传表示勾选多个款式批量生成明细行。
+function openStylePicker(row = null) {
+  if (!formEditable.value) return
+  stylePickerTargetRow.value = row || null
+  stylePickerKeyword.value = ''
+  stylePickerSelected.value = []
+  stylePickerVisible.value = true
+}
+// 行点击：替换模式下点一行直接回填当前明细，批量模式下交给勾选框处理。
+function onStyleRowClick(row) {
+  if (!stylePickerTargetRow.value) return
+  applyStyleToRow(stylePickerTargetRow.value, row)
+  stylePickerVisible.value = false
+}
+function onStyleSelectionChange(rows) {
+  stylePickerSelected.value = rows || []
+}
+// 回填款式到明细行，同时清空款号缓存并按新款式取单件成本。
+function applyStyleToRow(row, style) {
+  row.styleId = style?.id ?? null
+  row.styleCode = style?.styleCode || ''
+  ensureStyleUnitCost([row.styleId])
+}
+// 批量加入：每个勾选的款式生成一行明细，整批插到最上面，并打“未保存”标记。
+function confirmStylePicker() {
+  const selected = stylePickerSelected.value || []
+  if (!selected.length) return ElMessage.warning('请先勾选款式')
+  const rows = selected.map(style => {
+    const row = createBlankItem(1, true)
+    row.styleId = style.id
+    row.styleCode = style.styleCode || ''
+    return row
+  })
+  items.value = [...rows, ...items.value]
+  renumberItems()
+  stylePickerVisible.value = false
+  ensureStyleUnitCost(rows.map(row => row.styleId))
+  ElMessage.success(`已加入 ${rows.length} 行明细，保存后按行号排列`)
+}
+
+// 单件成本 = 款式 BOM 物料成本 + 工序工价；按款式缓存，避免同一款式重复请求。
+async function ensureStyleUnitCost(styleIds = []) {
+  const missing = [...new Set(styleIds.map(Number).filter(id => id > 0))].filter(id => !styleUnitCost.value[id])
+  if (!missing.length) return
+  try {
+    const results = await Promise.all(missing.map(async id => {
+      const response = await previewOrderCost([{ styleId: id, qty: 1 }])
+      const data = response.data?.code === 0 ? response.data.data : null
+      return [id, { material: Number(data?.materialCost || 0), labor: Number(data?.laborCost || 0), total: Number(data?.totalCost || 0) }]
+    }))
+    results.forEach(([id, cost]) => { styleUnitCost.value[id] = cost })
+  } catch (error) { /* 成本只是展示提示，取不到时按 0 显示，不阻断页面操作 */ }
+}
+// 明细行预计成本 = 单件成本 × 行数量。
+function itemPlanCost(row) {
+  const unit = styleUnitCost.value[Number(row.styleId)] || null
+  return Number(((unit?.total || 0) * Number(row.qty || 0)).toFixed(2))
+}
+
 // 初始化空白订单：归属部门、跟单员、下单日期按当前操作人自动带出且不可改。
 function resetForm() {
   Object.keys(form).forEach(key => delete form[key])
   const user = getStoredUser() || {}
-  Object.assign(form, { orderNo: '', unitId: null, customerName: '', customerPhone: '', customerSettleType: '', orderType: 1, deptId: user.deptId ?? null, salesmanId: user.id ?? null, orderDate: today(), startDate: '', deliveryDatePlan: '', deliveryDateAct: '', payDatePlan: '', qtyTotal: 0, amountTotal: 0, taxRate: 0.13, amountTax: 0, costPlan: 0, materialCost: 0, laborCost: 0, costAct: 0, depositAmount: 0, isProducible: 0, releaseTime: '', status: 1, delayDays: 0, reviewResult: 0, closeReasonType: null, closeReason: '', remark: '', editable: true })
+  Object.assign(form, { orderNo: '', unitId: null, customerName: '', customerPhone: '', customerSettleType: '', orderType: 1, deptId: user.deptId ?? null, salesmanId: user.id ?? null, orderDate: today(), startDate: '', deliveryDatePlan: '', deliveryDateAct: '', payDatePlan: '', qtyTotal: 0, amountTotal: 0, taxRate: 0.13, amountTax: 0, costPlan: 0, materialCost: 0, laborCost: 0, costAct: 0, depositAmount: 0, isProducible: 0, releaseTime: '', status: ORDER_STATUS.INITIAL, delayDays: 0, reviewResult: 0, closeReasonType: null, closeReason: '', remark: '', editable: true })
   items.value = [createBlankItem(1)]
   plans.value = []
   progress.value = [{ name: '订单创建', state: 'current' }, { name: '审核/评审', state: 'pending' }, { name: '样衣确认 / 放行', state: 'pending' }, { name: '生产与交付', state: 'pending' }, { name: '订单完成', state: 'pending' }]
 }
-// 创建一行空白明细。
-function createBlankItem(itemNo) {
-  return { _key: 'item-' + keySeed++, id: null, itemNo, styleId: null, styleCode: '', color: '', size: '', qty: 1, unitPrice: 0, amount: 0, taxRate: form.taxRate ?? 0.13, deliveryDatePlan: form.deliveryDatePlan || '', qtyShipped: 0, techDesc: '', remark: '' }
+// 创建一行空白明细；isNew=true 表示本次新加、尚未保存的行。
+function createBlankItem(itemNo, isNew = false) {
+  return { _key: 'item-' + keySeed++, id: null, itemNo, styleId: null, styleCode: '', color: '', size: '', qty: 1, unitPrice: 0, amount: 0, taxRate: form.taxRate ?? 0.13, deliveryDatePlan: form.deliveryDatePlan || '', qtyShipped: 0, techDesc: '', remark: '', _isNew: isNew }
 }
-// 追加一条明细行。
-function addItem() { items.value.push(createBlankItem(items.value.length + 1)); scheduleCostPreview() }
-// 删除一条尚未发货的明细行。
-function removeItem(index) { if (Number(items.value[index].qtyShipped || 0) > 0) return ElMessage.warning('已发货明细不能删除'); items.value.splice(index, 1); renumberItems(); recalcTotals(); scheduleCostPreview() }
-// 重新生成页面行号。
+// 新增明细插到最上面，并重排行号；新行带“未保存”标记，和已有明细区分开。
+function addItem() { items.value.unshift(createBlankItem(1, true)); renumberItems(); scheduleCostPreview() }
+function removeItem(row) { if (Number(row.qtyShipped || 0) > 0) return ElMessage.warning('已发货明细不能删除'); const index = items.value.indexOf(row); if (index < 0) return; items.value.splice(index, 1); renumberItems(); recalcTotals(); scheduleCostPreview() }
+// 重新生成页面行号；保存时按这个顺序落库，保存后表格再按行号排列。
 function renumberItems() { items.value.forEach((item, index) => { item.itemNo = index + 1 }) }
-// 选择款式后回填款号。
-function syncStyleCode(row) { const style = styleOptions.value.find(item => Number(item.id) === Number(row.styleId)); row.styleCode = style?.styleCode || ''; scheduleCostPreview() }
+// 未保存的新行整行浅黄底 + 行号列“未保存”标签，避免新增后找不到是哪一行。
+function newRowClass({ row }) { return row?._isNew ? 'is-new-row' : '' }
 // 输入失焦后把数量、单价、税率规范为合法数字。
 function normalizeItemNumber(row, field) {
   let value = Number(row[field])
@@ -411,15 +556,18 @@ async function loadOptions() {
   const [units, staffs, depts, styles, processes, commons] = await Promise.all([loadLookupData('units'), loadLookupData('staffs'), loadLookupData('depts'), loadLookupData('styles'), loadLookupData('processes'), loadLookupData('commons')])
   unitOptions.value = units; staffOptions.value = staffs; deptOptions.value = depts; styleOptions.value = styles; processOptions.value = processes; commonOptions.value = commons
 }
-// 加载订单聚合详情。
-async function loadDetail() {
-  if (!props.orderId) return
-  const response = await getOrderFlow(props.orderId)
+// 加载订单聚合详情；保存后可直接传入刚拿到的订单 id，避免等父组件 props 更新。
+async function loadDetail(orderId = props.orderId) {
+  if (!orderId) return
+  const response = await getOrderFlow(orderId)
   if (response.data?.code !== 0) throw new Error(response.data?.message || '加载订单失败')
   const data = response.data.data
   Object.keys(form).forEach(key => delete form[key])
   Object.assign(form, data.order || {})
-  items.value = (data.items || []).map((item, index) => ({ ...item, _key: item.id ? 'saved-' + item.id : 'new-' + keySeed++ }))
+  // 明细按库里的行号（item_no）排列，保存后新增行就回到它自己的位置；“未保存”标记重新加载即清除。
+  items.value = (data.items || [])
+    .map(item => ({ ...item, _key: item.id ? 'saved-' + item.id : 'new-' + keySeed++, _isNew: false }))
+    .sort((a, b) => Number(a.itemNo || 0) - Number(b.itemNo || 0))
   plans.value = data.plans || []
   samples.value = data.samples || []
   productionPlans.value = data.productionPlans || []
@@ -428,6 +576,82 @@ async function loadDetail() {
   renumberItems()
   // 客户名称/电话/客户方式不回库，按客户档案实时带出。
   syncCustomer(unitOptions.value.find(item => Number(item.id) === Number(form.unitId)))
+  // 按明细里的款式补齐单件成本，供“预计成本”列展示。
+  ensureStyleUnitCost(items.value.map(item => item.styleId))
+}
+// 收款计划是否已收：状态结清或实收金额已覆盖计划金额。
+function isReceiptPlanReceived(row) {
+  return Number(row?.status) === FIN_PLAN_STATUS.SETTLED
+    || Number(row?.status) === FIN_PLAN_STATUS.PART
+    || Number(row?.paidAmount || 0) > 0
+}
+// 新增收款计划：计划编码由后端自动生成，客户信息按订单主档回填。
+function openReceiptPlanCreate() {
+  receiptPlanEditingId.value = null
+  Object.assign(receiptPlanForm, {
+    planNo: '', nodeType: nodeTypeOptions.value[0]?.value ?? 1, planDate: today(), planAmount: 0,
+    received: false, remark: '', seqNo: Math.max(0, ...plans.value.map(row => Number(row.seqNo || 0))) + 1,
+    customerCode: currentCustomerCode.value, customerName: form.customerName || '', customerPhone: form.customerPhone || ''
+  })
+  receiptPlanVisible.value = true
+}
+// 修改收款计划。
+function openReceiptPlanEdit(row) {
+  receiptPlanEditingId.value = row.id
+  Object.assign(receiptPlanForm, {
+    planNo: row.planNo || '', nodeType: Number(row.nodeType || 1), planDate: row.planDate || '',
+    planAmount: Number(row.planAmount || 0), received: isReceiptPlanReceived(row), remark: row.remark || '',
+    seqNo: Number(row.seqNo || 1), customerCode: row.partnerCode || currentCustomerCode.value,
+    customerName: row.partnerName || form.customerName || '', customerPhone: row.partnerPhone || form.customerPhone || ''
+  })
+  receiptPlanVisible.value = true
+}
+// 保存收款计划；客户ID、编码、名称和联系方式由后端按订单主档再次回填。
+async function saveReceiptPlan() {
+  if (!receiptPlanForm.nodeType) return ElMessage.warning('请选择收款类型')
+  if (!receiptPlanForm.planDate) return ElMessage.warning('请选择收款日期')
+  if (Number(receiptPlanForm.planAmount || 0) <= 0) return ElMessage.warning('收款金额必须大于 0')
+  receiptPlanSaving.value = true
+  try {
+    const payload = {
+      sourceType: 1,
+      sourceId: props.orderId,
+      sourceNo: form.orderNo,
+      deptId: form.deptId,
+      direction: 1,
+      seqNo: Number(receiptPlanForm.seqNo || 1),
+      nodeType: Number(receiptPlanForm.nodeType),
+      planDate: receiptPlanForm.planDate,
+      planAmount: Number(receiptPlanForm.planAmount || 0),
+      received: Boolean(receiptPlanForm.received),
+      remark: receiptPlanForm.remark || ''
+    }
+    const response = receiptPlanEditingId.value
+      ? await updateReceiptPlan(receiptPlanEditingId.value, payload)
+      : await createReceiptPlan(payload)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '保存收款计划失败')
+    ElMessage.success(receiptPlanEditingId.value ? '收款计划已修改' : '收款计划已新增')
+    receiptPlanVisible.value = false
+    await loadDetail()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '保存收款计划失败')
+  } finally {
+    receiptPlanSaving.value = false
+  }
+}
+// 删除收款计划。
+async function removeReceiptPlan(row) {
+  try {
+    await ElMessageBox.confirm(`确认删除收款计划 ${row.planNo || ''} 吗？`, '删除收款计划', { type: 'warning' })
+    const response = await deleteReceiptPlan(row.id)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '删除收款计划失败')
+    ElMessage.success('收款计划已删除')
+    await loadDetail()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error(error?.response?.data?.message || error.message || '删除收款计划失败')
+    }
+  }
 }
 // 保存订单头和全部明细。
 async function save() {
@@ -443,11 +667,14 @@ async function save() {
     const payload = { ...form }
     const transientKeys = ['contractNo', 'currency', 'payDatePlan', 'delayDays', 'customerName', 'customerPhone', 'customerSettleType']
     transientKeys.forEach(key => delete payload[key])
-    payload.items = items.value.map(({ _key, grossProfit, grossMarginRate, ...item }) => ({ ...item, qty: Number(item.qty || 0), unitPrice: Number(item.unitPrice || 0), amount: Number(item.amount || 0), taxRate: Number(item.taxRate ?? form.taxRate ?? 0) }))
+    payload.items = items.value.map(({ _key, _isNew, grossProfit, grossMarginRate, ...item }) => ({ ...item, qty: Number(item.qty || 0), unitPrice: Number(item.unitPrice || 0), amount: Number(item.amount || 0), taxRate: Number(item.taxRate ?? form.taxRate ?? 0) }))
     const response = isCreate.value ? await createOrderFlow(payload) : await updateOrderFlow(props.orderId, payload)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '保存订单失败')
     ElMessage.success('订单保存成功')
     await router.replace('/orders/' + response.data.data.id)
+    // 编辑态保存后路由只是从 /edit 换回详情，组件实例复用不会自动重载：
+    // 这里主动再拉一次详情，清掉“未保存”标记并让明细按行号重新排列。
+    if (!isCreate.value) await loadDetail(response.data.data.id)
   } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '保存订单失败') }
   finally { saving.value = false }
 }
@@ -456,9 +683,9 @@ function openAudit() { Object.assign(auditForm, { auditResult: AUDIT_RESULT.PASS
 // 提交订单审核。
 async function submitAudit() { saving.value = true; try { const r = await auditOrder(orderId, auditForm); if (r.data?.code !== 0) throw new Error(r.data?.message || '审核失败'); if (Number(r.data?.data?.status) === ORDER_STATUS.CLOSED) ElMessage.warning(r.data?.message || '可做性评审不通过，订单已关闭'); else ElMessage.success(r.data?.message || '审核及可做性评审完成'); auditVisible.value = false; await loadDetail() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '审核失败') } finally { saving.value = false } }
 // 打开制作样衣对话框。
-function openCreateSamples() { selectedItemIds.value = []; createSamplesVisible.value = true }
+function openCreateSamples() { if (!items.value.length) return ElMessage.warning('该订单暂无订单明细，无法生成样衣'); selectedItemIds.value = []; createSamplesVisible.value = true }
 // 按勾选明细生成样衣。
-async function submitCreateSamples() { if (!selectedItemIds.value.length) return ElMessage.warning('请至少选择一条订单明细'); saving.value = true; try { const r = await createOrderSamples(orderId, { selectedItemIds: selectedItemIds.value }); if (r.data?.code !== 0) throw new Error(r.data?.message || '生成样衣失败'); ElMessage.success('样衣生成成功'); createSamplesVisible.value = false; activeTab.value = 'samples'; await loadDetail() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '生成样衣失败') } finally { saving.value = false } }
+async function submitCreateSamples() { if (!selectedItemIds.value.length) return ElMessage.warning('请选择需要生成样衣的订单明细'); saving.value = true; try { const r = await createOrderSamples(orderId, { selectedItemIds: selectedItemIds.value }); if (r.data?.code !== 0) throw new Error(r.data?.message || '生成样衣失败'); ElMessage.success('样衣记录生成成功，订单状态已更新为样衣生成中'); createSamplesVisible.value = false; activeTab.value = 'samples'; await loadDetail() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '生成样衣失败') } finally { saving.value = false } }
 // 打开样衣客户确认。
 function openSampleConfirm(row) { activeSample.value = row; sampleConfirmForm.confirmResult = 1; sampleConfirmForm.confirmDate = today(); sampleConfirmForm.remark = ''; sampleConfirmVisible.value = true }
 // 提交样衣客户确认。
@@ -469,6 +696,30 @@ function openPlanManage() { planManageVisible.value = true }
 function openPlanCreate() { planForm.processId = null; planForm.planQty = Number(form.qtyTotal || 0); planFormVisible.value = true }
 // 创建生产计划并推进订单状态。
 async function submitPlan() { if (!planForm.processId) return ElMessage.warning('请选择工序'); saving.value = true; try { const r = await createOrderProductionPlan(orderId, { processId: planForm.processId, planQty: Number(planForm.planQty || 0) }); if (r.data?.code !== 0) throw new Error(r.data?.message || '创建生产计划失败'); ElMessage.success('生产计划创建成功'); planFormVisible.value = false; planManageVisible.value = false; await loadDetail() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '创建生产计划失败') } finally { saving.value = false } }
+// 手工标记样衣已完成，用于无需打样或样衣记录已删除等特殊情况。
+async function doMarkSampleCompleted() {
+  try {
+    await ElMessageBox.confirm('确认将订单标记为样衣已完成吗？标记后订单进入待排产阶段。', '标记样衣已完成', { type: 'warning' })
+    const response = await markSampleCompleted(orderId)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '标记失败')
+    ElMessage.success('订单已标记为样衣已完成')
+    await loadDetail()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.message || error.message || '标记失败')
+  }
+}
+// 删除初始/待复议订单。
+async function doDeleteOrder() {
+  try {
+    await ElMessageBox.confirm(`确认删除订单 ${form.orderNo || ''} 吗？`, '删除订单', { type: 'warning' })
+    const response = await deleteOrder(orderId)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '删除失败')
+    ElMessage.success('订单已删除')
+    router.push('/orders')
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.message || error.message || '删除失败')
+  }
+}
 // 暂停订单。
 async function pause() { try { await ElMessageBox.confirm('确认暂停当前订单吗？', '暂停订单', { type: 'warning' }); const r = await pauseOrderFlow(props.orderId); if (r.data?.code !== 0) throw new Error(r.data?.message); ElMessage.success('订单已暂停'); await loadDetail() } catch (error) { if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.message || error.message || '暂停失败') } }
 // 恢复订单到暂停前状态。
@@ -496,11 +747,13 @@ function numberText(value) { return Number(value || 0).toFixed(2) }
 // 返回毛利颜色样式。
 function profitClass(value) { return Number(value || 0) < 0 ? 'profit-loss' : Number(value || 0) === 0 ? 'profit-even' : 'profit-good' }
 // 返回订单状态标签颜色。
-function statusType(status) { return ({ 1: 'info', 2: 'warning', 3: 'primary', 4: 'warning', 5: 'success', 6: 'danger', 7: 'warning', 8: 'danger' })[status] || 'info' }
+function statusType(status) { return ({ 10: 'info', 15: 'warning', 20: 'warning', 30: 'primary', 40: 'success', 50: 'warning', 60: 'primary', 70: 'success', 80: 'danger', 85: 'warning', 90: 'warning', 95: 'success', 96: 'danger' })[status] || 'info' }
 // 返回评审标签颜色。
 function reviewType(result) { return result === 1 ? 'success' : result === 2 ? 'danger' : 'info' }
 // 返回款式显示文本。
 function styleText(styleId) { const style = styleOptions.value.find(item => Number(item.id) === Number(styleId)); return style ? style.styleCode + ' ' + style.styleName : '—' }
+function itemStyleName(row) { return styleOptions.value.find(item => Number(item.id) === Number(row?.styleId))?.styleName || '—' }
+function itemStyleCode(row) { return row?.styleCode || styleOptions.value.find(item => Number(item.id) === Number(row?.styleId))?.styleCode || '—' }
 // 返回进度节点说明。
 function progressText(state) { return ({ done: '已完成', current: '进行中', pending: '待处理', closed: '已关闭' })[state] || '' }
 // 返回样衣状态颜色。
@@ -524,5 +777,14 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.order-breadcrumb{margin:0 0 7px;color:#2b6cb0;font-size:12px}.flow-panel{margin-bottom:14px;padding:20px}.detail-section{margin-bottom:14px}.detail-section-title{display:flex;align-items:center;gap:12px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #edf0f4}.detail-section-title>span{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:#eaf2fb;color:#2b6cb0;font-size:11px;font-weight:700}.detail-section-title strong{display:block;color:#1f3a5f;font-size:15px}.detail-section-title small{display:block;margin-top:3px;color:#98a2b3;font-size:11px}.detail-section-title.compact{margin:0;padding:0;border:0}.detail-section-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.detail-grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 18px}.detail-wide{grid-column:1/-1}.detail-grid-3 :deep(.el-form-item__label){justify-content:flex-start}.profit-good :deep(.el-input__inner){color:#1d8a55;font-weight:700}.profit-even :deep(.el-input__inner){color:#b7791f;font-weight:700}.profit-loss :deep(.el-input__inner){color:#c53030;font-weight:700}@media(max-width:1050px){.detail-grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:680px){.detail-grid-3{grid-template-columns:1fr}}
+.order-breadcrumb{margin:0 0 7px;color:#2b6cb0;font-size:12px}.flow-panel{margin-bottom:14px;padding:20px}.detail-section{margin-bottom:14px}.detail-section-title{display:flex;align-items:center;gap:12px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #edf0f4}.detail-section-title>span{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:#eaf2fb;color:#2b6cb0;font-size:11px;font-weight:700}.detail-section-title strong{display:block;color:#1f3a5f;font-size:15px}.detail-section-title small{display:block;margin-top:3px;color:#98a2b3;font-size:11px}.detail-section-title.compact{margin:0;padding:0;border:0}.detail-section-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.detail-grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 18px}.detail-wide{grid-column:1/-1}.detail-grid-3 :deep(.el-form-item__label){justify-content:flex-start}.profit-good :deep(.el-input__inner){color:#1d8a55;font-weight:700}.profit-even :deep(.el-input__inner){color:#b7791f;font-weight:700}.profit-loss :deep(.el-input__inner){color:#c53030;font-weight:700}
+.detail-actions{display:flex;gap:8px;flex:0 0 auto}
+.row-index{display:flex;align-items:center;justify-content:center;gap:6px}
+.row-index>span{color:#98a2b3;min-width:14px;text-align:right}
+.plan-cost{color:#1f3a5f;font-weight:600}
+/* 未保存的新行：整行浅黄底，配合行号列“未保存”标签，新增后一眼能找到是哪一行。 */
+:deep(.el-table__row.is-new-row>td.el-table__cell){background:#fff7e0!important}
+.style-picker-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+.style-picker-tip{color:#909399;font-size:12px}
+@media(max-width:1050px){.detail-grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:680px){.detail-grid-3{grid-template-columns:1fr}}
 </style>

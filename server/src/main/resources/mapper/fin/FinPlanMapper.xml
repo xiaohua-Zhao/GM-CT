@@ -17,7 +17,9 @@
                                      source_no,
                                      partner_type,
                                      partner_id,
+                                     partner_code,
                                      partner_name,
+                                     partner_phone,
                                      seq_no,
                                      node_type,
                                      ratio,
@@ -39,7 +41,9 @@
                 #{entity.sourceNo},
                 #{entity.partnerType},
                 #{entity.partnerId},
+                #{entity.partnerCode},
                 #{entity.partnerName},
+                #{entity.partnerPhone},
                 #{entity.seqNo},
                 #{entity.nodeType},
                 #{entity.ratio},
@@ -54,7 +58,14 @@
     <!-- 用途：覆盖更新计划行（节点、日期、金额、已收付、状态）。 -->
     <update id="updateBusiness">
         UPDATE ct_gm.t_fin_plan
-        SET seq_no=#{entity.seqNo},
+        SET dept_id=#{entity.deptId},
+            source_no=#{entity.sourceNo},
+            partner_type=#{entity.partnerType},
+            partner_id=#{entity.partnerId},
+            partner_code=#{entity.partnerCode},
+            partner_name=#{entity.partnerName},
+            partner_phone=#{entity.partnerPhone},
+            seq_no=#{entity.seqNo},
             node_type=#{entity.nodeType},
             ratio=#{entity.ratio},
             plan_date=#{entity.planDate},
@@ -81,7 +92,7 @@ SELECT COUNT(1) FROM ct_gm.t_fin_plan WHERE plan_no=#{planNo} AND
     <!-- 用途：按来源类型 + 来源单据 ID 取收付款计划，排除逻辑删除，按节点序号升序。 -->
     <select id="listBySource" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinPlan">
         SELECT fin_plan_id, dept_id, plan_no, direction, source_type, source_id, source_no,
-               partner_type, partner_id, partner_name, seq_no, node_type, ratio,
+               partner_type, partner_id, partner_code, partner_name, partner_phone, seq_no, node_type, ratio,
                plan_date, plan_amount, paid_amount, paid_date, status, remark,
                created_at, updated_at, created_by, is_del
         FROM ct_gm.t_fin_plan

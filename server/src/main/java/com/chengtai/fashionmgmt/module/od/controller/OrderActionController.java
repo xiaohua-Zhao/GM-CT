@@ -13,6 +13,7 @@ import com.chengtai.fashionmgmt.module.sm.entity.SmSample;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -64,6 +65,21 @@ public class OrderActionController {
     public Result<PlProdPlan> createProductionPlan(@PathVariable Long id,
                                                    @RequestBody OrderCreateProductionPlanRequest request) {
         return Result.success("生产计划创建成功", service.createProductionPlan(id, request));
+    }
+
+    /** 手工兜底标记样衣已完成。 */
+    @Operation(summary = "标记样衣已完成")
+    @PostMapping("/{id}/mark-sample-completed")
+    public Result<OdOrder> markSampleCompleted(@PathVariable Long id) {
+        return Result.success("订单已标记为样衣已完成", service.markSampleCompleted(id));
+    }
+
+    /** 删除初始/待复议订单。 */
+    @Operation(summary = "删除订单")
+    @DeleteMapping("/{id}")
+    public Result<Void> deleteOrder(@PathVariable Long id) {
+        service.deleteOrder(id);
+        return Result.success("订单已删除", null);
     }
 
     /**

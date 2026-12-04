@@ -24,6 +24,10 @@ export const pauseOrderFlow = id => http.post('/od/order/' + id + '/pause')
 export const resumeOrderFlow = id => http.post('/od/order/' + id + '/resume')
 // 关闭订单。
 export const closeOrderFlow = (id, data) => http.put('/orders/' + id + '/close', data)
+// 手工兜底标记样衣已完成。
+export const markSampleCompleted = id => http.post('/orders/' + id + '/mark-sample-completed')
+// 删除初始/待复议订单。
+export const deleteOrder = id => http.delete('/orders/' + id)
 
 // 兼容旧页面：获取指定订单详情。
 export const getOrder = id => http.get('/od/orders/' + id)

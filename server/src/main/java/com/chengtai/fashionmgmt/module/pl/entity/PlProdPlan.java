@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.chengtai.fashionmgmt.common.BaseEntity;
+import com.chengtai.fashionmgmt.module.pl.dto.PlMaterialReqGroup;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -42,4 +43,16 @@ public class PlProdPlan extends BaseEntity {
      */
     @TableField(exist = false)
     private List<Integer> processStages;
+
+    /** 新增计划时选定的订单明细ID，用于前端按款式生成工序和领料，不落库。 */
+    @TableField(exist = false)
+    private List<Long> orderItemIds;
+
+    /** 新增计划时一并保存的工序清单，不落计划主表。 */
+    @TableField(exist = false)
+    private List<PlPlanProcess> processRows;
+
+    /** 新增计划时一并保存的领料单，不落计划主表。 */
+    @TableField(exist = false)
+    private PlMaterialReqGroup materialReq;
 }
