@@ -27,6 +27,9 @@ public interface OdOrderItemMapper extends BaseMapper<OdOrderItem> {
 
     /** 逻辑删除订单明细。 */
     int logicalDelete(@Param("itemId") Long itemId);
+
+    /** 逻辑删除订单下全部明细。 */
+    int logicalDeleteByOrderId(@Param("orderId") Long orderId);
     /** 按订单汇总款式 BOM 物料成本。 */
     java.math.BigDecimal selectMaterialCostByOrderId(@Param("orderId") Long orderId);
 

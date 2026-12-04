@@ -37,8 +37,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Objects;
 /** 样衣业务服务：样衣登记、寄出、客户确认和订单放行。 */
 @Slf4j
@@ -89,7 +87,9 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         existing.setOrderId(orderId);
         normalize(existing);
         validate(existing);
-        return updateById(existing);
+        boolean success = updateById(existing);
+        if (success) ensureOrderSampleGenerating(existing.getOrderId());
+        return success;
     }
 
     /** 查询允许创建样衣的订单：评审通过、未关闭。 */
@@ -216,40 +216,57 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
                 ? BizEnums.SampleStatus.PASSED.getCode() : BizEnums.SampleStatus.REJECTED.getCode());
         mapper.updateById(sample);
         if (BizEnums.SampleConfirmResult.PASSED.matches(request.getConfirmResult())) {
-            if (allLatestSamplesConfirmed(sample.getOrderId())) {
-                orderMapper.releaseForProduction(sample.getOrderId(), LocalDateTime.now().format(DATE_TIME_FORMATTER));
+            if (allSamplesConfirmed(sample.getOrderId())) {
                 OdOrder order = orderMapper.selectActiveById(sample.getOrderId());
-                if (order != null && BizEnums.OrderStatus.SAMPLE_GENERATING.matches(order.getStatus())) {
-                    orderMapper.updateStatus(sample.getOrderId(), 11);
-                    orderMapper.insertStatusLog(sample.getOrderId(), order.getDeptId(), 10, 11, currentUserId(),
-                            "全部款式最新一轮样衣确认通过，订单放行转入待生产");
+                boolean canComplete = order != null
+                        && (BizEnums.OrderStatus.AUDITED.matches(order.getStatus())
+                        || BizEnums.OrderStatus.SAMPLE_GENERATING.matches(order.getStatus())
+                        || BizEnums.OrderStatus.SAMPLE_COMPLETED.matches(order.getStatus()));
+                if (canComplete) {
+                    orderMapper.releaseForProduction(sample.getOrderId(), LocalDateTime.now().format(DATE_TIME_FORMATTER));
+                    if (!BizEnums.OrderStatus.SAMPLE_COMPLETED.matches(order.getStatus())) {
+                        orderMapper.updateStatus(sample.getOrderId(), BizEnums.OrderStatus.SAMPLE_COMPLETED.getCode());
+                        orderMapper.insertStatusLog(sample.getOrderId(), order.getDeptId(), order.getStatus(),
+                                BizEnums.OrderStatus.SAMPLE_COMPLETED.getCode(), currentUserId(),
+                                "全部样衣客户确认通过，订单转为样衣已完成");
+                    }
                 }
-                writeLog(sample, 4, StringUtils.hasText(request.getRemark()) ? request.getRemark() : "全部样衣确认通过，订单已放行");
+                writeLog(sample, 4, canComplete
+                        ? (StringUtils.hasText(request.getRemark()) ? request.getRemark() : "全部样衣确认通过，订单已转为样衣已完成")
+                        : "全部样衣确认通过，但订单当前状态不允许流转为样衣已完成");
             } else {
-                writeLog(sample, 4, "当前样衣确认通过，仍有其他款式待客户确认");
+                writeLog(sample, 4, "当前样衣确认通过，仍有其他样衣待客户确认");
             }
         } else {
-            // 不通过不能把订单卡在"样衣生成中"：退回已审核(2)，允许重新打样，避免变成死单。
-            OdOrder order = orderMapper.selectActiveById(sample.getOrderId());
-            if (order != null && BizEnums.OrderStatus.SAMPLE_GENERATING.matches(order.getStatus())) {
-                orderMapper.updateStatus(sample.getOrderId(), 2);
-                orderMapper.insertStatusLog(sample.getOrderId(), order.getDeptId(), 10, 2, currentUserId(),
-                        "样衣客户确认不通过，订单退回已审核，待重新打样");
-            }
-            writeLog(sample, 2, StringUtils.hasText(request.getRemark()) ? request.getRemark() : "客户确认不通过，需要返修或重新打样");
+            // 未通过时订单继续保持样衣生成中，允许在样衣管理中返修后重新确认。
+            writeLog(sample, 2, StringUtils.hasText(request.getRemark())
+                    ? request.getRemark() : "客户确认不通过，需要返修或重新打样");
         }
         return getById(sampleId);
     }
 
-    /** 查询样衣跟单记录。 */
-    private boolean allLatestSamplesConfirmed(Long orderId) {
+    /** 当前订单下所有未作废样衣是否都已由客户确认通过。 */
+    private boolean allSamplesConfirmed(Long orderId) {
         List<SmSample> samples = mapper.listByOrderId(orderId);
-        if (samples.isEmpty()) return false;
-        Map<Long, SmSample> latestByStyle = new LinkedHashMap<>();
-        for (SmSample item : samples) {
-            latestByStyle.putIfAbsent(item.getStyleId(), item);
+        List<SmSample> active = samples.stream()
+                .filter(item -> !BizEnums.SampleStatus.VOID.matches(item.getStatus()))
+                .toList();
+        return !active.isEmpty() && active.stream().allMatch(item ->
+                BizEnums.SampleStatus.PASSED.matches(item.getStatus())
+                        && BizEnums.SampleConfirmResult.PASSED.matches(item.getConfirmResult()));
+    }
+
+    /** 修改样衣信息时，订单保持/回到样衣生成中，避免样衣已完成后信息变更仍显示可排产。 */
+    private void ensureOrderSampleGenerating(Long orderId) {
+        OdOrder order = orderMapper.selectActiveById(orderId);
+        if (order == null) return;
+        if (BizEnums.OrderStatus.AUDITED.matches(order.getStatus())
+                || BizEnums.OrderStatus.SAMPLE_COMPLETED.matches(order.getStatus())) {
+            orderMapper.updateStatus(orderId, BizEnums.OrderStatus.SAMPLE_GENERATING.getCode());
+            orderMapper.insertStatusLog(orderId, order.getDeptId(), order.getStatus(),
+                    BizEnums.OrderStatus.SAMPLE_GENERATING.getCode(), currentUserId(),
+                    "样衣信息修改，订单保持样衣生成中");
         }
-        return latestByStyle.values().stream().allMatch(item -> BizEnums.SampleConfirmResult.PASSED.matches(item.getConfirmResult()));
     }
 
     public List<SmSampleLog> logs(Long sampleId) {
@@ -288,7 +305,11 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         if (order == null || !Objects.equals(order.getReviewResult(), 1)) {
             throw new BusinessValidationException("订单不存在或尚未评审通过");
         }
-        if (!Objects.equals(order.getStatus(), 2) && !Objects.equals(order.getStatus(), 10)) throw new BusinessValidationException("订单当前状态不能维护样衣");
+        if (!BizEnums.OrderStatus.AUDITED.matches(order.getStatus())
+                && !BizEnums.OrderStatus.SAMPLE_GENERATING.matches(order.getStatus())
+                && !BizEnums.OrderStatus.SAMPLE_COMPLETED.matches(order.getStatus())) {
+            throw new BusinessValidationException("订单当前状态不能维护样衣");
+        }
         int count = orderItemMapper.countByOrderAndStyle(sample.getOrderId(), sample.getStyleId());
         if (count == 0) throw new BusinessValidationException("所选款式不属于该订单明细");
     }

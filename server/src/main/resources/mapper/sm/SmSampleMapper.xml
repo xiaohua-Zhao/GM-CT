@@ -14,6 +14,7 @@
         s.dept_id,
         s.sample_no,
         s.order_id,
+        s.order_item_id,
         s.style_id,
         s.sample_type,
         s.round_no,
@@ -75,6 +76,15 @@
         WHERE s.is_del = 0
           AND s.order_id = #{orderId}
         ORDER BY s.created_at ASC
+    </select>
+
+    <!-- 用途：按订单明细统计是否已生成样衣，用于重复生成拦截。 -->
+    <select id="countByOrderItemId" resultType="int">
+        SELECT COUNT(1)
+        FROM ct_gm.t_sm_sample s
+        WHERE s.is_del = 0
+          AND s.order_id = #{orderId}
+          AND s.order_item_id = #{orderItemId}
     </select>
 
     <!-- 用途：统计同订单同款式已有样衣轮数（打样轮次递增依据）；按业务键等值计数。 -->

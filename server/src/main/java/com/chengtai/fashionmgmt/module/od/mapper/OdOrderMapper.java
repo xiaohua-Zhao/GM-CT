@@ -77,6 +77,11 @@ public interface OdOrderMapper extends BaseMapper<OdOrder> {
     /** 更新订单状态。 */
     int updateStatus(@Param("orderId") Long orderId, @Param("status") Integer status);
 
+    /** 仅当订单仍处于期望状态时才更新，用于并发场景拦截。 */
+    int updateStatusIfCurrent(@Param("orderId") Long orderId,
+                              @Param("fromStatus") Integer fromStatus,
+                              @Param("toStatus") Integer toStatus);
+
     /** 写入订单状态历史。 */
     int insertStatusLog(@Param("orderId") Long orderId, @Param("deptId") Long deptId, @Param("fromStatus") Integer fromStatus, @Param("toStatus") Integer toStatus, @Param("operatorId") Long operatorId, @Param("remark") String remark);
 
@@ -88,4 +93,7 @@ public interface OdOrderMapper extends BaseMapper<OdOrder> {
 
     /** 样衣确认通过后放行订单生产。 */
     int releaseForProduction(@Param("orderId") Long orderId, @Param("releaseTime") String releaseTime);
+
+    /** 逻辑删除订单头。 */
+    int logicalDelete(@Param("orderId") Long orderId);
 }

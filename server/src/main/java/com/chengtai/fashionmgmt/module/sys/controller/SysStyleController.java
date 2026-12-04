@@ -2,11 +2,15 @@ package com.chengtai.fashionmgmt.module.sys.controller;
 
 import com.chengtai.fashionmgmt.common.CodeAwareCrudController;
 import com.chengtai.fashionmgmt.common.BaseService;
+import com.chengtai.fashionmgmt.common.Result;
 import com.chengtai.fashionmgmt.module.sys.entity.SysStyle;
 import com.chengtai.fashionmgmt.module.sys.service.SysStyleService;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 款式管理接口，调用链：Controller -> Service -> Mapper -> t_sys_style。 */
@@ -16,6 +20,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class SysStyleController extends CodeAwareCrudController<SysStyle> {
     private final SysStyleService service;
+
+    /**
+     * 复制款式：以选中款式为模板新建一条款式记录，工序与所需物料整套复制，创建人/部门取当前登录账号。
+     */
+    @Operation(summary = "复制款式", description = "复制款式主档、工序与所需物料，生成一条新款式，返回新记录主键")
+    @PostMapping("/copyStyles")
+    public Result<SysStyle> copyStyles(@RequestParam Long id) {
+        SysStyle copied = service.copyStyles(id);
+        return Result.success("复制成功", copied);
+    }
 
     /**
      * 返回款式模块使用的自动编码业务类型。

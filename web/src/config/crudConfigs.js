@@ -172,6 +172,8 @@ export const crudConfigs = [
   {    key: 'styles', path: '/sys/styles', title: '款式管理', group: '基础资料',
     api: '/sys/styles', keywordField: 'styleName', description: '操作 t_sys_style，维护款号、品类和报价',
     createMode: 'page', createPath: '/styles/new', createLabel: '新增款式', detailPath: '/styles/:id',
+    operationWidth: 220,
+    rowActions: [{ key: 'copyStyle', text: '复制', btn: 'warning' }],
     columns: [
       { prop: 'styleCode', label: '款号', width: 120 }, { prop: 'styleName', label: '款式名称', width: 170 },
       { prop: 'category', label: '品类', width: 100 }, { prop: 'season', label: '季节', width: 90 },

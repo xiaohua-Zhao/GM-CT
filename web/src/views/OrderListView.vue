@@ -59,16 +59,15 @@
         <el-table-column label="毛利率" width="95">
           <template #default="{ row }"><span :class="profitClass(row.grossProfit)">{{ percent(row.grossMarginRate) }}</span></template>
         </el-table-column>
-        <el-table-column label="评审" width="90">
-          <template #default="{ row }">{{ optionText(reviewOptions, row.reviewResult) }}</template>
+        <el-table-column label="订单评审" width="110">
+          <template #default="{ row }">
+            <el-tag :type="reviewStatus(row).type">{{ reviewStatus(row).text }}</el-tag>
+          </template>
         </el-table-column>
         <el-table-column label="已收定金" width="110">
           <template #default="{ row }">{{ money(row.depositAmount) }}</template>
         </el-table-column>
 
-        <el-table-column label="放行" width="90">
-          <template #default="{ row }"><el-tag :type="row.isProducible === 1 ? 'success' : 'info'">{{ row.isProducible === 1 ? '已放行' : '未放行' }}</el-tag></template>
-        </el-table-column>
         <el-table-column prop="delayDays" label="逾期天数" width="95" />
         <el-table-column label="操作" fixed="right" width="390" align="center">
           <template #default="{ row }">
@@ -131,8 +130,8 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { auditOrder, closeOrderFlow, createOrderProductionPlan, createOrderSamples, getOrderFlow, getOrderList } from '../api/orderDetail'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { auditOrder, closeOrderFlow, createOrderProductionPlan, createOrderSamples, deleteOrder, getOrderFlow, getOrderList } from '../api/orderDetail'
 import { loadLookupData } from '../api/lookups'
 import { dictOptions, enumOptions } from '../utils/options'
 import StatusTag from '../components/StatusTag.vue'
@@ -162,7 +161,6 @@ const filters = reactive({ keyword: '', unitId: null, salesmanId: null, status: 
 // 下拉选项统一来自业务枚举与公共信息管理字典。
 const orderTypeOptions = computed(() => dictOptions('ORDER_TYPE'))
 const statusOptions = computed(() => enumOptions('ORDER_STATUS'))
-const reviewOptions = computed(() => enumOptions('ORDER_REVIEW'))
 const closeTypeOptions = computed(() => dictOptions('ORDER_CLOSE_REASON'))
 const closeVisible = ref(false)
 const closing = ref(false)
@@ -171,7 +169,7 @@ const closeForm = reactive({ closeReasonType: 3, closeReason: '' })
 
 // 动作实现表：key 与 config/flowRules.js 中 ORDER 的 actions[].key 一一对应。
 // 按钮的显示状态、文案、颜色都由规则文件决定，这里只放「点了做什么」。
-const handlers = { audit: openAudit, samples: openSamples, plan: openPlan, close: openClose }
+const handlers = { audit: openAudit, samples: openSamples, plan: openPlan, close: openClose, delete: removeOrder }
 const rowActions = row => actionsOf('ORDER', row)
 
 // 按当前筛选条件加载订单分页数据。
@@ -204,6 +202,14 @@ function unitLabel(id) { const item = unitOptions.value.find(x => Number(x.id) =
 function staffLabel(id) { const item = staffOptions.value.find(x => Number(x.id) === Number(id)); return item ? item.staffName + '（' + item.staffCode + '）' : '—' }
 // 将枚举代码转换为中文。
 function optionText(options, value) { return options.find(x => x.value === value)?.label || '—' }
+// 订单评审状态：关闭优先显示不可做，其余按评审结果区分未评审、未通过和可做。
+function reviewStatus(row) {
+  if (Number(row?.status) === ORDER_STATUS.CLOSED) return { text: '不可做', type: 'danger' }
+  const result = Number(row?.reviewResult)
+  if (result === 1) return { text: '可做', type: 'success' }
+  if (result === 2) return { text: '未通过', type: 'warning' }
+  return { text: '未评审', type: 'info' }
+}
 // 格式化金额。
 function money(value) { return value == null ? '¥0.00' : '¥' + Number(value).toFixed(2) }
 // 将毛利率小数转为百分比。
@@ -222,6 +228,18 @@ async function submitSamples() { if (!selectedItemIds.value.length) return ElMes
 async function openPlan(row) { actionRow.value = row; planForm.processId = null; try { const r = await getOrderFlow(row.id); planForm.planQty = Number(r.data?.data?.order?.qtyTotal || row.qtyTotal || 0); planVisible.value = true } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '加载订单信息失败') } }
 // 创建生产计划并刷新列表。
 async function submitPlan() { if (!planForm.processId) return ElMessage.warning('请选择工序'); actionSaving.value = true; try { const r = await createOrderProductionPlan(actionRow.value.id, { processId: planForm.processId, planQty: Number(planForm.planQty || 0) }); if (r.data?.code !== 0) throw new Error(r.data?.message || '创建生产计划失败'); ElMessage.success('生产计划创建成功'); planVisible.value = false; await load() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '创建生产计划失败') } finally { actionSaving.value = false } }
+// 删除初始/待复议订单。
+async function removeOrder(row) {
+  try {
+    await ElMessageBox.confirm(`确认删除订单 ${row.orderNo || ''} 吗？`, '删除订单', { type: 'warning' })
+    const response = await deleteOrder(row.id)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '删除订单失败')
+    ElMessage.success('订单已删除')
+    await load()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.message || error.message || '删除订单失败')
+  }
+}
 // 打开订单关闭弹框。
 function openClose(row) { closingRow.value = row; closeForm.closeReasonType = 3; closeForm.closeReason = ''; closeVisible.value = true }
 // 提交订单关闭申请并刷新列表。

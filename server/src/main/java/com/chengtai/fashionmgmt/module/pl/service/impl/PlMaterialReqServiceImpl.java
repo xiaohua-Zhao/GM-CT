@@ -3,6 +3,8 @@ package com.chengtai.fashionmgmt.module.pl.service.impl;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
+import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
 import com.chengtai.fashionmgmt.module.pl.dto.PlMatReqTemplateItem;
 import com.chengtai.fashionmgmt.module.pl.dto.PlMaterialReqGroup;
 import com.chengtai.fashionmgmt.module.pl.entity.PlMaterialReq;
@@ -43,6 +45,7 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
 
     private final PlMaterialReqMapper reqMapper;
     private final PlProdPlanMapper planMapper;
+    private final OdOrderMapper orderMapper;
     private final StStockMapper stockMapper;
     private final CodeGeneratorService codeGeneratorService;
 
@@ -159,6 +162,7 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
             throw new BusinessValidationException("库存不足，不能确认领料：" + String.join("；", problems));
         }
         reqMapper.markPicked(prodPlanId, reqNo);
+        markOrderProducing(prodPlanId, reqNo);
         log.info("[MATERIAL_REQ][CONFIRM_PICK] planId={} reqNo={} lines={}", prodPlanId, reqNo, rows.size());
         return group(reqMapper.listByReqNo(reqNo)).stream().findFirst().orElse(null);
     }
@@ -319,6 +323,23 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
     private String materialLabel(PlMaterialReq row) {
         String name = StringUtils.hasText(row.getMaterialName()) ? row.getMaterialName() : "材料#" + row.getMaterialId();
         return StringUtils.hasText(row.getMaterialCode()) ? row.getMaterialCode() + " " + name : name;
+    }
+
+    /** 任一生产计划完成领料确认后，订单进入生产中。 */
+    private void markOrderProducing(Long prodPlanId, String reqNo) {
+        PlProdPlan plan = planMapper.selectById(prodPlanId);
+        if (plan == null || plan.getOrderId() == null) return;
+        OdOrder order = orderMapper.selectActiveById(plan.getOrderId());
+        if (order == null || BizEnums.OrderStatus.PRODUCING.matches(order.getStatus())) return;
+        int changed = orderMapper.updateStatusIfCurrent(order.getId(),
+                BizEnums.OrderStatus.WAIT_PRODUCING.getCode(), BizEnums.OrderStatus.PRODUCING.getCode());
+        if (changed == 1) {
+            orderMapper.insertStatusLog(order.getId(), order.getDeptId(),
+                    BizEnums.OrderStatus.WAIT_PRODUCING.getCode(), BizEnums.OrderStatus.PRODUCING.getCode(),
+                    currentUserId(), "领料确认：" + reqNo);
+            log.info("[MATERIAL_REQ][ORDER_PRODUCING] planId={} orderId={} reqNo={}",
+                    prodPlanId, order.getId(), reqNo);
+        }
     }
 
     /** 当前登录用户 ID。 */

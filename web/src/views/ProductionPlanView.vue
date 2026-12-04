@@ -61,8 +61,8 @@
       <el-pagination v-model:current-page="current" v-model:page-size="size" class="pager" background layout="total, sizes, prev, pager, next, jumper" :page-sizes="[10,20,50,100]" :total="total" @current-change="load" @size-change="search" />
     </section>
 
-    <!-- 新增 / 编辑生产计划 -->
-    <el-dialog v-model="planVisible" :title="editingId ? '编辑生产计划' : '新增生产计划'" width="720px" destroy-on-close>
+    <!-- 新增 / 编辑生产计划：计划、工序、领料单在同一弹框内完成 -->
+    <el-dialog v-model="planVisible" :title="editingId ? '编辑生产计划' : '新增生产计划'" width="1180px" destroy-on-close>
       <el-form :model="form" label-position="left" label-width="110px">
         <div class="plan-form-grid">
           <el-form-item label="生产计划号"><el-input v-model="form.prodPlanNo" disabled :placeholder="editingId ? '' : '由系统自动生成，无需填写'" /></el-form-item>
@@ -71,8 +71,15 @@
               <template #append><el-button :disabled="!!editingId" @click="openOrderPicker">选择订单</el-button></template>
             </el-input>
           </el-form-item>
+          <el-form-item v-if="!editingId" label="订单款式" class="plan-wide">
+            <el-select v-model="selectedOrderItemIds" multiple filterable clearable collapse-tags collapse-tags-tooltip
+                       placeholder="不选默认全部款式" style="width:100%" @change="onOrderItemSelectionChange">
+              <el-option v-for="item in orderItemOptions" :key="item.id" :label="orderItemLabel(item)" :value="item.id" />
+            </el-select>
+            <div class="plan-process-tip">{{ orderItemSelectionHint }}</div>
+          </el-form-item>
           <el-form-item label="生产工序" required>
-            <el-select v-model="form.prodProcess" placeholder="该计划执行的工序" style="width:100%">
+            <el-select v-model="form.prodProcess" placeholder="该计划执行的工序" style="width:100%" @change="onProcessStageChange">
               <el-option v-for="item in processStageOptions" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
           </el-form-item>
@@ -82,41 +89,86 @@
           <el-form-item label="计划状态"><el-select v-model="form.status" disabled style="width:100%"><el-option v-for="item in planStatusOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select></el-form-item>
           <el-form-item label="计划开工" required><el-date-picker v-model="form.startDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
           <el-form-item label="计划完工" required><el-date-picker v-model="form.endDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
-          <el-form-item label="备注" class="plan-wide"><el-input v-model="form.remark" type="textarea" :rows="3" maxlength="200" show-word-limit /></el-form-item>
+          <el-form-item label="备注" class="plan-wide"><el-input v-model="form.remark" type="textarea" :rows="2" maxlength="200" show-word-limit /></el-form-item>
         </div>
       </el-form>
 
-      <div class="plan-process-block">
-        <div class="plan-process-head">
-          <span>计划工序（报工只能选这些工序）</span>
-          <div>
-            <el-button size="small" @click="addProcessRow">添加工序</el-button>
-            <el-button size="small" type="primary" :loading="processSaving" @click="saveProcesses">保存工序</el-button>
+      <el-tabs v-model="planDetailTab" class="plan-detail-tabs">
+        <el-tab-pane :label="'工序清单 (' + processRows.length + ')'" name="processes">
+          <div class="plan-process-head">
+            <span>计划工序（报工只能选这些工序，可修改）</span>
+            <div>
+              <el-button v-if="!editingId" size="small" :loading="draftLoading" :disabled="!form.orderId" @click="rebuildDraftRows">按款式重新生成</el-button>
+              <el-button size="small" @click="addProcessRow">添加工序</el-button>
+            </div>
           </div>
-        </div>
-        <el-table :data="processRows" size="small" border
-                  empty-text="暂无工序：可手动添加">
-          <el-table-column label="#" type="index" width="46" />
-          <el-table-column label="工序名称" min-width="170">
-            <template #default="{ row }"><el-input v-model="row.processName" maxlength="60" placeholder="如上领缝合" /></template>
-          </el-table-column>
-          <el-table-column label="计划件数" width="140">
-            <template #default="{ row }"><el-input-number v-model="row.qtyPlan" :min="0" :precision="0" controls-position="right" style="width:100%" /></template>
-          </el-table-column>
-          <el-table-column label="单价（元/件）" width="150">
-            <template #default="{ row }"><el-input-number v-model="row.price" :min="0" :precision="4" controls-position="right" style="width:100%" /></template>
-          </el-table-column>
-          <el-table-column label="已报件数" width="100" align="right">
-            <template #default="{ row }">{{ numText(row.qtyDone) }}</template>
-          </el-table-column>
-          <el-table-column label="操作" width="80" align="center">
-            <template #default="{ $index }">
-              <el-button link type="danger" @click="removeProcessRow($index)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </div>
-      <template #footer><el-button @click="planVisible=false">取消</el-button><el-button type="primary" :loading="saving" @click="savePlan">保存</el-button></template>
+          <el-table :data="processRows" size="small" border max-height="330px" empty-text="暂无工序：选择订单款式和生产工序后自动生成，也可手动添加">
+            <el-table-column label="#" type="index" width="46" />
+            <el-table-column label="工序名称" min-width="190">
+              <template #default="{ row }"><el-input v-model="row.processName" maxlength="60" placeholder="如上领缝合" /></template>
+            </el-table-column>
+            <el-table-column label="计划件数" width="140">
+              <template #default="{ row }"><el-input-number v-model="row.qtyPlan" :min="0" :precision="0" controls-position="right" style="width:100%" /></template>
+            </el-table-column>
+            <el-table-column label="单价（元/件）" width="150">
+              <template #default="{ row }"><el-input-number v-model="row.price" :min="0" :precision="4" controls-position="right" style="width:100%" /></template>
+            </el-table-column>
+            <el-table-column label="已报件数" width="100" align="right">
+              <template #default="{ row }">{{ numText(row.qtyDone) }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="80" align="center">
+              <template #default="{ $index }"><el-button link type="danger" @click="removeProcessRow($index)">删除</el-button></template>
+            </el-table-column>
+          </el-table>
+          <div v-if="!editingId" class="plan-process-tip">按所选订单明细中已维护的款式工序生成；切换订单款式或生产工序会重新生成，生成后可直接修改。</div>
+        </el-tab-pane>
+
+        <el-tab-pane :label="'领料单 (' + planMaterialRows.length + ')'" name="materials">
+          <div class="plan-process-head">
+            <span>领料单（随计划一起保存，可修改）</span>
+            <div><el-button size="small" @click="addPlanMaterialRow">新增物料</el-button></div>
+          </div>
+          <el-input v-model="planMaterialRemark" maxlength="200" show-word-limit placeholder="领料单备注" style="margin-bottom:10px" />
+          <el-table :data="planMaterialRows" size="small" border max-height="360px" empty-text="暂无领料明细：选择订单款式后按款式用料自动生成，也可手动添加">
+            <el-table-column label="主/辅" width="105">
+              <template #default="{ row }">
+                <el-select v-model="row.itemType" style="width:100%">
+                  <el-option v-for="t in reqTypeOptions" :key="t.value" :label="t.label" :value="t.value" />
+                </el-select>
+              </template>
+            </el-table-column>
+            <el-table-column label="物料" min-width="235">
+              <template #default="{ row }">
+                <el-select v-model="row.materialId" filterable placeholder="选择物料" style="width:100%" @change="onPlanMaterialChange(row)">
+                  <el-option v-for="m in materialOptions" :key="m.id" :label="[m.matCode, m.matName].filter(Boolean).join(' ')" :value="m.id" />
+                </el-select>
+              </template>
+            </el-table-column>
+            <el-table-column label="部位" width="95"><template #default="{ row }"><el-input v-model="row.part" /></template></el-table-column>
+            <el-table-column label="颜色" width="105"><template #default="{ row }"><el-input v-model="row.color" /></template></el-table-column>
+            <el-table-column label="单位" width="78"><template #default="{ row }"><el-input v-model="row.unit" /></template></el-table-column>
+            <el-table-column label="申请数量" width="120">
+              <template #default="{ row }"><el-input-number v-model="row.qtyReq" :min="0" :precision="2" controls-position="right" style="width:100%" /></template>
+            </el-table-column>
+            <el-table-column label="单价" width="115">
+              <template #default="{ row }"><el-input-number v-model="row.price" :min="0" :precision="4" controls-position="right" style="width:100%" /></template>
+            </el-table-column>
+            <el-table-column label="发料仓库" width="175">
+              <template #default="{ row }">
+                <el-select v-model="row.warehouseId" filterable placeholder="必选" style="width:100%">
+                  <el-option v-for="w in warehouseOptions" :key="w.id" :label="[w.whCode, w.whName].filter(Boolean).join(' ')" :value="w.id" />
+                </el-select>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="70" align="center">
+              <template #default="{ $index }"><el-button link type="danger" @click="removePlanMaterialRow($index)">删除</el-button></template>
+            </el-table-column>
+          </el-table>
+          <div class="plan-process-tip">{{ planMaterialReqNo ? '当前编辑领料单：' + planMaterialReqNo + '。' : '保存后自动生成领料单。' }}申请数量 = 款式单耗 × 订单明细数量 × (1 + 损耗率)，可新增、删除或修改物料。</div>
+        </el-tab-pane>
+      </el-tabs>
+
+      <template #footer><el-button @click="planVisible=false">取消</el-button><el-button type="primary" :loading="saving" @click="savePlan">保存计划、工序和领料单</el-button></template>
     </el-dialog>
 
     <!-- 选择可生产订单 -->
@@ -290,8 +342,9 @@ import { getPlanPage, getEligibleOrders, createPlan, updatePlan, deletePlan, rel
   getMaterialReqs, getMaterialReqTemplate, saveMaterialReq, confirmPickMaterialReq, voidMaterialReq,
   getPlanProgressBatch, reopenPlan } from '../api/productionPlans'
 import { getOrderFlow } from '../api/orderDetail'
+import { listStyleMaterials, listStyleProcesses } from '../api/styles'
 import { loadLookupData } from '../api/lookups'
-import { MATERIAL_REQ_STATUS, PLAN_STATUS } from '../constants/business'
+import { MATERIAL_REQ_STATUS, MATERIAL_REQ_TYPE, PLAN_STATUS, PROCESS_STAGE } from '../constants/business'
 import { dictOptions, enumOptions } from '../utils/options'
 import StatusTag from '../components/StatusTag.vue'
 import { actionsOf } from '../config/flowRules'
@@ -316,10 +369,21 @@ const orderPickerVisible = ref(false)
 const editingId = ref(null)
 const selectedOrder = ref(null)
 const orderInfo = ref(null)
+const orderItemOptions = ref([])
+const selectedOrderItemIds = ref([])
+const planDetailTab = ref('processes')
+const draftLoading = ref(false)
+const planMaterialRows = ref([])
+const planMaterialRemark = ref('由订单款式用料自动生成')
+const planMaterialReqNo = ref(null)
 const unitOptions = ref([])
 const staffOptions = ref([])
 const deptOptions = ref([])
 const form = reactive({})
+// 按款式缓存工序与用料，订单明细切换时只请求新增款式。
+const styleProcessCache = new Map()
+const styleMaterialCache = new Map()
+let draftGeneration = 0
 // 计划人固定取自「归属部门负责人」（t_ct_dept.leader_staff_id），不给手工选。
 const plannerLabel = computed(() => {
   const id = form.plannerId
@@ -336,6 +400,22 @@ const processStageOptions = computed(() => enumOptions('PROCESS_STAGE'))
 const orderStatusOptions = computed(() => enumOptions('ORDER_STATUS'))
 const orderNoMap = ref({})
 const orderMap = ref({})
+// 未勾选订单明细时默认使用订单全部明细；勾选后只使用勾选行。
+const effectiveOrderItems = computed(() => {
+  const selected = new Set(selectedOrderItemIds.value.map(Number))
+  return selected.size
+    ? orderItemOptions.value.filter(item => selected.has(Number(item.id)))
+    : orderItemOptions.value
+})
+const orderItemSelectionHint = computed(() => {
+  const total = orderItemOptions.value.length
+  if (!total) return '选择订单后加载订单明细'
+  const selected = effectiveOrderItems.value
+  const qty = selected.reduce((sum, item) => sum + Number(item.qty || 0), 0)
+  return selectedOrderItemIds.value.length
+    ? `已选 ${selected.length} 条明细，共 ${numText(qty)} 件`
+    : `未选择时默认全部 ${total} 条明细，共 ${numText(qty)} 件`
+})
 
 // 领料弹窗状态：reqList 为按 req_no 聚合的单头列表，reqActive 为当前查看的单。
 const reqVisible = ref(false)
@@ -346,6 +426,10 @@ const reqActive = ref(null)
 const activeReqNo = ref(null)
 const warehouseOptions = ref([])
 const materialOptions = ref([])
+const defaultMaterialWarehouseId = computed(() => {
+  const raw = warehouseOptions.value.find(w => Number(w.whType) === 1)
+  return raw?.id || warehouseOptions.value[0]?.id || null
+})
 const currentPlanRow = ref(null)
 const reqDraft = reactive({ reqNo: null, reqType: 1, remark: '', items: [] })
 // 领料单查询：手输单号模糊匹配，不做下拉选择。
@@ -432,7 +516,22 @@ watch(() => form.deptId, (value) => {
   if (!value) return
   if (!syncPlannerByDept(value)) ElMessage.warning('该部门未设置负责人，请先在「部门管理」维护负责人')
 })
-function openCreate() { editingId.value = null; selectedOrder.value = null; orderInfo.value = null; processRows.value = []; resetForm(); planVisible.value = true }
+function openCreate() {
+  editingId.value = null
+  selectedOrder.value = null
+  orderInfo.value = null
+  orderItemOptions.value = []
+  selectedOrderItemIds.value = []
+  processRows.value = []
+  planMaterialRows.value = []
+  planMaterialReqNo.value = null
+  planDetailTab.value = 'processes'
+  planMaterialRemark.value = '由订单款式用料自动生成'
+  styleProcessCache.clear()
+  styleMaterialCache.clear()
+  resetForm()
+  planVisible.value = true
+}
 async function openEdit(row) {
   editingId.value = row.id
   Object.keys(form).forEach(key => delete form[key])
@@ -440,8 +539,34 @@ async function openEdit(row) {
   syncPlannerByDept(row.deptId)
   selectedOrder.value = { id: row.orderId, orderNo: orderNoMap.value[row.orderId] || String(row.orderId) }
   try { const r = await getOrderFlow(row.orderId); orderInfo.value = r.data?.data?.order || null; selectedOrder.value = { ...selectedOrder.value, ...orderInfo.value } } catch {}
-  await loadProcesses(row.id)
+  orderItemOptions.value = []
+  selectedOrderItemIds.value = []
+  planMaterialRows.value = []
+  planMaterialReqNo.value = null
+  planMaterialRemark.value = ''
+  planDetailTab.value = 'processes'
+  await Promise.all([loadProcesses(row.id), loadPlanMaterialDraft(row.id)])
   planVisible.value = true
+}
+
+// 编辑计划时把已有领料单加载到同一个物料页签；同一计划存在多张时优先编辑第一张有效单。
+async function loadPlanMaterialDraft(prodPlanId) {
+  if (!prodPlanId) return
+  try {
+    const response = await getMaterialReqs(prodPlanId)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '加载领料单失败')
+    const activeReqs = (response.data?.data || []).filter(req => Number(req.status) !== MATERIAL_REQ_STATUS.VOID)
+    const req = activeReqs[0]
+    if (!req) return
+    planMaterialReqNo.value = req.reqNo || null
+    planMaterialRemark.value = req.remark || ''
+    planMaterialRows.value = (req.items || []).map(buildDraftRowFromSaved)
+    if (activeReqs.length > 1) {
+      ElMessage.info(`该计划有 ${activeReqs.length} 张有效领料单，当前编辑 ${req.reqNo || '第一张'}`)
+    }
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '加载领料单失败')
+  }
 }
 
 // ===== 计划工序清单 =====
@@ -452,6 +577,8 @@ async function loadProcesses(prodPlanId) {
     const r = await getPlanProcesses(prodPlanId)
     if (r.data?.code !== 0) throw new Error(r.data?.message || '加载计划工序失败')
     processRows.value = (r.data?.data || []).map(row => ({
+      processId: row.processId || null,
+      styleProcessId: row.styleProcessId || null,
       processName: row.processName,
       qtyPlan: Number(row.qtyPlan || 0),
       price: Number(row.price || 0),
@@ -528,28 +655,253 @@ async function loadEligibleOrders() {
 }
 function searchEligibleOrders() { orderCurrent.value = 1; loadEligibleOrders() }
 function selectOrder(row) { if (row) selectedOrder.value = row }
-function confirmOrder() {
+async function confirmOrder() {
   if (!selectedOrder.value) return ElMessage.warning('请选择订单')
   const order = selectedOrder.value
+  let detail
+  try {
+    const response = await getOrderFlow(order.id)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '加载订单明细失败')
+    detail = response.data?.data || {}
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '加载订单明细失败')
+    return
+  }
   form.orderId = order.id
   form.orderNo = order.orderNo
   form.deptId = order.deptId || form.deptId
-  // 选订单后默认带出订单数量，允许改小但不可大于订单数量、不可小于等于 0。
-  form.prodQty = order.qtyTotal != null ? Math.trunc(Number(order.qtyTotal)) : form.prodQty
-  form.startDate = order.startDate || form.startDate
-  form.endDate = order.deliveryDatePlan || form.endDate
+  orderInfo.value = detail.order || null
+  selectedOrder.value = { ...order, ...(detail.order || {}) }
+  orderItemOptions.value = detail.items || []
+  selectedOrderItemIds.value = []
+  // 未指定款式时默认全部明细，数量取订单总数量。
+  form.prodQty = selectedOrder.value.qtyTotal != null
+    ? Math.trunc(Number(selectedOrder.value.qtyTotal))
+    : form.prodQty
+  form.startDate = selectedOrder.value.startDate || form.startDate
+  form.endDate = selectedOrder.value.deliveryDatePlan || form.endDate
   syncPlannerByDept(form.deptId)
   orderPickerVisible.value = false
+  await regenerateDraftRows()
 }
 function onIntegerInput(field) { form[field] = String(form[field] ?? '').replace(/\D/g, '') }
 function normalizeNumber(field) { const value = Number(form[field]); form[field] = Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0 }
+
+// 订单款式下拉显示：款号 + 颜色/尺码 + 明细数量。
+function orderItemLabel(item) {
+  const style = item.styleCode || ('明细#' + (item.itemNo ?? item.id))
+  const spec = [item.color, item.size].filter(Boolean).join('/')
+  return `${style}${spec ? ' · ' + spec : ''} · ${numText(item.qty)} 件`
+}
+async function onOrderItemSelectionChange() {
+  const items = effectiveOrderItems.value
+  form.prodQty = selectedOrderItemIds.value.length
+    ? Math.trunc(items.reduce((sum, item) => sum + Number(item.qty || 0), 0))
+    : Math.trunc(Number(selectedOrder.value?.qtyTotal ?? orderInfo.value?.qtyTotal ?? form.prodQty ?? 0))
+  await regenerateDraftRows()
+}
+function onProcessStageChange() { return regenerateDraftRows() }
+
+async function styleProcessesForDraft(styleId) {
+  const key = Number(styleId)
+  if (styleProcessCache.has(key)) return styleProcessCache.get(key)
+  const response = await listStyleProcesses(key)
+  if (response.data?.code !== 0) throw new Error(response.data?.message || '加载款式工序失败')
+  const rows = (response.data?.data || []).filter(row => Number(row.status ?? 1) === 1)
+  styleProcessCache.set(key, rows)
+  return rows
+}
+async function styleMaterialsForDraft(styleId) {
+  const key = Number(styleId)
+  if (styleMaterialCache.has(key)) return styleMaterialCache.get(key)
+  const response = await listStyleMaterials(key)
+  if (response.data?.code !== 0) throw new Error(response.data?.message || '加载款式用料失败')
+  const rows = response.data?.data || []
+  styleMaterialCache.set(key, rows)
+  return rows
+}
+// 款式工序与生产工序的归类规则和后端 matchStage 保持一致。
+function styleProcessMatchesStage(row, stage) {
+  const target = Number(stage)
+  const mapped = ({ 1: 1, 2: 2, 3: 2, 4: 4, 5: 5, 6: 6 })[Number(row.processType)] || 0
+  if (mapped === target) return true
+  const name = String(row.processName || '').replace(/\s/g, '')
+  if (target === PROCESS_STAGE.CUTTING) return name.includes('裁剪') || name.includes('裁床')
+  if (target === PROCESS_STAGE.SEWING) return name.includes('缝') || name.includes('锁边')
+  if (target === PROCESS_STAGE.THREAD) return name.includes('剪线') || name.includes('修线')
+  if (target === PROCESS_STAGE.IRONING) return name.includes('烫')
+  if (target === PROCESS_STAGE.PACKING) return name.includes('包装')
+  if (target === PROCESS_STAGE.QC) return name.includes('质检') || name.includes('检验')
+  return false
+}
+function round4(value) {
+  return Math.round(Number(value || 0) * 10000) / 10000
+}
+
+// 按当前选中的订单明细重新生成工序和领料单；生成结果仍可手工修改。
+async function regenerateDraftRows(confirmOverwrite = false) {
+  if (editingId.value || !form.orderId) return
+  if (confirmOverwrite && (processRows.value.length || planMaterialRows.value.length)) {
+    try { await ElMessageBox.confirm('重新生成会覆盖当前已修改的工序和领料明细，确认继续？', '重新生成', { type: 'warning' }) }
+    catch { return }
+  }
+  const items = effectiveOrderItems.value
+  if (!items.length) {
+    processRows.value = []
+    planMaterialRows.value = []
+    return
+  }
+  const styleIds = [...new Set(items.map(item => Number(item.styleId)).filter(Boolean))]
+  const token = ++draftGeneration
+  draftLoading.value = true
+  try {
+    const [processEntries, materialEntries] = await Promise.all([
+      Promise.all(styleIds.map(async styleId => [styleId, await styleProcessesForDraft(styleId)])),
+      Promise.all(styleIds.map(async styleId => [styleId, await styleMaterialsForDraft(styleId)]))
+    ])
+    if (token !== draftGeneration) return
+    const processByStyle = new Map(processEntries)
+    const materialByStyle = new Map(materialEntries)
+
+    // 工序按主档 ID（缺失时按名称）去重，多个明细属于同一款式时不会重复生成。
+    const generatedProcesses = []
+    const seenProcess = new Set()
+    if (form.prodProcess) {
+      for (const styleId of styleIds) {
+        for (const row of (processByStyle.get(styleId) || [])) {
+          if (!styleProcessMatchesStage(row, form.prodProcess)) continue
+          const key = row.processId ? 'p:' + row.processId : 'n:' + String(row.processName || '').replace(/\s/g, '')
+          if (seenProcess.has(key)) continue
+          seenProcess.add(key)
+          generatedProcesses.push({
+            processId: row.processId || null,
+            styleProcessId: row.id || null,
+            processName: row.processName || '',
+            qtyPlan: Number(form.prodQty || 0),
+            price: round4(Number(row.piecePrice || 0) * Number(row.difficultyRate ?? 1)),
+            qtyDone: 0
+          })
+        }
+      }
+    }
+    processRows.value = generatedProcesses
+
+    // 领料按 材料 + 部位 + 颜色 + 单位 聚合，颜色取订单明细，否则库存无法按行匹配。
+    const generatedMaterials = new Map()
+    for (const item of items) {
+      for (const bom of (materialByStyle.get(Number(item.styleId)) || [])) {
+        const material = materialMap.value[bom.materialId]
+        const unit = bom.unit || material?.unit || '米'
+        const part = bom.part || '整件'
+        const color = item.color || ''
+        const qty = round4(Number(bom.unitConsume || 0) * Number(item.qty || 0) * (1 + Number(bom.lossRate || 0)))
+        const key = [bom.materialId, part, color, unit].join('|')
+        const existing = generatedMaterials.get(key)
+        if (existing) {
+          existing.qtyReq = round4(Number(existing.qtyReq) + qty)
+        } else {
+          generatedMaterials.set(key, {
+            materialId: bom.materialId,
+            materialCode: material?.matCode || '',
+            materialName: material?.matName || '',
+            itemType: Number(bom.isMain) === 1 ? MATERIAL_REQ_TYPE.MAIN : MATERIAL_REQ_TYPE.AUXILIARY,
+            part,
+            color,
+            unit,
+            qtyReq: qty,
+            price: Number(material?.stdPrice || 0),
+            warehouseId: defaultMaterialWarehouseId.value,
+            remark: `款式 ${item.styleCode || item.styleId} 自动生成`
+          })
+        }
+      }
+    }
+    planMaterialRows.value = [...generatedMaterials.values()]
+    if (!planMaterialRemark.value) planMaterialRemark.value = '由订单款式用料自动生成'
+  } catch (error) {
+    if (token === draftGeneration) ElMessage.error(error?.response?.data?.message || error.message || '生成工序和领料单失败')
+  } finally {
+    if (token === draftGeneration) draftLoading.value = false
+  }
+}
+function rebuildDraftRows() { return regenerateDraftRows(true) }
+
+function buildPlanMaterialRow() {
+  return {
+    materialId: null, materialCode: '', materialName: '',
+    itemType: MATERIAL_REQ_TYPE.MAIN, part: '整件', color: '', unit: '米',
+    qtyReq: 0, price: 0, warehouseId: defaultMaterialWarehouseId.value, remark: ''
+  }
+}
+function addPlanMaterialRow() { planMaterialRows.value.push(buildPlanMaterialRow()) }
+function removePlanMaterialRow(index) { planMaterialRows.value.splice(index, 1) }
+function onPlanMaterialChange(row) {
+  const material = materialMap.value[row.materialId]
+  if (!material) return
+  row.materialCode = material.matCode || ''
+  row.materialName = material.matName || ''
+  row.unit = material.unit || row.unit || '米'
+  row.price = Number(material.stdPrice || 0)
+}
+function validateDraftBeforeSave() {
+  if (!processRows.value.length) { ElMessage.warning('请至少保留一道计划工序'); return false }
+  if (processRows.value.some(row => !String(row.processName || '').trim())) { ElMessage.warning('工序名称不能为空'); return false }
+  if (processRows.value.some(row => Number(row.qtyPlan || 0) <= 0)) { ElMessage.warning('工序计划件数必须大于 0'); return false }
+  if (!planMaterialRows.value.length) { ElMessage.warning('请至少保留一条领料明细'); return false }
+  for (let i = 0; i < planMaterialRows.value.length; i++) {
+    const row = planMaterialRows.value[i]
+    if (!row.materialId) { ElMessage.warning(`领料第 ${i + 1} 行未选择物料`); return false }
+    if (Number(row.qtyReq || 0) <= 0) { ElMessage.warning(`领料第 ${i + 1} 行申请数量必须大于 0`); return false }
+    if (!row.warehouseId) { ElMessage.warning(`领料第 ${i + 1} 行未选择发料仓库`); return false }
+  }
+  return true
+}
+
+function planProcessPayload() {
+  return processRows.value.map(row => ({
+    processId: row.processId || null,
+    styleProcessId: row.styleProcessId || null,
+    processName: String(row.processName || '').trim(),
+    qtyPlan: Number(row.qtyPlan || 0),
+    price: Number(row.price || 0)
+  }))
+}
+function planMaterialReqPayload() {
+  return {
+    reqNo: planMaterialReqNo.value,
+    reqType: Number(planMaterialRows.value[0]?.itemType || MATERIAL_REQ_TYPE.MAIN),
+    remark: planMaterialRemark.value,
+    items: planMaterialRows.value.map(row => ({
+      materialId: row.materialId,
+      itemType: Number(row.itemType || MATERIAL_REQ_TYPE.MAIN),
+      part: row.part || '整件',
+      color: row.color || '',
+      unit: row.unit || '',
+      qtyReq: Number(row.qtyReq || 0),
+      price: Number(row.price || 0),
+      warehouseId: row.warehouseId,
+      remark: row.remark || ''
+    }))
+  }
+}
 async function savePlan() {
   if (!validatePlanBeforeSave()) return
+  if (!validateDraftBeforeSave()) return
   saving.value = true
   try {
-    const response = editingId.value ? await updatePlan(editingId.value, form) : await createPlan(form)
+    const payload = {
+      ...form,
+      orderItemIds: selectedOrderItemIds.value.map(Number),
+      processRows: planProcessPayload(),
+      materialReq: planMaterialReqPayload()
+    }
+    const response = editingId.value
+      ? await updatePlan(editingId.value, payload)
+      : await createPlan(payload)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '保存生产计划失败')
-    ElMessage.success('生产计划保存成功'); planVisible.value = false; await load()
+    ElMessage.success('生产计划、工序和领料单已保存')
+    planVisible.value = false
+    await load()
   } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '保存生产计划失败') }
   finally { saving.value = false }
 }
@@ -801,7 +1153,7 @@ onMounted(() => { loadOptions(); load() })
 .req-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
 .req-query{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
 .req-search-hint{font-size:12px;color:#909399}.req-meta{display:flex;align-items:center;margin-bottom:10px}.req-tip{margin-top:8px;color:#909399;font-size:12px}
-.plan-process-block{margin-top:6px;border-top:1px dashed #dcdfe6;padding-top:12px}
+.plan-detail-tabs{margin-top:8px;border-top:1px dashed #dcdfe6;padding-top:10px}.plan-process-block{margin-top:6px;border-top:1px dashed #dcdfe6;padding-top:12px}
 .plan-process-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:13px;font-weight:600;color:#303133}
 .plan-process-tip{margin-top:8px;color:#909399;font-size:12px;line-height:1.6}
 </style>

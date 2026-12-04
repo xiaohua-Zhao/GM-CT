@@ -20,3 +20,7 @@ export function listStyleProcesses(styleId) {
 export function listStyleMaterials(styleId) {
   return http.get(`/sys/style-materials/byStyle/${styleId}`)
 }
+// 款式复制：后台以源款式为模板新建一条款式（含工序、所需物料），返回新记录主键与款号。
+export function copyStyles(id) {
+  return http.post('/sys/styles/copyStyles', null, { params: { id } })
+}

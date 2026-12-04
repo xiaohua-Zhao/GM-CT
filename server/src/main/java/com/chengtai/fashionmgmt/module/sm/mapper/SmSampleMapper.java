@@ -25,6 +25,9 @@ public interface SmSampleMapper extends BaseMapper<SmSample> {
     /** 按订单 ID 取该订单全部样衣，按创建时间升序（订单详情页口径）。 */
     List<SmSample> listByOrderIdAsc(@Param("orderId") Long orderId);
 
+    /** 统计同订单同一订单明细是否已有样衣。 */
+    int countByOrderItemId(@Param("orderId") Long orderId, @Param("orderItemId") Long orderItemId);
+
     /** 统计同订单同款式的样衣轮数（打样轮次递增依据）。 */
     int countByOrderAndStyle(@Param("orderId") Long orderId, @Param("styleId") Long styleId);
 }

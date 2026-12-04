@@ -9,6 +9,10 @@ import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.fin.entity.FinPlan;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinPlanMapper;
 import com.chengtai.fashionmgmt.module.fin.service.FinPlanService;
+import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
+import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
+import com.chengtai.fashionmgmt.module.sys.entity.SysUnit;
+import com.chengtai.fashionmgmt.module.sys.mapper.SysUnitMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,6 +29,8 @@ public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPl
     private final FinPlanMapper mapper;
     private final BusinessLogJson logJson;
     private final com.chengtai.fashionmgmt.module.sys.service.CodeGeneratorService codeGeneratorService;
+    private final OdOrderMapper orderMapper;
+    private final SysUnitMapper unitMapper;
 
     /** 新增业务数据：记录入参日志、校验规则、计算业务字段并执行自定义新增SQL。 */
     @Override
@@ -35,6 +41,7 @@ public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPl
         // 计划单号一律后台生成，忽略客户端传入值。
         request.setPlanNo(codeGeneratorService.generate("FIN_PLAN").getPreviewCode());
         normalize(request, true);
+        fillOrderPartner(request);
         validate(request, true);
         checkUnique(request, null);
         int affected = mapper.insertBusiness(request, currentUserId());
@@ -55,13 +62,20 @@ public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPl
         Long originalSourceId = existing.getSourceId();
         java.math.BigDecimal originalPaidAmount = existing.getPaidAmount();
         String originalPaidDate = existing.getPaidDate();
+        Boolean received = request.getReceived();
         BusinessValueUtils.copyNonNullProperties(request, existing);
         existing.setPlanNo(originalPlanNo);
         existing.setSourceType(originalSourceType);
         existing.setSourceId(originalSourceId);
-        existing.setPaidAmount(originalPaidAmount);
-        existing.setPaidDate(originalPaidDate);
+        // 未操作“是否收款”时保留财务流水回写的实收金额和日期；显式切换时由 normalize 联动。
+        if (received == null) {
+            existing.setPaidAmount(originalPaidAmount);
+            existing.setPaidDate(originalPaidDate);
+        } else {
+            existing.setReceived(received);
+        }
         normalize(existing, false);
+        fillOrderPartner(existing);
         validate(existing, false);
         checkUnique(existing, existing.getId());
         int affected = mapper.updateBusiness(existing);
@@ -99,7 +113,43 @@ public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPl
         if (entity.getNodeType() == null) entity.setNodeType(1);
         if (entity.getStatus() == null) entity.setStatus(BizEnums.FinPlanStatus.UNPAID.getCode());
         entity.setPlanAmount(BusinessValueUtils.money(entity.getPlanAmount()));
-        if (creating) entity.setPaidAmount(BusinessValueUtils.zero(entity.getPaidAmount()));
+        if (creating) {
+            entity.setPaidAmount(BusinessValueUtils.zero(entity.getPaidAmount()));
+            entity.setPaidDate(null);
+            if (entity.getReceived() == null) entity.setReceived(false);
+        }
+        applyReceivedState(entity);
+    }
+
+    /** 订单来源的收款计划按订单主档回填客户ID、编码、名称和联系方式，避免前端伪造。 */
+    private void fillOrderPartner(FinPlan entity) {
+        if (!Integer.valueOf(1).equals(entity.getSourceType()) || entity.getSourceId() == null) return;
+        OdOrder order = orderMapper.selectActiveById(entity.getSourceId());
+        if (order == null) throw new BusinessValidationException("订单不存在");
+        entity.setDeptId(order.getDeptId());
+        entity.setSourceNo(order.getOrderNo());
+        entity.setPartnerType(1);
+        entity.setPartnerId(order.getUnitId());
+        SysUnit unit = order.getUnitId() == null ? null : unitMapper.selectById(order.getUnitId());
+        if (unit != null) {
+            entity.setPartnerCode(unit.getUnitCode());
+            entity.setPartnerName(unit.getUnitName());
+            entity.setPartnerPhone(unit.getPhone());
+        }
+    }
+
+    /** “是否收款”是页面操作口径：已收款置结清并回填实收，未收款清空实收。 */
+    private void applyReceivedState(FinPlan entity) {
+        if (entity.getReceived() == null) return;
+        if (Boolean.TRUE.equals(entity.getReceived())) {
+            entity.setStatus(BizEnums.FinPlanStatus.SETTLED.getCode());
+            entity.setPaidAmount(BusinessValueUtils.money(entity.getPlanAmount()));
+            if (!StringUtils.hasText(entity.getPaidDate())) entity.setPaidDate(entity.getPlanDate());
+        } else {
+            entity.setStatus(BizEnums.FinPlanStatus.UNPAID.getCode());
+            entity.setPaidAmount(BusinessValueUtils.zero(null));
+            entity.setPaidDate(null);
+        }
     }
 
     /** 校验当前模块必填项、关联关系和业务数值范围。 */

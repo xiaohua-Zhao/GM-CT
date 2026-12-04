@@ -479,8 +479,8 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
     }
 
     /**
-     * 计划完工判定：该计划下所有工序行的完成量都达到计划量，则计划置 4 已完工；
-     * 订单下所有已建计划都完工，则订单置 5 已完成并写状态日志。
+     * 计划完工判定：该计划下所有工序行的完成量都达到计划量，则计划置已完工；
+     * 订单下所有已建计划都完工，则订单置生产完成（70）并写状态日志。
      */
     private void finishPlanIfCompleted(PlProdPlan plan) {
         List<PlPlanProcess> rows = loadProcesses(plan.getId());
@@ -506,19 +506,27 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
             return;
         }
         for (PlProdPlan item : orderPlans) {
-            boolean thisPlan = item.getId().equals(plan.getId());
-            if (!thisPlan && !BizEnums.ProdProcessStatus.REJECTED.matches(item.getStatus())) {
+            if (!BizEnums.ProdPlanStatus.DONE.matches(item.getStatus())) {
                 return;
             }
         }
         OdOrder order = orderMapper.selectActiveById(plan.getOrderId());
-        if (order == null || BizEnums.OrderStatus.DONE.matches(order.getStatus())) {
+        if (order == null
+                || BizEnums.OrderStatus.PRODUCTION_COMPLETED.matches(order.getStatus())
+                || BizEnums.OrderStatus.CLOSED.matches(order.getStatus())) {
             return;
         }
-        orderMapper.updateStatus(order.getId(), 5);
-        orderMapper.insertStatusLog(order.getId(), order.getDeptId(), order.getStatus(), 5,
+        int changed = orderMapper.updateStatusIfCurrent(order.getId(),
+                BizEnums.OrderStatus.PRODUCING.getCode(), BizEnums.OrderStatus.PRODUCTION_COMPLETED.getCode());
+        if (changed != 1) {
+            log.warn("[OD_ORDER][FINISH_SKIPPED] orderId={} currentStatus={} reason=not producing",
+                    order.getId(), order.getStatus());
+            return;
+        }
+        orderMapper.insertStatusLog(order.getId(), order.getDeptId(),
+                BizEnums.OrderStatus.PRODUCING.getCode(), BizEnums.OrderStatus.PRODUCTION_COMPLETED.getCode(),
                 currentUserId(), "生产计划全部完工：" + plan.getProdPlanNo());
-        log.info("[OD_ORDER][FINISH] orderId={} orderNo={} 计划全部完工，订单置完成",
+        log.info("[OD_ORDER][FINISH] orderId={} orderNo={} 计划全部完工，订单置生产完成",
                 order.getId(), order.getOrderNo());
     }
 

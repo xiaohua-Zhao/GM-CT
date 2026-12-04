@@ -1,6 +1,7 @@
 package com.chengtai.fashionmgmt.module.fin.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.chengtai.fashionmgmt.common.BaseEntity;
@@ -24,7 +25,9 @@ public class FinPlan extends BaseEntity {
     private String sourceNo;
     private Integer partnerType;
     private Long partnerId;
+    private String partnerCode;
     private String partnerName;
+    private String partnerPhone;
     private Integer seqNo;
     private Integer nodeType;
     private BigDecimal ratio;
@@ -34,4 +37,8 @@ public class FinPlan extends BaseEntity {
     private String paidDate;
     private Integer status;
     private String remark;
+
+    /** 是否收款，仅用于订单详情新增/修改时联动状态与实收金额，不落库。 */
+    @TableField(exist = false)
+    private Boolean received;
 }

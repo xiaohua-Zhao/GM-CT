@@ -81,10 +81,10 @@ public class OdOrderItemServiceImpl extends AbstractBaseService<OdOrderItemMappe
     /** 判断订单是否处于允许维护明细的生产前状态。 */
     private boolean isEditableStatus(OdOrder order) {
         if (BizEnums.OrderStatus.INITIAL.matches(order.getStatus())
-                || BizEnums.OrderStatus.AUDITED.matches(order.getStatus())) return true;
+                || BizEnums.OrderStatus.REAUDIT.matches(order.getStatus())) return true;
         if (BizEnums.OrderStatus.PAUSED.matches(order.getStatus())) {
             Integer previous = orderMapper.selectPreviousStatus(order.getId());
-            return previous == null || BizEnums.OrderStatus.INITIAL.matches(previous) || BizEnums.OrderStatus.AUDITED.matches(previous);
+            return previous == null || BizEnums.OrderStatus.INITIAL.matches(previous) || BizEnums.OrderStatus.REAUDIT.matches(previous);
         }
         return false;
     }

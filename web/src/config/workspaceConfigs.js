@@ -224,7 +224,7 @@ const businessConfigs = [
       { prop: 'payDatePlan', label: '预计首款日期', type: 'input' },
       { prop: 'isProducible', label: '允许生产', type: 'select', options: 'DICT:YES_NO', default: 0 },
       { prop: 'releaseTime', label: '放行时间', type: 'input' },
-      { prop: 'status', label: '订单状态', type: 'select', options: 'ENUM:ORDER_STATUS', default: 1 },
+      { prop: 'status', label: '订单状态', type: 'select', options: 'ENUM:ORDER_STATUS', default: 10 },
       { prop: 'delayDays', label: '逾期天数', type: 'number', default: 0 },
       { prop: 'remark', label: '备注', type: 'textarea' }
     ]

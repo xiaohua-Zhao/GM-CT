@@ -22,7 +22,8 @@
         sp.status,
         sp.remark,
         sp.created_at,
-        sp.updated_at
+        sp.updated_at,
+        tp.process_type AS process_type
     </sql>
 
     <!-- 用途：按款式取有效工序行，按工序顺序、主键升序。 -->
@@ -30,6 +31,7 @@
         SELECT
         <include refid="StyleProcessColumns"/>
         FROM ct_gm.t_sys_style_process sp
+        LEFT JOIN ct_gm.t_sys_process tp ON tp.process_id = sp.process_id AND tp.is_del = 0
         WHERE sp.is_del = 0
           AND sp.style_id = #{styleId}
         ORDER BY sp.seq_no ASC, sp.style_process_id ASC

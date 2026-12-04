@@ -133,13 +133,13 @@ UPDATE ct_gm.t_od_order
         WHERE o.order_id = #{orderId}
           AND o.is_del = 0
     </select>
-    <!-- 用途：商务审核通过，写 review_result=1 与 status=2，并清空关闭留痕。 -->
+    <!-- 用途：商务审核通过，写 review_result=1 与 status=20，并清空关闭留痕。 -->
     <update id="updateReviewPassed">
         UPDATE ct_gm.t_od_order
         SET review_result=1,
             review_by=#{reviewBy},
             review_time=#{reviewTime},
-            status=2,
+            status=20,
             close_reason_type=NULL,
             close_reason=NULL,
             close_by=NULL,
@@ -148,13 +148,13 @@ UPDATE ct_gm.t_od_order
         WHERE order_id = #{orderId}
           AND is_del = 0
     </update>
-    <!-- 用途：商务审核驳回，写 review_result=2 与 status=8，落关闭原因与关闭人。 -->
+    <!-- 用途：商务审核驳回，写 review_result=2 与 status=80，落关闭原因与关闭人。 -->
     <update id="updateReviewRejected">
         UPDATE ct_gm.t_od_order
         SET review_result=2,
             review_by=#{reviewBy},
             review_time=#{reviewTime},
-            status=8,
+            status=80,
             close_reason_type=#{closeReasonType},
             close_reason=#{closeReason},
             close_by=#{reviewBy},
@@ -168,7 +168,7 @@ UPDATE ct_gm.t_od_order
     <update id="updateAuditPassed">
         UPDATE ct_gm.t_od_order
         SET audit_remark=#{auditRemark},
-            status=2,
+            status=20,
             close_reason_type=NULL,
             close_reason=NULL,
             close_by=NULL,
@@ -177,11 +177,11 @@ UPDATE ct_gm.t_od_order
         WHERE order_id = #{orderId}
           AND is_del = 0
     </update>
-    <!-- 用途：审核驳回，只写 audit_remark 与 status=9，不触碰 review_* 评审结论。 -->
+    <!-- 用途：审核驳回，只写 audit_remark 与 status=15，不触碰 review_* 评审结论。 -->
     <update id="updateAuditRejected">
         UPDATE ct_gm.t_od_order
         SET audit_remark=#{auditRemark},
-            status=9,
+            status=15,
             review_result=0,
             review_by=NULL,
             review_time=NULL,
@@ -200,7 +200,7 @@ UPDATE ct_gm.t_od_order
             review_result=1,
             review_by=#{reviewBy},
             review_time=#{reviewTime},
-            status=2,
+            status=20,
             close_reason_type=NULL,
             close_reason=NULL,
             close_by=NULL,
@@ -216,7 +216,7 @@ UPDATE ct_gm.t_od_order
             review_result=2,
             review_by=#{reviewBy},
             review_time=#{reviewTime},
-            status=8,
+            status=80,
             close_reason_type=#{closeReasonType},
             close_reason=#{closeReason},
             close_by=#{reviewBy},
@@ -228,7 +228,7 @@ UPDATE ct_gm.t_od_order
     <!-- 用途：关闭订单（status=8），落关闭原因类型、原因、操作人与时间。 -->
     <update id="updateClose">
         UPDATE ct_gm.t_od_order
-        SET status=8,
+        SET status=80,
             close_reason_type=#{closeReasonType},
             close_reason=#{closeReason},
             close_by=#{closeBy},
@@ -245,18 +245,27 @@ UPDATE ct_gm.t_od_order
         WHERE order_id = #{orderId}
           AND is_del = 0
     </update>
+    <!-- 用途：乐观状态更新，订单当前状态已变化时不更新，供制作样衣等并发动作拦截。 -->
+    <update id="updateStatusIfCurrent">
+        UPDATE ct_gm.t_od_order
+        SET status=#{toStatus},
+            updated_at=NOW()
+        WHERE order_id = #{orderId}
+          AND status = #{fromStatus}
+          AND is_del = 0
+    </update>
     <!-- 用途：写状态流转日志（来源状态 / 目标状态 / 操作人 / 备注）。 -->
     <insert id="insertStatusLog">
         INSERT INTO ct_gm.t_od_order_status_log(dept_id, order_id, from_status, to_status, operator_id, remark,
                                                 created_at)
         VALUES (#{deptId}, #{orderId}, #{fromStatus}, #{toStatus}, #{operatorId}, #{remark}, NOW())
     </insert>
-    <!-- 用途：取该订单最近一条 to_status=7 记录中的来源状态，供撤销关闭时回退判断。 -->
+    <!-- 用途：取该订单最近一条 to_status=85 记录中的来源状态，供撤销关闭时回退判断。 -->
     <select id="selectPreviousStatus" resultType="java.lang.Integer">
         SELECT from_status
         FROM ct_gm.t_od_order_status_log
         WHERE order_id = #{orderId}
-          AND to_status = 7
+          AND to_status = 85
         ORDER BY order_status_log_id DESC
         LIMIT 1
     </select>
@@ -265,6 +274,14 @@ UPDATE ct_gm.t_od_order
         UPDATE ct_gm.t_od_order
         SET is_producible=1,
             release_time=#{releaseTime},
+            updated_at=NOW()
+        WHERE order_id = #{orderId}
+          AND is_del = 0
+    </update>
+    <!-- 用途：逻辑删除初始/待复议订单。 -->
+    <update id="logicalDelete">
+        UPDATE ct_gm.t_od_order
+        SET is_del=1,
             updated_at=NOW()
         WHERE order_id = #{orderId}
           AND is_del = 0
@@ -285,7 +302,7 @@ UPDATE ct_gm.t_od_order
         FROM ct_gm.t_od_order o
         WHERE o.is_del = 0
           AND o.review_result = 1
-          AND o.status = 2
+          AND o.status = 20
         <if test="keyword != null and keyword != ''">
             AND (o.order_no LIKE CONCAT('%', #{keyword}, '%')
                 OR o.contract_no LIKE CONCAT('%', #{keyword}, '%')

@@ -12,15 +12,16 @@
  */
 
 export const FLOWS = {
-  // 订单：审核与可做性评审合并为一个动作(1,9) → 制作样衣(2) → 生产计划(11) → 关闭
+  // 订单：审核与可做性评审合并为一个动作(1,9) → 制作样衣(2) → 样衣生成中(30) → 样衣已完成(40) → 生产计划 → 关闭
   ORDER: {
     enumKey: 'ORDER_STATUS',
-    tag: { [ORDER_STATUS.INITIAL]: 'info', [ORDER_STATUS.AUDITED]: 'warning', [ORDER_STATUS.PRODUCING]: 'primary', [ORDER_STATUS.PART_DELIVERED]: 'warning', [ORDER_STATUS.DONE]: 'success', [ORDER_STATUS.DELAYED]: 'danger', [ORDER_STATUS.PAUSED]: 'warning', [ORDER_STATUS.CLOSED]: 'danger', [ORDER_STATUS.REAUDIT]: 'warning', [ORDER_STATUS.SAMPLE_GENERATING]: 'primary', [ORDER_STATUS.WAIT_PRODUCING]: 'warning' },
+    tag: { [ORDER_STATUS.INITIAL]: 'info', [ORDER_STATUS.REAUDIT]: 'warning', [ORDER_STATUS.AUDITED]: 'warning', [ORDER_STATUS.SAMPLE_GENERATING]: 'primary', [ORDER_STATUS.SAMPLE_COMPLETED]: 'success', [ORDER_STATUS.WAIT_PRODUCING]: 'warning', [ORDER_STATUS.PRODUCING]: 'primary', [ORDER_STATUS.PRODUCTION_COMPLETED]: 'success', [ORDER_STATUS.CLOSED]: 'danger', [ORDER_STATUS.PAUSED]: 'warning', [ORDER_STATUS.PART_DELIVERED]: 'warning', [ORDER_STATUS.DONE]: 'success', [ORDER_STATUS.DELAYED]: 'danger' },
     actions: [
-      { key: 'audit', btn: 'warning', only: [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT], text: row => (Number(row.status) === ORDER_STATUS.REAUDIT ? '重新审核/评审' : '订单审核/评审') },
+      { key: 'audit', btn: 'warning', only: [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT], text: row => (Number(row.status) === ORDER_STATUS.REAUDIT ? '重新发起评审' : '订单评审') },
       { key: 'samples', btn: 'primary', only: [ORDER_STATUS.AUDITED], label: '制作样衣' },
-      { key: 'plan', btn: 'primary', only: [ORDER_STATUS.WAIT_PRODUCING], label: '生产计划' },
-      { key: 'close', btn: 'danger', hide: [ORDER_STATUS.DONE, ORDER_STATUS.CLOSED], label: '关闭订单' }
+      { key: 'plan', btn: 'primary', only: [ORDER_STATUS.SAMPLE_COMPLETED], label: '新增生产计划' },
+      { key: 'close', btn: 'danger', only: [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT], label: '关闭订单' },
+      { key: 'delete', btn: 'danger', only: [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT], label: '删除订单' }
     ]
   },
 
