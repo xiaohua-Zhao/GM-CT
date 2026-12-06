@@ -660,7 +660,6 @@ export const workspaceDefinitions = {
       { key: 'units', label: '单位管理', icon: 'OfficeBuilding' },
       { key: 'suppliers', label: '供应商管理', icon: 'Goods' },
       { key: 'banks', label: '银行账户', icon: 'CreditCard' },
-      { key: 'commons', label: '公共信息', icon: 'Collection' },
       { key: 'styles', label: '款式管理', icon: 'Postcard' },
       { key: 'processes', label: '工序管理', icon: 'SetUp' },
       { key: 'materials', label: '物料管理', icon: 'Box' },
@@ -689,6 +688,7 @@ export function getWorkspaceConfig(workspace, key) {
 
 // 根据业务模块键生成对应工作区访问路径。
 export function workspacePathForKey(key) {
+  if (key === 'commons') return '/basic/commons'
   if (workspaceDefinitions.orders.tabs.some(tab => tab.key === key)) return '/orders'
   if (workspaceDefinitions.purchases.tabs.some(tab => tab.key === key)) return '/purchases'
   if (key === 'prod-plans') return '/production'

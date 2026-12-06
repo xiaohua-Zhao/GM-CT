@@ -52,6 +52,15 @@ public class OdOrder extends BaseEntity {
     private String auditRemark; // 审核备注
 
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String unitCode; // 客户编码
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String unitName; // 客户名称
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String orderName; // 订单名称（合同号/备注）
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private java.math.BigDecimal grossProfit; // 毛利额，实时计算
 
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)

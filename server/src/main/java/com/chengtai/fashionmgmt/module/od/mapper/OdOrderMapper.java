@@ -1,6 +1,9 @@
 package com.chengtai.fashionmgmt.module.od.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.chengtai.fashionmgmt.module.auth.security.DataScopeFilter;
+import com.chengtai.fashionmgmt.module.od.dto.OdOrderListReq;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -16,17 +19,15 @@ public interface OdOrderMapper extends BaseMapper<OdOrder> {
     /** 取可创建样衣的订单（评审通过、状态已审核），关键字对订单号/合同号/客户单位名称模糊。 */
     List<OdOrder> listEligibleForSample(@Param("keyword") String keyword);
 
-    /** 订单分页列表：关键字三路模糊 + 多条件筛选 + 数据范围过滤。 */
-    com.baomidou.mybatisplus.core.metadata.IPage<OdOrder> pageOrders(
-            com.baomidou.mybatisplus.core.metadata.IPage<OdOrder> page,
-            @Param("keyword") String keyword,
-            @Param("unitId") Long unitId,
-            @Param("salesmanId") Long salesmanId,
-            @Param("status") Integer status,
-            @Param("deliveryStart") String deliveryStart,
-            @Param("deliveryEnd") String deliveryEnd,
-            @Param("deptId") Long deptId,
-            @Param("scope") com.chengtai.fashionmgmt.module.auth.security.DataScopeFilter scope);
+    /** 采购关联订单：评审可做且状态在生产中之前。 */
+    List<OdOrder> listEligibleForPurchase(@Param("customerKeyword") String customerKeyword,
+                                         @Param("orderNoKeyword") String orderNoKeyword,
+                                         @Param("orderNameKeyword") String orderNameKeyword);
+
+    /** 订单分页列表：查询条件统一由 OdOrderListReq 承载，并叠加数据范围过滤。 */
+    IPage<OdOrder> pageOrders(IPage<OdOrder> page,
+                              @Param("query") OdOrderListReq query,
+                              @Param("scope") DataScopeFilter scope);
 
     /**
      * 执行订单自定义新增 SQL，并返回受影响行数。

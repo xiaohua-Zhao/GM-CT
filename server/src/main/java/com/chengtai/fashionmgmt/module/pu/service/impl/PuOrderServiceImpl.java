@@ -6,6 +6,8 @@ import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
+import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
 import com.chengtai.fashionmgmt.module.pu.entity.PuOrder;
 import com.chengtai.fashionmgmt.module.pu.mapper.PuOrderMapper;
 import com.chengtai.fashionmgmt.module.pu.service.PuOrderService;
@@ -17,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /** 采购订单业务服务，保存和修改均使用自定义 SQL。 */
 @Slf4j
@@ -24,8 +27,18 @@ import java.math.BigDecimal;
 @RequiredArgsConstructor
 public class PuOrderServiceImpl extends AbstractBaseService<PuOrderMapper, PuOrder> implements PuOrderService {
     private final PuOrderMapper mapper;
+    private final OdOrderMapper orderMapper;
     private final CodeGeneratorService codeGeneratorService;
     private final BusinessLogJson logJson;
+
+    /** 查询采购单可关联订单：评审可做且尚未进入生产中。 */
+    @Override
+    public List<OdOrder> listEligibleOrders(String customerKeyword, String orderNoKeyword, String orderNameKeyword) {
+        return orderMapper.listEligibleForPurchase(
+                StringUtils.hasText(customerKeyword) ? customerKeyword.trim() : null,
+                StringUtils.hasText(orderNoKeyword) ? orderNoKeyword.trim() : null,
+                StringUtils.hasText(orderNameKeyword) ? orderNameKeyword.trim() : null);
+    }
 
     /** 新增业务数据：记录入参日志、校验规则、计算业务字段并执行自定义新增SQL。 */
     @Override

@@ -19,6 +19,7 @@ import com.chengtai.fashionmgmt.module.fin.mapper.FinPlanMapper;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderCloseRequest;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderCostPreview;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderDetailResponse;
+import com.chengtai.fashionmgmt.module.od.dto.OdOrderListReq;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderMetrics;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderProgressNode;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderReviewRequest;
@@ -85,16 +86,16 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
 
     /** 分页查询订单，并补充毛利额和毛利率。 */
     @Override
-    public IPage<OdOrder> listOrders(long current, long size, String keyword, Long unitId, Long salesmanId,
-                                     Integer status, String deliveryStart, String deliveryEnd, Long deptId) {
-        // 条件全下推到手写 SQL：关键字在 XML 里同时模糊订单号/合同号/客户单位名；
-        // 数据范围由 Filter 片段按别名 o 拼条件，不在 Java 里拼 SQL。
-        IPage<OdOrder> page = orderMapper.pageOrders(new Page<>(current, size),
-                StringUtils.hasText(keyword) ? keyword.trim() : null,
-                unitId, salesmanId, status,
-                StringUtils.hasText(deliveryStart) ? deliveryStart : null,
-                StringUtils.hasText(deliveryEnd) ? deliveryEnd : null,
-                deptId, dataScopeService.filter(OdOrder.class, "o"));
+    public IPage<OdOrder> listOrders(OdOrderListReq request) {
+        OdOrderListReq query = request == null ? new OdOrderListReq() : request;
+        long current = query.getCurrent() <= 0 ? 1 : query.getCurrent();
+        long size = query.getSize() <= 0 ? 10 : query.getSize();
+        query.setKeyword(StringUtils.hasText(query.getKeyword()) ? query.getKeyword().trim() : null);
+        query.setDeliveryStart(StringUtils.hasText(query.getDeliveryStart()) ? query.getDeliveryStart() : null);
+        query.setDeliveryEnd(StringUtils.hasText(query.getDeliveryEnd()) ? query.getDeliveryEnd() : null);
+        // 条件全下推到手写 SQL：查询对象整体传给 Mapper，数据范围由 Filter 片段按别名 o 拼接。
+        IPage<OdOrder> page = orderMapper.pageOrders(new Page<>(current, size), query,
+                dataScopeService.filter(OdOrder.class, "o"));
         // 毛利按当前成本配置实时算，只回填不落库，配置改了列表立刻跟着变。
         page.getRecords().forEach(this::fillMetrics);
         return page;
@@ -319,8 +320,11 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
             qtyTotal = qtyTotal.add(item.getQty());
             amountTotal = amountTotal.add(item.getAmount());
         }
-        order.setQtyTotal(qtyTotal);
-        order.setAmountTotal(BusinessValueUtils.money(amountTotal));
+        // 明细数量/金额仍作为默认汇总值；页面显式提交的手工值时优先保留。
+        if (order.getQtyTotal() == null) order.setQtyTotal(qtyTotal);
+        if (order.getAmountTotal() == null) order.setAmountTotal(BusinessValueUtils.money(amountTotal));
+        order.setQtyTotal(BusinessValueUtils.zero(order.getQtyTotal()));
+        order.setAmountTotal(BusinessValueUtils.money(order.getAmountTotal()));
         order.setAmountTax(BusinessValueUtils.taxIncluded(order.getAmountTotal(), order.getTaxRate()));
         validateHeader(order, existing == null);
         if (mapperCount(order.getOrderNo(), order.getId()) > 0) {
@@ -344,7 +348,6 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         order.setMaterialCost(calculatedCost.material());
         order.setLaborCost(calculatedCost.labor());
         orderMapper.updateBusiness(order);
-        orderMapper.recalculateTotals(order.getId());
         OdOrder saved = requireOrder(order.getId());
         fillMetrics(saved);
         log.info("[OD_ORDER_FLOW][SAVE][OUT] orderId={} orderNo={} itemCount={} amountTotal={}",
@@ -561,6 +564,9 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         target.setStartDate(source.getStartDate());
         target.setDeliveryDatePlan(source.getDeliveryDatePlan());
         target.setTaxRate(source.getTaxRate());
+        // 数量/金额默认由明细汇总，但允许页面手工调整后提交。
+        if (source.getQtyTotal() != null) target.setQtyTotal(source.getQtyTotal());
+        if (source.getAmountTotal() != null) target.setAmountTotal(source.getAmountTotal());
         target.setRemark(source.getRemark());
     }
 

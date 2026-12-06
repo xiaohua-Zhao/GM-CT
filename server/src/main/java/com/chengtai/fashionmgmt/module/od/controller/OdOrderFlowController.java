@@ -6,6 +6,7 @@ import com.chengtai.fashionmgmt.common.Result;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderCloseRequest;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderCostPreview;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderDetailResponse;
+import com.chengtai.fashionmgmt.module.od.dto.OdOrderListReq;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderReviewRequest;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderSaveRequest;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
@@ -14,12 +15,12 @@ import com.chengtai.fashionmgmt.module.od.service.OdOrderFlowService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -35,18 +36,9 @@ public class OdOrderFlowController {
 
     /** 分页查询货物订单列表。 */
     @GetMapping("/list")
-    public Result<IPage<OdOrder>> list(@RequestParam(defaultValue = "1") long current,
-                                       @RequestParam(defaultValue = "10") long size,
-                                       @RequestParam(required = false) String keyword,
-                                       @RequestParam(required = false) Long unitId,
-                                       @RequestParam(required = false) Long salesmanId,
-                                       @RequestParam(required = false) Integer status,
-                                       @RequestParam(required = false) String deliveryStart,
-                                       @RequestParam(required = false) String deliveryEnd,
-                                       @RequestParam(required = false) Long deptId) {
-        log.info("[OD_ORDER_FLOW][LIST][IN] current={} size={} keyword={} unitId={} salesmanId={} status={} deliveryStart={} deliveryEnd={} deptId={}",
-                current, size, keyword, unitId, salesmanId, status, deliveryStart, deliveryEnd, deptId);
-        IPage<OdOrder> result = service.listOrders(current, size, keyword, unitId, salesmanId, status, deliveryStart, deliveryEnd, deptId);
+    public Result<IPage<OdOrder>> list(@ModelAttribute OdOrderListReq request) {
+        log.info("[OD_ORDER_FLOW][LIST][IN] request={}", logJson.toJson(request));
+        IPage<OdOrder> result = service.listOrders(request);
         log.info("[OD_ORDER_FLOW][LIST][OUT] total={} result={}", result.getTotal(), logJson.toJson(result));
         return Result.success(result);
     }

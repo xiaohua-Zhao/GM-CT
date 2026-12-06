@@ -2,6 +2,12 @@ import http from './http'
 
 // 获取指定采购订单详情。
 export const getPurchaseOrder = id => http.get('/pu/orders/' + id)
+// 查询采购可关联订单：评审可做且状态在生产中之前。
+export const getEligiblePurchaseOrders = params => http.get('/pu/orders/eligible-orders', { params })
+// 查询启用供应商，支持名称和编码模糊过滤。
+export const getEnabledSuppliers = params => http.get('/sys/suppliers/enabled', { params })
+// 查询单个供应商，用于回显历史已停用供应商。
+export const getSupplier = id => http.get('/sys/suppliers/' + id)
 // 更新指定采购订单基础信息。
 export const updatePurchaseOrder = (id, data) => http.put('/pu/orders/' + id, data)
 // 查询指定采购订单的全部明细。

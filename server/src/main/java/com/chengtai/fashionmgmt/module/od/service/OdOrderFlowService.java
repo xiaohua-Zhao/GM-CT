@@ -10,6 +10,7 @@ import com.chengtai.fashionmgmt.module.od.entity.OdOrderItem;
 
 import java.util.List;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderDetailResponse;
+import com.chengtai.fashionmgmt.module.od.dto.OdOrderListReq;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderReviewRequest;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderSaveRequest;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
@@ -17,8 +18,7 @@ import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 /** 货物订单流程服务：聚合保存、评审、暂停、恢复和关闭。 */
 public interface OdOrderFlowService {
     /** 分页查询订单列表。 */
-    IPage<OdOrder> listOrders(long current, long size, String keyword, Long unitId, Long salesmanId,
-                              Integer status, String deliveryStart, String deliveryEnd, Long deptId);
+    IPage<OdOrder> listOrders(OdOrderListReq request);
 
     /** 统一审核与可做性评审：通过进入待样衣，不可做自动关闭，不通过进入待复议。 */
     OdOrder audit(Long orderId, OdOrderAuditRequest request);
