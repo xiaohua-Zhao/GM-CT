@@ -2,12 +2,18 @@ package com.chengtai.fashionmgmt.module.pu.controller;
 
 import com.chengtai.fashionmgmt.common.BaseCrudController;
 import com.chengtai.fashionmgmt.common.BaseService;
+import com.chengtai.fashionmgmt.common.Result;
+import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.pu.entity.PuOrder;
 import com.chengtai.fashionmgmt.module.pu.service.PuOrderService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /**
  * 采购订单接口，调用链：Controller -> Service -> Mapper -> t_pu_order。
@@ -18,6 +24,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class PuOrderController extends BaseCrudController<PuOrder> {
     private final PuOrderService service;
+
+    /** 查询采购单可关联订单：评审可做且尚未进入生产中。 */
+    @GetMapping("/eligible-orders")
+    public Result<List<OdOrder>> eligibleOrders(@RequestParam(required = false) String customerKeyword,
+                                                @RequestParam(required = false) String orderNoKeyword,
+                                                @RequestParam(required = false) String orderNameKeyword) {
+        return Result.success(service.listEligibleOrders(customerKeyword, orderNoKeyword, orderNameKeyword));
+    }
 
     /**
      * 返回采购订单模块的业务 Service，供通用 CRUD 基类完成分层调用。

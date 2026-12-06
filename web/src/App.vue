@@ -54,7 +54,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Connection, Document, Goods, House, OfficeBuilding, SetUp, Tickets, UserFilled } from '@element-plus/icons-vue'
+import { Collection, Connection, Document, Goods, House, OfficeBuilding, SetUp, Tickets, UserFilled } from '@element-plus/icons-vue'
 import logoIcon from './assets/chengtai-logo-icon.png'
 import { changePassword, getCurrentUser, logout as logoutApi } from './api/auth'
 import { clearAuth, getStoredUser, updateAuthUser } from './utils/auth'
@@ -125,7 +125,10 @@ const allMenuGroups = [
   },
   {
     label: '基础资料',
-    items: [{ label: '基础信息管理', path: '/basic', icon: OfficeBuilding }]
+    items: [
+      { label: '基础信息管理', path: '/basic', icon: OfficeBuilding },
+      { label: '公共信息', path: '/basic/commons', icon: Collection, exact: true }
+    ]
   },
   {
     label: '系统',

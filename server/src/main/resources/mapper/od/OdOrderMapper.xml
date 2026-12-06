@@ -315,6 +315,32 @@ UPDATE ct_gm.t_od_order
         LIMIT 200
     </select>
 
+    <!-- 用途：采购单可关联订单，仅取评审可做且状态在生产中之前的订单。 -->
+    <select id="listEligibleForPurchase" resultType="com.chengtai.fashionmgmt.module.od.entity.OdOrder">
+        SELECT
+        <include refid="OrderColumns"/>,
+        u.unit_code AS unit_code,
+        u.unit_name AS unit_name,
+        COALESCE(NULLIF(o.contract_no, ''), o.remark, '') AS order_name
+        FROM ct_gm.t_od_order o
+        LEFT JOIN ct_gm.t_sys_unit u ON u.unit_id = o.unit_id AND u.is_del = 0
+        WHERE o.is_del = 0
+          AND o.review_result = 1
+          AND o.status IN (20, 30, 40, 50)
+        <if test="customerKeyword != null and customerKeyword != ''">
+            AND u.unit_name LIKE CONCAT('%', #{customerKeyword}, '%')
+        </if>
+        <if test="orderNoKeyword != null and orderNoKeyword != ''">
+            AND o.order_no LIKE CONCAT('%', #{orderNoKeyword}, '%')
+        </if>
+        <if test="orderNameKeyword != null and orderNameKeyword != ''">
+            AND (o.contract_no LIKE CONCAT('%', #{orderNameKeyword}, '%')
+                 OR o.remark LIKE CONCAT('%', #{orderNameKeyword}, '%'))
+        </if>
+        ORDER BY o.created_at DESC
+        LIMIT 200
+    </select>
+
     <!-- 用途：订单分页列表，支持关键字（订单号/合同号/客户单位名称三路前后模糊）、单位、业务员、状态、
          部门、计划交期区间筛选，并按登录人的数据范围（scope）过滤，按创建时间倒序。 -->
     <select id="pageOrders" resultType="com.chengtai.fashionmgmt.module.od.entity.OdOrder">
@@ -322,31 +348,31 @@ UPDATE ct_gm.t_od_order
         <include refid="OrderColumns"/>
         FROM ct_gm.t_od_order o
         WHERE o.is_del = 0
-        <if test="keyword != null and keyword != ''">
-            AND (o.order_no LIKE CONCAT('%', #{keyword}, '%')
-                OR o.contract_no LIKE CONCAT('%', #{keyword}, '%')
+        <if test="query.keyword != null and query.keyword != ''">
+            AND (o.order_no LIKE CONCAT('%', #{query.keyword}, '%')
+                OR o.contract_no LIKE CONCAT('%', #{query.keyword}, '%')
                 OR o.unit_id IN (SELECT u.unit_id
                                  FROM ct_gm.t_sys_unit u
-                                 WHERE u.unit_name LIKE CONCAT('%', #{keyword}, '%')
+                                 WHERE u.unit_name LIKE CONCAT('%', #{query.keyword}, '%')
                                    AND u.is_del = 0))
         </if>
-        <if test="unitId != null">
-            AND o.unit_id = #{unitId}
+        <if test="query.unitId != null">
+            AND o.unit_id = #{query.unitId}
         </if>
-        <if test="salesmanId != null">
-            AND o.salesman_id = #{salesmanId}
+        <if test="query.salesmanId != null">
+            AND o.salesman_id = #{query.salesmanId}
         </if>
-        <if test="status != null">
-            AND o.status = #{status}
+        <if test="query.status != null">
+            AND o.status = #{query.status}
         </if>
-        <if test="deptId != null">
-            AND o.dept_id = #{deptId}
+        <if test="query.deptId != null">
+            AND o.dept_id = #{query.deptId}
         </if>
-        <if test="deliveryStart != null and deliveryStart != ''">
-            AND o.delivery_date_plan &gt;= #{deliveryStart}
+        <if test="query.deliveryStart != null and query.deliveryStart != ''">
+            AND o.delivery_date_plan &gt;= #{query.deliveryStart}
         </if>
-        <if test="deliveryEnd != null and deliveryEnd != ''">
-            AND o.delivery_date_plan &lt;= #{deliveryEnd}
+        <if test="query.deliveryEnd != null and query.deliveryEnd != ''">
+            AND o.delivery_date_plan &lt;= #{query.deliveryEnd}
         </if>
         <include refid="com.chengtai.fashionmgmt.common.DataScopeSql.Filter"/>
         ORDER BY o.created_at DESC

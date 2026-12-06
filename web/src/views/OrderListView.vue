@@ -69,7 +69,7 @@
         </el-table-column>
 
         <el-table-column prop="delayDays" label="逾期天数" width="95" />
-        <el-table-column label="操作" fixed="right" width="390" align="center">
+        <el-table-column label="操作" fixed="right" width="240" align="center">
           <template #default="{ row }">
             <!-- 按钮何时出现由 config/flowRules.js 的 ORDER 规则决定，页面只负责动作实现 -->
             <el-button

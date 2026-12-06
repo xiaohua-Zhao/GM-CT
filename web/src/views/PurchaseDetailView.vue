@@ -21,15 +21,18 @@
             <el-input v-model="order.poNo" disabled class="auto-code-input" placeholder="由系统自动生成" />
           </el-form-item>
           <el-form-item label="供应商" prop="supplierId">
-            <el-select v-model="order.supplierId" filterable style="width:100%">
-              <el-option v-for="item in supplierOptions" :key="item.id" :label="optionLabel('suppliers',item)"
-                         :value="item.id"/>
-            </el-select>
+            <div class="picker-field">
+              <el-input :model-value="supplierDisplay" disabled placeholder="请选择启用供应商" />
+              <el-button @click="openSupplierPicker">选择</el-button>
+            </div>
           </el-form-item>
-          <el-form-item label="关联销售单">
-            <el-select v-model="order.orderId" filterable clearable style="width:100%">
-              <el-option v-for="item in salesOrders" :key="item.id" :label="item.orderNo" :value="item.id"/>
-            </el-select>
+          <el-form-item label="供应商联系人"><el-input :model-value="supplierContact || '—'" disabled /></el-form-item>
+          <el-form-item label="供应商电话"><el-input :model-value="supplierPhone || '—'" disabled /></el-form-item>
+          <el-form-item label="关联订单">
+            <div class="picker-field">
+              <el-input :model-value="orderDisplay" disabled placeholder="请选择可做的未投产订单" />
+              <el-button @click="openOrderPicker">选择</el-button>
+            </div>
           </el-form-item>
           <el-form-item label="归属部门">
             <el-select v-model="order.deptId" filterable style="width:100%">
@@ -183,6 +186,49 @@
       </el-table>
     </section>
 
+    <el-dialog v-model="supplierDialog" title="选择供应商" width="900px" destroy-on-close>
+      <div class="picker-toolbar">
+        <el-input v-model="supplierNameKeyword" clearable placeholder="供应商名称模糊查询" style="width:240px" />
+        <el-input v-model="supplierCodeKeyword" clearable placeholder="供应商编码模糊查询" style="width:240px" />
+        <span class="picker-tip">仅显示状态为启用的供应商</span>
+      </div>
+      <el-table :data="filteredSuppliers" height="380" border highlight-current-row
+                @current-change="supplierPicked = $event">
+        <el-table-column prop="supCode" label="供应商编码" width="140" />
+        <el-table-column prop="supName" label="供应商名称" min-width="200" />
+        <el-table-column prop="contact" label="联系人" width="130" />
+        <el-table-column prop="phone" label="联系电话" width="150" />
+      </el-table>
+      <template #footer>
+        <el-button @click="supplierDialog=false">取消</el-button>
+        <el-button type="primary" :disabled="!supplierPicked" @click="confirmSupplier">确定选择</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="orderDialog" title="选择关联订单" width="1000px" destroy-on-close>
+      <div class="picker-toolbar">
+        <el-input v-model="orderFilters.customerKeyword" clearable placeholder="客户名称模糊查询" style="width:210px" />
+        <el-input v-model="orderFilters.orderNoKeyword" clearable placeholder="订单编码模糊查询" style="width:190px" />
+        <el-input v-model="orderFilters.orderNameKeyword" clearable placeholder="订单名称模糊查询" style="width:190px" />
+        <el-button type="primary" plain @click="loadEligibleOrders">查询</el-button>
+        <el-button @click="resetOrderFilters">重置</el-button>
+      </div>
+      <el-table v-loading="orderLoading" :data="eligibleOrders" height="380" border highlight-current-row
+                @current-change="orderPicked = $event">
+        <el-table-column prop="orderNo" label="订单编码" width="155" />
+        <el-table-column label="订单名称" min-width="170"><template #default="{ row }">{{ orderNameText(row) }}</template></el-table-column>
+        <el-table-column label="客户" min-width="160"><template #default="{ row }">{{ orderCustomer(row) }}</template></el-table-column>
+        <el-table-column label="评审" width="90"><template #default="{ row }">{{ optionText(orderReviewOptions, row.reviewResult) }}</template></el-table-column>
+        <el-table-column label="订单状态" width="120"><template #default="{ row }">{{ optionText(orderStatusOptions, row.status) }}</template></el-table-column>
+        <el-table-column prop="orderDate" label="下单日期" width="110" />
+      </el-table>
+      <template #footer>
+        <el-button @click="orderDialog=false">取消</el-button>
+        <el-button @click="clearRelatedOrder">清空关联</el-button>
+        <el-button type="primary" :disabled="!orderPicked" @click="confirmOrder">确定选择</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="itemDialog" :title="itemEditingId?'编辑采购明细':'新增采购明细'" width="760px" destroy-on-close>
       <el-form :model="itemForm" label-position="left" label-width="100px">
         <div class="grid2">
@@ -268,8 +314,13 @@ import {useRoute, useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {loadLookupData, lookupDefinitions} from '../api/lookups'
 import {dictOptions, enumOptions} from '../utils/options'
+import {getStoredUser} from '../utils/auth'
+import {getOrderFlow} from '../api/orderDetail'
 import {
   getPurchaseOrder,
+  getEligiblePurchaseOrders,
+  getEnabledSuppliers,
+  getSupplier,
   updatePurchaseOrder,
   getPurchaseItems,
   createPurchaseItem,
@@ -284,7 +335,12 @@ import {
 
 const route = useRoute(), router = useRouter(), loading = ref(false), saving = ref(false), formRef = ref(null)
 const order = reactive({}), items = ref([]), plans = ref([]), invoices = ref([]), supplierOptions = ref([]),
-    staffOptions = ref([]), deptOptions = ref([]), materialOptions = ref([]), salesOrders = ref([])
+    staffOptions = ref([]), deptOptions = ref([]), unitOptions = ref([]), materialOptions = ref([])
+const supplierDialog = ref(false), supplierPicked = ref(null), currentSupplier = ref(null),
+    supplierNameKeyword = ref(''), supplierCodeKeyword = ref('')
+const orderDialog = ref(false), orderPicked = ref(null), currentOrder = ref(null), orderLoading = ref(false),
+    eligibleOrders = ref([])
+const orderFilters = reactive({customerKeyword: '', orderNoKeyword: '', orderNameKeyword: ''})
 const itemDialog = ref(false), planDialog = ref(false), itemEditingId = ref(null), planEditingId = ref(null),
     itemForm = reactive({}), planForm = reactive({})
 const purchaseTypeOptions = computed(() => dictOptions('PURCHASE_TYPE'))
@@ -293,6 +349,25 @@ const planNodeOptions = computed(() => dictOptions('FIN_PLAN_NODE'))
 const planStatusOptions = computed(() => enumOptions('FIN_PLAN_STATUS'))
 const invoiceTypeOptions = computed(() => dictOptions('INVOICE_TYPE'))
 const invoiceStatusOptions = computed(() => enumOptions('FIN_INVOICE_STATUS'))
+const orderStatusOptions = computed(() => enumOptions('ORDER_STATUS'))
+const orderReviewOptions = computed(() => enumOptions('ORDER_REVIEW'))
+const filteredSuppliers = computed(() => {
+  const name = String(supplierNameKeyword.value || '').trim().toLowerCase()
+  const code = String(supplierCodeKeyword.value || '').trim().toLowerCase()
+  return supplierOptions.value.filter(item =>
+    (!name || String(item.supName || '').toLowerCase().includes(name)) &&
+    (!code || String(item.supCode || '').toLowerCase().includes(code)))
+})
+const supplierDisplay = computed(() => {
+  const item = currentSupplier.value || supplierOptions.value.find(row => Number(row.id) === Number(order.supplierId))
+  return item ? [item.supCode, item.supName].filter(Boolean).join(' ') : ''
+})
+const supplierContact = computed(() => currentSupplier.value?.contact || '')
+const supplierPhone = computed(() => currentSupplier.value?.phone || '')
+const orderDisplay = computed(() => {
+  if (!currentOrder.value) return order.orderId ? '订单 #' + order.orderId : ''
+  return [currentOrder.value.orderNo, orderCustomer(currentOrder.value)].filter(Boolean).join(' · ')
+})
 const rules = {
   poNo: [{required: true, message: '请输入采购单号', trigger: 'blur'}],
   supplierId: [{required: true, message: '请选择供应商', trigger: 'change'}],
@@ -319,22 +394,105 @@ async function loadAll() {
   loading.value = true;
   try {
     const id = route.params.id;
-    const [o, i, p, v, sup, staff, dept, mat, orders] = await Promise.all([getPurchaseOrder(id), getPurchaseItems(id), getPurchasePlans(id), getPurchaseInvoices(id), loadLookupData('suppliers'), loadLookupData('staffs'), loadLookupData('depts'), loadLookupData('materials'), loadLookupData('orders')]);
+    const [o, i, p, v, supResponse, staff, dept, units, mat] = await Promise.all([
+      getPurchaseOrder(id), getPurchaseItems(id), getPurchasePlans(id), getPurchaseInvoices(id),
+      getEnabledSuppliers(), loadLookupData('staffs'), loadLookupData('depts'),
+      loadLookupData('units'), loadLookupData('materials')
+    ]);
     Object.keys(order).forEach(k => delete order[k]);
     Object.assign(order, o.data.data || {});
     items.value = i.data.data || [];
     plans.value = p.data.data || [];
     invoices.value = v.data.data || [];
-    supplierOptions.value = sup;
+    supplierOptions.value = supResponse.data?.data || [];
     staffOptions.value = staff;
     deptOptions.value = dept;
+    unitOptions.value = units;
     materialOptions.value = mat;
-    salesOrders.value = orders
+
+    const user = getStoredUser() || {};
+    if (!order.deptId) order.deptId = user.deptId ?? null;
+    if (!order.buyerId) order.buyerId = user.id ?? null;
+
+    currentSupplier.value = supplierOptions.value.find(item => Number(item.id) === Number(order.supplierId)) || null;
+    if (order.supplierId && !currentSupplier.value) {
+      try { currentSupplier.value = (await getSupplier(order.supplierId)).data?.data || null } catch {}
+    }
+    await loadEligibleOrders();
+    currentOrder.value = eligibleOrders.value.find(item => Number(item.id) === Number(order.orderId)) || null;
+    if (order.orderId && !currentOrder.value) {
+      try {
+        const response = await getOrderFlow(order.orderId)
+        const found = response.data?.data?.order
+        if (found) {
+          currentOrder.value = {
+            ...found,
+            unitCode: unitOptions.value.find(unit => Number(unit.id) === Number(found.unitId))?.unitCode || '',
+            unitName: unitOptions.value.find(unit => Number(unit.id) === Number(found.unitId))?.unitName || ''
+          }
+        }
+      } catch {}
+    }
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || e?.message || '加载采购详情失败')
   } finally {
     loading.value = false
   }
+}
+
+// 打开供应商弹框，只展示启用供应商。
+function openSupplierPicker() {
+  supplierNameKeyword.value = ''
+  supplierCodeKeyword.value = ''
+  supplierPicked.value = currentSupplier.value
+  supplierDialog.value = true
+}
+function confirmSupplier() {
+  if (!supplierPicked.value) return ElMessage.warning('请选择供应商')
+  order.supplierId = supplierPicked.value.id
+  currentSupplier.value = supplierPicked.value
+  supplierDialog.value = false
+}
+
+// 关联订单弹框：评审可做且状态在生产中之前。
+async function loadEligibleOrders() {
+  orderLoading.value = true
+  try {
+    const response = await getEligiblePurchaseOrders({...orderFilters})
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '查询可关联订单失败')
+    eligibleOrders.value = response.data?.data || []
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e?.message || '查询可关联订单失败')
+  } finally {
+    orderLoading.value = false
+  }
+}
+function openOrderPicker() {
+  orderPicked.value = currentOrder.value
+  orderDialog.value = true
+  loadEligibleOrders()
+}
+function resetOrderFilters() {
+  Object.assign(orderFilters, {customerKeyword: '', orderNoKeyword: '', orderNameKeyword: ''})
+  loadEligibleOrders()
+}
+function confirmOrder() {
+  if (!orderPicked.value) return ElMessage.warning('请选择关联订单')
+  order.orderId = orderPicked.value.id
+  currentOrder.value = orderPicked.value
+  orderDialog.value = false
+}
+function clearRelatedOrder() {
+  order.orderId = null
+  currentOrder.value = null
+  orderPicked.value = null
+  orderDialog.value = false
+}
+function orderCustomer(row) {
+  return row?.unitName || unitOptions.value.find(unit => Number(unit.id) === Number(row?.unitId))?.unitName || '—'
+}
+function orderNameText(row) {
+  return row?.orderName || row?.contractNo || row?.remark || '—'
 }
 
 // 校验并保存当前采购订单基础信息。
@@ -559,6 +717,11 @@ onMounted(loadAll)
 .grid3 :deep(.el-form-item__label), .grid2 :deep(.el-form-item__label) {
   justify-content: flex-start
 }
+
+.picker-field { display:flex; gap:8px; width:100% }
+.picker-field .el-input { flex:1 }
+.picker-toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px }
+.picker-tip { color:#909399; font-size:12px }
 
 @media (max-width: 1050px) {
   .grid3 {

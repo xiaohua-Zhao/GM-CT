@@ -46,6 +46,7 @@ import { createOne } from '../api/crud'
 import { loadLookupData,lookupDefinitions } from '../api/lookups'
 import { createPurchaseItem,createPurchasePlan } from '../api/purchaseDetail'
 import { dictOptions, enumOptions } from '../utils/options'
+import { getStoredUser } from '../utils/auth'
 const router=useRouter(),loading=ref(false),saving=ref(false),formRef=ref(null)
 const supplierOptions=ref([]),staffOptions=ref([]),deptOptions=ref([]),materialOptions=ref([]),salesOrders=ref([]),draftItems=ref([]),draftPlans=ref([])
 const itemDialog=ref(false),planDialog=ref(false),itemEditingKey=ref(null),planEditingKey=ref(null),itemForm=reactive({}),planForm=reactive({});let seq=1
@@ -63,7 +64,7 @@ const optionLabel=(k,i)=>lookupDefinitions[k].label(i);const optionText=(opts,v)
 const materialLabel=id=>{const x=materialOptions.value.find(i=>Number(i.id)===Number(id));return x?optionLabel('materials',x):'—'}
 // 格式化供应商下拉选项显示文本。
 const supplierLabel=id=>{const x=supplierOptions.value.find(i=>Number(i.id)===Number(id));return x?optionLabel('suppliers',x):''}
-onMounted(async()=>{loading.value=true;try{const [sup,staff,dept,mat,orders]=await Promise.all([loadLookupData('suppliers'),loadLookupData('staffs'),loadLookupData('depts'),loadLookupData('materials'),loadLookupData('orders')]);supplierOptions.value=sup;staffOptions.value=staff;deptOptions.value=dept;materialOptions.value=mat;salesOrders.value=orders}catch(e){ElMessage.error(e?.message||'加载关联数据失败')}finally{loading.value=false}})
+onMounted(async()=>{loading.value=true;try{const [sup,staff,dept,mat,orders]=await Promise.all([loadLookupData('suppliers'),loadLookupData('staffs'),loadLookupData('depts'),loadLookupData('materials'),loadLookupData('orders')]);supplierOptions.value=sup;staffOptions.value=staff;deptOptions.value=dept;materialOptions.value=mat;salesOrders.value=orders;const user=getStoredUser()||{};if(!form.deptId)form.deptId=user.deptId??null;if(!form.buyerId)form.buyerId=user.id??null}catch(e){ElMessage.error(e?.message||'加载关联数据失败')}finally{loading.value=false}})
 // 打开新增订单明细对话框并初始化空白表单。
 function openItemCreate(){itemEditingKey.value=null;Object.keys(itemForm).forEach(k=>delete itemForm[k]);Object.assign(itemForm,{_key:'item-'+seq++,materialId:null,part:'整件',unit:'米',qty:0,price:0,amount:0,qtyReceived:0,arriveDate:'',remark:''});itemDialog.value=true}
 // 打开明细编辑对话框并回填当前行数据。

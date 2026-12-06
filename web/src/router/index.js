@@ -52,6 +52,7 @@ const routes = [
   { path: '/warehouse', name: 'warehouse', component: WorkspaceView, props: { workspace: 'warehouse' }, meta: { title: '仓库管理' } },
   { path: '/equipment', name: 'equipment', component: WorkspaceView, props: { workspace: 'equipment' }, meta: { title: '设备管理' } },
   { path: '/basic', name: 'basic', component: WorkspaceView, props: { workspace: 'basic' }, meta: { title: '基础信息管理' } },
+  { path: '/basic/commons', name: 'basic-commons', component: ModuleView, props: { workspace: 'basic', configKey: 'commons' }, meta: { title: '公共信息' } },
   { path: '/styles/new', name: 'style-create', component: StyleDetailView, meta: { title: '新增款式' } },
   { path: '/styles/:id', name: 'style-detail', component: StyleDetailView, meta: { title: '款式详情' } },
   { path: '/organization', name: 'organization', component: WorkspaceView, props: { workspace: 'organization' }, meta: { title: '员工与组织' } },

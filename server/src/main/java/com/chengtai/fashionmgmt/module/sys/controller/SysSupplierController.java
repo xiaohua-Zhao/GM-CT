@@ -2,12 +2,17 @@ package com.chengtai.fashionmgmt.module.sys.controller;
 
 import com.chengtai.fashionmgmt.common.CodeAwareCrudController;
 import com.chengtai.fashionmgmt.common.BaseService;
+import com.chengtai.fashionmgmt.common.Result;
 import com.chengtai.fashionmgmt.module.sys.entity.SysSupplier;
 import com.chengtai.fashionmgmt.module.sys.service.SysSupplierService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /** 供应商管理接口，调用链：Controller -> Service -> Mapper -> t_sys_supplier。 */
 @Tag(name = "供应商管理")
@@ -16,6 +21,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class SysSupplierController extends CodeAwareCrudController<SysSupplier> {
     private final SysSupplierService service;
+
+    /** 采购供应商弹框：只返回启用供应商，名称和编码分别模糊过滤。 */
+    @GetMapping("/enabled")
+    public Result<List<SysSupplier>> enabled(@RequestParam(required = false) String nameKeyword,
+                                             @RequestParam(required = false) String codeKeyword) {
+        return Result.success(service.listEnabled(nameKeyword, codeKeyword));
+    }
 
     /**
      * 返回供应商模块使用的自动编码业务类型。
