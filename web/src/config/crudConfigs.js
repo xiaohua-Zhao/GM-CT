@@ -113,14 +113,16 @@ export const crudConfigs = [
     columns: [
       { prop: 'supCode', label: '供应商编码', width: 130 }, { prop: 'supName', label: '供应商名称', width: 180 },
       { prop: 'category', label: '合作品类', width: 120 }, { prop: 'contact', label: '联系人', width: 110 },
-      { prop: 'phone', label: '电话', width: 140 }, { prop: 'score', label: '评分', width: 90 }, ...commonColumns
+      { prop: 'phone', label: '电话', width: 140 }, { prop: 'address', label: '送货/开票地址', minWidth: 180 },
+      { prop: 'score', label: '评分', width: 90 }, ...commonColumns
     ],
     fields: [
       { prop: 'supCode', label: '供应商编码', type: 'input', required: true },
       { prop: 'supName', label: '供应商名称', type: 'input', required: true },
       { prop: 'shortName', label: '简称', type: 'input' }, { prop: 'category', label: '合作品类', type: 'input' },
       { prop: 'grade', label: '等级', type: 'input' }, { prop: 'contact', label: '联系人', type: 'input' },
-      { prop: 'phone', label: '电话', type: 'input' }, { prop: 'taxNo', label: '税号', type: 'input' },
+      { prop: 'phone', label: '电话', type: 'input' }, { prop: 'address', label: '送货/开票地址', type: 'input' },
+      { prop: 'taxNo', label: '税号', type: 'input' },
       { prop: 'settleType', label: '结算方式', type: 'input' }, { prop: 'creditDays', label: '账期天数', type: 'number' },
       { prop: 'payMethod', label: '付款方式', type: 'input' }, { prop: 'score', label: '评分', type: 'input' },
       { prop: 'startDate', label: '开始日期', type: 'input' }, { prop: 'status', label: '状态', type: 'select', options: 'ENUM:SUPPLIER_STATUS', default: 1 },

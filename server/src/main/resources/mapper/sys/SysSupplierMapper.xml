@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.sys.mapper.SysSupplierMapper">
+    <!-- 采购供应商弹框：只查询启用供应商，名称和编码分别模糊匹配。 -->
+    <select id="listEnabled" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysSupplier">
+        SELECT s.supplier_id AS id,
+               s.dept_id,
+               s.sup_code,
+               s.sup_name,
+               s.short_name,
+               s.category,
+               s.grade,
+               s.contact,
+               s.phone,
+               s.address,
+               s.tax_no,
+               s.settle_type,
+               s.credit_days,
+               s.pay_method,
+               s.score,
+               s.start_date,
+               s.status,
+               s.remark,
+               s.created_at,
+               s.updated_at
+        FROM ct_gm.t_sys_supplier s
+        WHERE s.is_del = 0
+          AND s.status = 1
+        <if test="nameKeyword != null and nameKeyword != ''">
+            AND s.sup_name LIKE CONCAT('%', #{nameKeyword}, '%')
+        </if>
+        <if test="codeKeyword != null and codeKeyword != ''">
+            AND s.sup_code LIKE CONCAT('%', #{codeKeyword}, '%')
+        </if>
+        ORDER BY s.sup_code ASC, s.supplier_id ASC
+        LIMIT 500
+    </select>
+</mapper>

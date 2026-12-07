@@ -9,13 +9,14 @@
     -->
     <!-- 用途：新增采购订单主表；po_no 由后台编码生成，数量金额先落初始值再由明细重算。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
-        INSERT INTO ct_gm.t_pu_order(dept_id, po_no, order_id, prod_plan_id, supplier_id, po_type, po_date,
+        INSERT INTO ct_gm.t_pu_order(dept_id, po_no, order_id, prod_plan_id, source_type, supplier_id, po_type, po_date,
                                      expect_arrive_date, qty_total, amount, tax_rate, amount_tax, qty_received, status,
-                                     stock_in_no, buyer_id, remark, created_at, updated_at, created_by, is_del)
-        VALUES (#{entity.deptId}, #{entity.poNo}, #{entity.orderId}, #{entity.prodPlanId}, #{entity.supplierId},
-                #{entity.poType}, #{entity.poDate}, #{entity.expectArriveDate}, #{entity.qtyTotal}, #{entity.amount},
-                #{entity.taxRate}, #{entity.amountTax}, #{entity.qtyReceived}, #{entity.status}, #{entity.stockInNo},
-                #{entity.buyerId}, #{entity.remark}, NOW(), NOW(), #{createdBy}, 0)
+                                     stock_in_no, buyer_id, currency, audit_by, audit_time, remark, created_at, updated_at, created_by, is_del)
+        VALUES (#{entity.deptId}, #{entity.poNo}, #{entity.orderId}, #{entity.prodPlanId}, #{entity.sourceType},
+                #{entity.supplierId}, #{entity.poType}, #{entity.poDate}, #{entity.expectArriveDate}, #{entity.qtyTotal},
+                #{entity.amount}, #{entity.taxRate}, #{entity.amountTax}, #{entity.qtyReceived}, #{entity.status},
+                #{entity.stockInNo}, #{entity.buyerId}, #{entity.currency}, #{entity.auditBy}, #{entity.auditTime},
+                #{entity.remark}, NOW(), NOW(), #{createdBy}, 0)
     </insert>
     <!-- 用途：覆盖更新采购订单业务字段（不含 po_no）。 -->
     <update id="updateBusiness">
@@ -23,6 +24,7 @@
         SET dept_id=#{entity.deptId},
             order_id=#{entity.orderId},
             prod_plan_id=#{entity.prodPlanId},
+            source_type=#{entity.sourceType},
             supplier_id=#{entity.supplierId},
             po_type=#{entity.poType},
             po_date=#{entity.poDate},
@@ -35,6 +37,7 @@
             status=#{entity.status},
             stock_in_no=#{entity.stockInNo},
             buyer_id=#{entity.buyerId},
+            currency=#{entity.currency},
             remark=#{entity.remark},
             updated_at=NOW()
         WHERE po_id = #{entity.id}

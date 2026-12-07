@@ -22,6 +22,7 @@ public class PuOrder extends BaseEntity {
     private String poNo; // 采购单号
     private Long orderId; // 关联订单ID
     private Long prodPlanId; // 关联生产计划ID
+    private Integer sourceType; // 需求来源：1订单采购 2计划补料 3备货
     private Long supplierId; // 供应商ID
     private Integer poType; // 采购类型
     private String poDate; // 采购日期
@@ -34,5 +35,8 @@ public class PuOrder extends BaseEntity {
     private Integer status; // 采购状态
     private String stockInNo; // 汇总入库单号
     private Long buyerId; // 采购员ID
+    private String currency = "CNY"; // 币种
+    private Long auditBy; // 审核人
+    private String auditTime; // 审核时间
     private String remark; // 备注
 }

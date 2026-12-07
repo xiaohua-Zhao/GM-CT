@@ -158,6 +158,7 @@ public class PuReceiptService extends AbstractBaseService<PuReceiptMapper, PuRec
             if (poItem != null) {
                 poItem.setQtyReceived(value(poItem.getQtyReceived()).add(value(item.getQty())));
                 poItem.setArriveDate(receipt.getReceiptDate());
+                if (StringUtils.hasText(item.getBatchNo())) poItem.setBatchNo(item.getBatchNo());
                 poItemMapper.updateById(poItem);
             }
         }

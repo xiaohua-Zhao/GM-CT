@@ -24,6 +24,7 @@ public class SysSupplier extends BaseEntity {
     private String grade; // 等级
     private String contact; // 联系人
     private String phone; // 电话
+    private String address; // 送货/开票地址
     private String taxNo; // 税号
     private String settleType; // 结算方式
     private Integer creditDays; // 账期天数
