@@ -261,9 +261,10 @@ const businessConfigs = [
     key: 'purchase-orders', path: '/purchase-orders', title: '采购订单', api: '/pu/orders', keywordField: 'poNo', autoCodeField: 'poNo', codeBizType: 'PURCHASE',
     createMode: 'page', createPath: '/purchases/new', createLabel: '新增采购订单', detailPath: '/purchases/:id', hideEdit: true,
     description: '维护采购供应商、采购类型、金额和到货进度',
-    lookupKeys: ['suppliers', 'staffs', 'depts', 'orders'],
+    lookupKeys: ['suppliers', 'staffs', 'depts', 'orders', 'prodPlans'],
     columns: [
       { prop: 'poNo', label: '采购单号', width: 150 }, { prop: 'supplierId', label: '供应商', width: 160, type: 'lookup', lookup: 'suppliers' },
+      { prop: 'sourceType', label: '需求来源', width: 100, type: 'option', options: 'ENUM:PURCHASE_SOURCE_TYPE' },
       { prop: 'orderId', label: '关联订单', width: 145, type: 'lookup', lookup: 'orders' },
       { prop: 'poType', label: '采购类型', width: 95, type: 'option', options: 'DICT:PURCHASE_TYPE' },
       { prop: 'poDate', label: '采购日期', width: 110 }, { prop: 'expectArriveDate', label: '预计到货', width: 110 },
@@ -271,11 +272,13 @@ const businessConfigs = [
       { prop: 'qtyReceived', label: '已到货', width: 90 },
       { prop: 'status', label: '状态', width: 100, type: 'option', options: 'ENUM:PURCHASE_STATUS' },
       { prop: 'buyerId', label: '采购员', width: 120, type: 'lookup', lookup: 'staffs' },
+      { prop: 'currency', label: '币种', width: 75 },
       { prop: 'updatedAt', label: '更新时间', width: 160, type: 'datetime' }
     ],
     fields: [
       { prop: 'poNo', label: '采购单号', type: 'input', required: true },
       { prop: 'supplierId', label: '供应商', type: 'number', required: true },
+      { prop: 'sourceType', label: '需求来源', type: 'select', options: 'ENUM:PURCHASE_SOURCE_TYPE', default: 1 },
       { prop: 'orderId', label: '关联订单', type: 'number' },
       { prop: 'prodPlanId', label: '关联生产计划', type: 'number' },
       { prop: 'deptId', label: '归属部门', type: 'number' },
@@ -290,6 +293,9 @@ const businessConfigs = [
       { prop: 'status', label: '采购状态', type: 'select', options: 'ENUM:PURCHASE_STATUS', default: 1 },
       { prop: 'stockInNo', label: '汇总入库单号', type: 'input' },
       { prop: 'buyerId', label: '采购员', type: 'number' },
+      { prop: 'currency', label: '币种', type: 'input', default: 'CNY' },
+      { prop: 'auditBy', label: '审核人', type: 'number' },
+      { prop: 'auditTime', label: '审核时间', type: 'input' },
       { prop: 'remark', label: '备注', type: 'textarea' }
     ]
   },
@@ -300,22 +306,31 @@ const businessConfigs = [
     columns: [
       { prop: 'poId', label: '采购单', width: 150, type: 'lookup', lookup: 'purchaseOrders' },
       { prop: 'materialId', label: '物料', width: 170, type: 'lookup', lookup: 'materials' },
+      { prop: 'materialCode', label: '材料编码', width: 120 }, { prop: 'materialName', label: '材料名称', minWidth: 150 },
+      { prop: 'spec', label: '规格', width: 100 }, { prop: 'color', label: '颜色', width: 90 },
       { prop: 'part', label: '使用部位', width: 105 }, { prop: 'unit', label: '单位', width: 70 },
       { prop: 'qty', label: '采购数量', width: 95 }, { prop: 'price', label: '单价', width: 100, type: 'money' },
-      { prop: 'amount', label: '金额', width: 110, type: 'money' }, { prop: 'qtyReceived', label: '已到货', width: 90 },
+      { prop: 'amount', label: '金额', width: 110, type: 'money' }, { prop: 'taxRate', label: '税率', width: 80 },
+      { prop: 'qtyReceived', label: '已到货', width: 90 }, { prop: 'batchNo', label: '批次/缸号', width: 110 },
       { prop: 'arriveDate', label: '到货日期', width: 110 }
     ],
     fields: [
       { prop: 'poId', label: '采购订单', type: 'number', required: true },
       { prop: 'materialId', label: '物料', type: 'number', required: true },
+      { prop: 'materialCode', label: '材料编码快照', type: 'input' },
+      { prop: 'materialName', label: '材料名称快照', type: 'input' },
+      { prop: 'spec', label: '规格快照', type: 'input' },
+      { prop: 'color', label: '颜色快照', type: 'input' },
       { prop: 'deptId', label: '归属部门', type: 'number' },
       { prop: 'part', label: '使用部位', type: 'input', default: '整件' },
       { prop: 'unit', label: '单位', type: 'input', default: '米' },
       { prop: 'qty', label: '采购数量', type: 'number', default: 0, precision: 2 },
       { prop: 'price', label: '采购单价', type: 'number', default: 0, precision: 4 },
       { prop: 'amount', label: '采购金额', type: 'number', default: 0, precision: 2 },
+      { prop: 'taxRate', label: '行税率', type: 'number', default: 0.13, precision: 4 },
       { prop: 'qtyReceived', label: '已到货数量', type: 'number', default: 0, precision: 2 },
       { prop: 'arriveDate', label: '到货日期', type: 'input' },
+      { prop: 'batchNo', label: '批次/缸号', type: 'input' },
       { prop: 'remark', label: '备注', type: 'textarea' }
     ]
   },
@@ -416,6 +431,7 @@ const columnOverrides = {
     { prop: 'category', label: '合作品类', width: 110 },
     { prop: 'contact', label: '联系人', width: 105 },
     { prop: 'phone', label: '电话', width: 130 },
+    { prop: 'address', label: '送货/开票地址', minWidth: 180 },
     { prop: 'creditDays', label: '账期(天)', width: 85 },
     statusColumn,
     updatedColumn

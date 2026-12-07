@@ -355,6 +355,26 @@ public final class BizEnums {
         }
     }
 
+    /** 采购需求来源。 */
+    public enum PurchaseSourceType implements CodeEnum {
+        ORDER(1, "订单采购"),
+        PLAN(2, "计划补料"),
+        STOCK(3, "备货");
+
+        private final int value;
+        private final String text;
+
+        PurchaseSourceType(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override public int code() { return value; }
+        @Override public String label() { return text; }
+        @Override public int getCode() { return value; }
+        @Override public String getLabel() { return text; }
+    }
+
     /** 采购订单状态。 */
     public enum PurchaseStatus implements CodeEnum {
         WAIT_AUDIT(1, "待审"),

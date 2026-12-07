@@ -14,13 +14,19 @@
         pi.dept_id,
         pi.po_id,
         pi.material_id,
+        pi.material_code,
+        pi.material_name,
+        pi.spec,
+        pi.color,
         pi.part,
         pi.unit,
         pi.qty,
         pi.price,
         pi.amount,
+        pi.tax_rate,
         pi.qty_received,
         pi.arrive_date,
+        pi.batch_no,
         pi.remark,
         pi.created_at,
         pi.updated_at
@@ -39,28 +45,43 @@
     <!-- 用途：新增采购明细（材料、部位、单位、数量、单价、金额）。 -->
     <insert id="insertBusiness" useGeneratedKeys="true"
             keyProperty="entity.id">
-        INSERT INTO ct_gm.t_pu_order_item(dept_id, po_id, material_id, part, unit, qty,
-                                          price, amount, qty_received, arrive_date, remark,
-                                          created_at, updated_at, created_by, is_del)
-        VALUES (#{entity.deptId}, #{entity.poId}, #{entity.materialId}, #{entity.part},
-                #{entity.unit}, #{entity.qty}, #{entity.price}, #{entity.amount},
-                #{entity.qtyReceived}, #{entity.arriveDate}, #{entity.remark}, NOW(), NOW(),
-                #{createdBy}, 0)
+        INSERT INTO ct_gm.t_pu_order_item(dept_id, po_id, material_id, material_code, material_name, spec, color,
+                                          part, unit, qty, price, amount, tax_rate, qty_received, arrive_date,
+                                          batch_no, remark, created_at, updated_at, created_by, is_del)
+        VALUES (#{entity.deptId}, #{entity.poId}, #{entity.materialId}, #{entity.materialCode}, #{entity.materialName},
+                #{entity.spec}, #{entity.color}, #{entity.part}, #{entity.unit}, #{entity.qty}, #{entity.price},
+                #{entity.amount}, #{entity.taxRate}, #{entity.qtyReceived}, #{entity.arriveDate},
+                #{entity.batchNo}, #{entity.remark}, NOW(), NOW(), #{createdBy}, 0)
     </insert>
     <!-- 用途：覆盖更新采购明细业务字段，收料进度 qty_received 也在此回写。 -->
     <update id="updateBusiness">
         UPDATE ct_gm.t_pu_order_item
         SET material_id=#{entity.materialId},
+            material_code=#{entity.materialCode},
+            material_name=#{entity.materialName},
+            spec=#{entity.spec},
+            color=#{entity.color},
             part=#{entity.part},
             unit=#{entity.unit},
             qty=#{entity.qty},
             price=#{entity.price},
             amount=#{entity.amount},
+            tax_rate=#{entity.taxRate},
             qty_received=#{entity.qtyReceived},
             arrive_date=#{entity.arriveDate},
+            batch_no=#{entity.batchNo},
             remark=#{entity.remark},
             updated_at=NOW()
         WHERE po_item_id = #{entity.id}
+          AND is_del = 0
+    </update>
+
+    <!-- 用途：逻辑删除未到货明细；已到货明细由业务层拦截。 -->
+    <update id="deleteBusiness">
+        UPDATE ct_gm.t_pu_order_item
+        SET is_del = 1,
+            updated_at = NOW()
+        WHERE po_item_id = #{id}
           AND is_del = 0
     </update>
 </mapper>

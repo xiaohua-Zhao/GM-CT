@@ -321,7 +321,12 @@ UPDATE ct_gm.t_od_order
         <include refid="OrderColumns"/>,
         u.unit_code AS unit_code,
         u.unit_name AS unit_name,
-        COALESCE(NULLIF(o.contract_no, ''), o.remark, '') AS order_name
+        COALESCE((
+            SELECT GROUP_CONCAT(DISTINCT oi.style_code ORDER BY oi.item_no SEPARATOR ',')
+            FROM ct_gm.t_od_order_item oi
+            WHERE oi.order_id = o.order_id
+              AND oi.is_del = 0
+        ), '') AS order_name
         FROM ct_gm.t_od_order o
         LEFT JOIN ct_gm.t_sys_unit u ON u.unit_id = o.unit_id AND u.is_del = 0
         WHERE o.is_del = 0
@@ -334,8 +339,13 @@ UPDATE ct_gm.t_od_order
             AND o.order_no LIKE CONCAT('%', #{orderNoKeyword}, '%')
         </if>
         <if test="orderNameKeyword != null and orderNameKeyword != ''">
-            AND (o.contract_no LIKE CONCAT('%', #{orderNameKeyword}, '%')
-                 OR o.remark LIKE CONCAT('%', #{orderNameKeyword}, '%'))
+            AND EXISTS (
+                SELECT 1
+                FROM ct_gm.t_od_order_item oi
+                WHERE oi.order_id = o.order_id
+                  AND oi.is_del = 0
+                  AND oi.style_code LIKE CONCAT('%', #{orderNameKeyword}, '%')
+            )
         </if>
         ORDER BY o.created_at DESC
         LIMIT 200

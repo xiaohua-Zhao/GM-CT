@@ -22,4 +22,7 @@ public interface PuOrderItemMapper extends BaseMapper<PuOrderItem> {
      * 执行采购明细自定义修改 SQL，并返回受影响行数。
      */
     int updateBusiness(@Param("entity") PuOrderItem entity);
+
+    /** 逻辑删除未到货采购明细。 */
+    int deleteBusiness(@Param("id") Long id);
 }
