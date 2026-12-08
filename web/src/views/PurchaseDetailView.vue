@@ -3,7 +3,7 @@
     <div class="page-heading">
       <div><p class="page-breadcrumb">采购管理 / 采购订单详情</p>
         <h1 class="page-title">{{ order.poNo || '采购订单详情' }}</h1>
-        <p class="page-desc">维护采购主单、采购明细、付款计划，并查看关联进项发票。</p></div>
+        <p class="page-desc">维护采购主单、采购明细和付款计划；实际付款进度由财务模块维护，本页只读展示。</p></div>
       <div class="page-actions">
         <el-button @click="router.push('/purchases')">返回采购列表</el-button>
         <el-button @click="loadAll">刷新</el-button>
@@ -148,10 +148,11 @@
     <section class="content-panel detail-section">
       <div class="section-heading">
         <div class="detail-title compact"><span>04</span>
-          <div><strong>付款计划</strong><small>按采购节点维护预付款、到货款和尾款</small></div>
+          <div><strong>付款计划</strong><small>计划只安排预付款、中间款、尾款等节点，不代表已经发生付款</small></div>
         </div>
         <el-button type="primary" plain @click="openPlanCreate">新增付款计划</el-button>
       </div>
+      <el-alert title="付款计划与实际付款相互独立；实际付款进度以财务模块的应付和付款流水为准。" type="info" show-icon :closable="false" style="margin-bottom:12px" />
       <el-table :data="plans" border empty-text="暂无付款计划">
         <el-table-column prop="planNo" label="计划单号" width="150"/>
         <el-table-column prop="seqNo" label="节点" width="70"/>
@@ -162,14 +163,7 @@
         <el-table-column label="计划金额" width="115">
           <template #default="{row}">{{ money(row.planAmount) }}</template>
         </el-table-column>
-        <el-table-column label="已付金额" width="115">
-          <template #default="{row}">{{ money(row.paidAmount) }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="100">
-          <template #default="{row}">
-            <el-tag :type="planStatusType(row.status)">{{ optionText(planStatusOptions, row.status) }}</el-tag>
-          </template>
-        </el-table-column>
+        <el-table-column prop="remark" label="备注" min-width="150" show-overflow-tooltip />
         <el-table-column label="操作" width="130">
           <template #default="{row}">
             <el-button link type="primary" @click="openPlanEdit(row)">编辑</el-button>
@@ -181,6 +175,43 @@
 
     <section class="content-panel detail-section">
       <div class="detail-title"><span>05</span>
+        <div><strong>付款进度（应付）</strong><small>财务模块生成并维护，采购详情只读展示</small></div>
+      </div>
+      <div class="finance-progress">
+        <div class="finance-progress-cards">
+          <div><span>应付总额</span><strong>{{ money(financeProgress.totalAmount) }}</strong></div>
+          <div><span>已付金额</span><strong>{{ money(financeProgress.settledAmount) }}</strong></div>
+          <div><span>未付金额</span><strong>{{ money(financeProgress.outstandingAmount) }}</strong></div>
+          <div><span>逾期未付</span><strong class="danger-text">{{ money(financeProgress.overdueAmount) }}</strong></div>
+        </div>
+        <div class="finance-progress-label">付款进度 {{ Number(financeProgress.progressRate || 0).toFixed(1) }}%</div>
+        <el-progress :percentage="Number(financeProgress.progressRate || 0)" :stroke-width="10" :status="Number(financeProgress.progressRate || 0) >= 100 ? 'success' : undefined" />
+      </div>
+      <div class="finance-progress-label"><strong>应付明细</strong></div>
+      <el-table :data="financeProgress.claimFlows || []" border empty-text="暂无财务应付数据">
+        <el-table-column prop="flowNo" label="应付单号" width="155"/>
+        <el-table-column prop="bizDate" label="业务日期" width="110"/>
+        <el-table-column prop="dueDate" label="到期日期" width="110"/>
+        <el-table-column prop="sourceNo" label="来源单号" width="150"/>
+        <el-table-column label="应付金额" width="115"><template #default="{row}">{{ money(row.amount) }}</template></el-table-column>
+        <el-table-column label="已付金额" width="115"><template #default="{row}">{{ money(row.settledAmount) }}</template></el-table-column>
+        <el-table-column label="未付金额" width="115"><template #default="{row}">{{ money(Number(row.amount || 0) - Number(row.settledAmount || 0)) }}</template></el-table-column>
+        <el-table-column label="结清状态" width="100"><template #default="{row}"><el-tag :type="planStatusType(row.settleStatus)">{{ optionText(planStatusOptions, row.settleStatus) }}</el-tag></template></el-table-column>
+        <el-table-column label="审核状态" width="100"><template #default="{row}"><el-tag :type="flowStatusType(row.status)">{{ optionText(flowStatusOptions, row.status) }}</el-tag></template></el-table-column>
+      </el-table>
+      <div class="finance-progress-label" style="margin-top:14px"><strong>实际付款流水</strong></div>
+      <el-table :data="financeProgress.actualFlows || []" border empty-text="暂无实际付款流水">
+        <el-table-column prop="flowNo" label="付款流水号" width="155"/>
+        <el-table-column prop="bizDate" label="付款日期" width="110"/>
+        <el-table-column prop="sourceNo" label="来源说明" min-width="150"/>
+        <el-table-column label="付款金额" width="115"><template #default="{row}">{{ money(row.amount) }}</template></el-table-column>
+        <el-table-column label="本次核销" width="115"><template #default="{row}">{{ money(row.settledAmount) }}</template></el-table-column>
+        <el-table-column label="审核状态" width="100"><template #default="{row}"><el-tag :type="flowStatusType(row.status)">{{ optionText(flowStatusOptions, row.status) }}</el-tag></template></el-table-column>
+      </el-table>
+    </section>
+
+    <section class="content-panel detail-section">
+      <div class="detail-title"><span>06</span>
         <div><strong>关联进项发票</strong><small>展示财务录入并关联到本采购单的发票</small></div>
       </div>
       <el-table :data="invoices" border empty-text="暂无关联发票">
@@ -260,11 +291,6 @@
           <el-form-item label="计划金额">
             <el-input-number v-model="planForm.planAmount" :min="0" :precision="2" style="width:100%"/>
           </el-form-item>
-          <el-form-item label="状态">
-            <el-select v-model="planForm.status" style="width:100%">
-              <el-option v-for="item in planStatusOptions" :key="item.value" :label="item.label" :value="item.value"/>
-            </el-select>
-          </el-form-item>
           <el-form-item label="备注" class="wide">
             <el-input v-model="planForm.remark" type="textarea" :rows="2"/>
           </el-form-item>
@@ -284,11 +310,13 @@ import {useRoute, useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {loadLookupData, lookupDefinitions} from '../api/lookups'
 import {dictOptions, enumOptions} from '../utils/options'
+import {FIN_FLOW_STATUS} from '../constants/business'
 import {getStoredUser} from '../utils/auth'
 import {getOrderFlow} from '../api/orderDetail'
 import LookupPickerDialog from '../components/LookupPickerDialog.vue'
 import {
   getPurchaseOrder,
+  getPurchaseFinanceProgress,
   getEligiblePurchaseOrders,
   getEnabledSuppliers,
   getSupplier,
@@ -305,7 +333,7 @@ import {
 } from '../api/purchaseDetail'
 
 const route = useRoute(), router = useRouter(), loading = ref(false), saving = ref(false), formRef = ref(null)
-const order = reactive({}), items = ref([]), plans = ref([]), invoices = ref([]), supplierOptions = ref([]),
+const order = reactive({}), items = ref([]), plans = ref([]), invoices = ref([]), financeProgress = ref(emptyFinanceProgress()), supplierOptions = ref([]),
     staffOptions = ref([]), deptOptions = ref([]), unitOptions = ref([]), materialOptions = ref([])
 const currentSupplier = ref(null)
 const currentOrder = ref(null), orderLoading = ref(false), eligibleOrders = ref([])
@@ -317,6 +345,7 @@ const purchaseTypeOptions = computed(() => dictOptions('PURCHASE_TYPE'))
 const purchaseStatusOptions = computed(() => enumOptions('PURCHASE_STATUS'))
 const planNodeOptions = computed(() => dictOptions('FIN_PLAN_NODE'))
 const planStatusOptions = computed(() => enumOptions('FIN_PLAN_STATUS'))
+const flowStatusOptions = computed(() => enumOptions('FIN_FLOW_STATUS'))
 const invoiceTypeOptions = computed(() => dictOptions('INVOICE_TYPE'))
 const invoiceStatusOptions = computed(() => enumOptions('FIN_INVOICE_STATUS'))
 const purchaseSourceOptions = computed(() => enumOptions('PURCHASE_SOURCE_TYPE'))
@@ -456,7 +485,10 @@ const rules = {
 const optionLabel = (k, i) => lookupDefinitions[k].label(i),
     optionText = (options, value) => (Array.isArray(options) ? options : (options?.value || [])).find(item => item.value === value)?.label || value,
     money = v => v == null ? '—' : '¥' + Number(v).toFixed(2),
-    planStatusType = v => ({0: 'info', 1: 'warning', 2: 'success', 3: 'danger'}[v] || 'info')
+    planStatusType = v => ({0: 'info', 1: 'warning', 2: 'success', 3: 'danger'}[v] || 'info'),
+    flowStatusType = v => Number(v) === FIN_FLOW_STATUS.AUDITED ? 'success' : Number(v) === FIN_FLOW_STATUS.VOID ? 'info' : 'warning'
+// 财务进度空数据默认值。
+function emptyFinanceProgress() { return { totalAmount: 0, settledAmount: 0, outstandingAmount: 0, overdueAmount: 0, progressRate: 0, claimFlows: [], actualFlows: [] } }
 // 格式化物料下拉选项显示文本。
 const materialLabel = id => {
   const x = materialOptions.value.find(i => Number(i.id) === Number(id));
@@ -480,8 +512,8 @@ async function loadAll() {
   loading.value = true;
   try {
     const id = route.params.id;
-    const [o, i, p, v, supResponse, staff, dept, units, mat, plans, orders] = await Promise.all([
-      getPurchaseOrder(id), getPurchaseItems(id), getPurchasePlans(id), getPurchaseInvoices(id),
+    const [o, i, p, fp, v, supResponse, staff, dept, units, mat, plans, orders] = await Promise.all([
+      getPurchaseOrder(id), getPurchaseItems(id), getPurchasePlans(id), getPurchaseFinanceProgress(id), getPurchaseInvoices(id),
       getEnabledSuppliers(), loadLookupData('staffs'), loadLookupData('depts'),
       loadLookupData('units'), loadLookupData('materials'), loadLookupData('prodPlans'), loadLookupData('orders')
     ]);
@@ -489,6 +521,7 @@ async function loadAll() {
     Object.assign(order, o.data.data || {});
     items.value = i.data.data || [];
     plans.value = p.data.data || [];
+    financeProgress.value = fp.data?.data || emptyFinanceProgress();
     invoices.value = v.data.data || [];
     supplierOptions.value = supResponse.data?.data || [];
     staffOptions.value = staff;
@@ -643,8 +676,6 @@ function openPlanCreate() {
     ratio: null,
     planDate: '',
     planAmount: 0,
-    paidAmount: 0,
-    status: 0,
     remark: ''
   });
   planDialog.value = true
@@ -773,6 +804,14 @@ onMounted(loadAll)
 .picker-field .el-input { flex:1 }
 .picker-toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px }
 .picker-tip { color:#909399; font-size:12px }
+.finance-progress{padding:12px 14px;margin-bottom:12px;background:#f7f9fc;border:1px solid #e8edf3;border-radius:8px}
+.finance-progress-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.finance-progress-cards>div{padding:10px 12px;background:#fff;border:1px solid #e8edf3;border-radius:6px}
+.finance-progress-cards span{display:block;color:#7a8ba0;font-size:12px;margin-bottom:4px}
+.finance-progress-cards strong{display:block;color:#1f3a5f;font-size:17px}
+.finance-progress-label{margin-bottom:6px;color:#52657c;font-size:13px}
+.danger-text{color:#c0392b!important}
+@media(max-width:900px){.finance-progress-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 @media (max-width: 1050px) {
   .grid3 {

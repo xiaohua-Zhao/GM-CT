@@ -9,7 +9,7 @@
     -->
     <!-- 用途：按幂等业务键取已生成的流水（唯一命中，等值匹配，不做模糊）。 -->
     <select id="findByBusinessKey" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
-        SELECT fin_flow_id, dept_id, flow_no, business_key, flow_type, partner_type, partner_id,
+        SELECT fin_flow_id AS id, dept_id, flow_no, business_key, flow_type, partner_type, partner_id,
                partner_name, source_type, source_id, source_no, biz_date, due_date, amount,
                settled_amount, settle_status, source_flow_id, fin_settle_id, fin_plan_id,
                account_id, pay_method, invoice_no, operator_id, status, remark,
@@ -19,5 +19,42 @@
           AND is_del = 0
         ORDER BY fin_flow_id DESC
         LIMIT 1
+    </select>
+
+    <!-- 用途：按订单/采购单来源查询应收或应付明细，排除逻辑删除和作废流水。 -->
+    <select id="listClaimFlows" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
+        SELECT fin_flow_id AS id, dept_id, flow_no, business_key, flow_type, partner_type, partner_id,
+               partner_name, source_type, source_id, source_no, biz_date, due_date, amount,
+               settled_amount, settle_status, source_flow_id, fin_settle_id, fin_plan_id,
+               account_id, pay_method, invoice_no, operator_id, status, remark,
+               created_at, updated_at, created_by, is_del
+        FROM ct_gm.t_fin_flow
+        WHERE flow_type = #{flowType}
+          AND source_type = #{sourceType}
+          AND source_id = #{sourceId}
+          AND status != 3
+          AND is_del = 0
+        ORDER BY biz_date DESC, fin_flow_id DESC
+    </select>
+
+    <!-- 用途：查询实际收款/付款流水，通过 source_flow_id 关联到指定订单/采购单的应收/应付。 -->
+    <select id="listActualFlows" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
+        SELECT actual.fin_flow_id AS id, actual.dept_id, actual.flow_no, actual.business_key, actual.flow_type,
+               actual.partner_type, actual.partner_id, actual.partner_name, actual.source_type,
+               actual.source_id, actual.source_no, actual.biz_date, actual.due_date, actual.amount,
+               actual.settled_amount, actual.settle_status, actual.source_flow_id, actual.fin_settle_id,
+               actual.fin_plan_id, actual.account_id, actual.pay_method, actual.invoice_no,
+               actual.operator_id, actual.status, actual.remark, actual.created_at, actual.updated_at,
+               actual.created_by, actual.is_del
+        FROM ct_gm.t_fin_flow actual
+        INNER JOIN ct_gm.t_fin_flow claim ON claim.fin_flow_id = actual.source_flow_id
+        WHERE actual.flow_type = #{actualFlowType}
+          AND actual.status != 3
+          AND actual.is_del = 0
+          AND claim.flow_type = #{claimFlowType}
+          AND claim.source_type = #{sourceType}
+          AND claim.source_id = #{sourceId}
+          AND claim.is_del = 0
+        ORDER BY actual.biz_date DESC, actual.fin_flow_id DESC
     </select>
 </mapper>

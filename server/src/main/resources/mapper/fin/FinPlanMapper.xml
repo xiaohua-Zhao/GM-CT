@@ -91,7 +91,7 @@ SELECT COUNT(1) FROM ct_gm.t_fin_plan WHERE plan_no=#{planNo} AND
     </select>
     <!-- 用途：按来源类型 + 来源单据 ID 取收付款计划，排除逻辑删除，按节点序号升序。 -->
     <select id="listBySource" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinPlan">
-        SELECT fin_plan_id, dept_id, plan_no, direction, source_type, source_id, source_no,
+        SELECT fin_plan_id AS id, dept_id, plan_no, direction, source_type, source_id, source_no,
                partner_type, partner_id, partner_code, partner_name, partner_phone, seq_no, node_type, ratio,
                plan_date, plan_amount, paid_amount, paid_date, status, remark,
                created_at, updated_at, created_by, is_del

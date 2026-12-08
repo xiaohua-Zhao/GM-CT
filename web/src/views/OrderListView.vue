@@ -10,10 +10,15 @@
     </div>
 
     <section class="content-panel filter-panel">
-      <el-input v-model="filters.keyword" clearable placeholder="订单号 / 客户名称 / 合同号" style="width:230px" @keyup.enter="search" />
-      <el-select v-model="filters.unitId" clearable filterable placeholder="客户单位" style="width:180px">
-        <el-option v-for="item in unitOptions" :key="item.id" :label="item.unitName" :value="item.id" />
-      </el-select>
+      <div class="filter-field">
+        <span class="filter-label">名称</span>
+        <el-input v-model="filters.keyword" clearable placeholder="订单号 / 名称 / 合同号" style="width:230px" @keyup.enter="search" />
+      </div>
+      <div class="filter-field">
+        <span class="filter-label">客户单位</span>
+        <el-input :model-value="unitDisplay" readonly clearable placeholder="请选择客户单位" style="width:180px" @click="openUnitPicker" @clear="clearUnit" />
+        <el-button @click="openUnitPicker">选择</el-button>
+      </div>
       <el-select v-model="filters.salesmanId" clearable filterable placeholder="业务员" style="width:170px">
         <el-option v-for="item in staffOptions" :key="item.id" :label="item.staffName + '（' + item.staffCode + '）'" :value="item.id" />
       </el-select>
@@ -28,6 +33,8 @@
       <el-button type="primary" plain @click="search">查询</el-button>
       <el-button @click="resetFilters">重置</el-button>
     </section>
+
+    <LookupPickerDialog v-model="unitDialog" title="选择客户单位" :rows="unitOptions" :columns="unitColumns" :filters="unitFilters" :selected-key="filters.unitId" @confirm="confirmUnit" />
 
     <section class="content-panel table-panel">
       <el-table v-loading="loading" :data="rows" border stripe row-key="id">
@@ -52,9 +59,6 @@
         </el-table-column>
         <el-table-column label="预计成本" width="115">
           <template #default="{ row }">{{ money(row.costPlan) }}</template>
-        </el-table-column>
-        <el-table-column label="毛利额" width="110">
-          <template #default="{ row }"><span :class="profitClass(row.grossProfit)">{{ money(row.grossProfit) }}</span></template>
         </el-table-column>
         <el-table-column label="毛利率" width="95">
           <template #default="{ row }"><span :class="profitClass(row.grossProfit)">{{ percent(row.grossMarginRate) }}</span></template>
@@ -120,10 +124,6 @@
       <template #footer><el-button @click="samplesVisible=false">取消</el-button><el-button type="primary" :loading="actionSaving" @click="submitSamples">生成样衣</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="planVisible" title="创建生产计划" width="520px" destroy-on-close>
-      <el-form label-width="100px"><el-form-item label="工序" required><el-select v-model="planForm.processId" filterable style="width:100%"><el-option v-for="item in processOptions" :key="item.id" :label="item.processCode + ' ' + item.processName" :value="item.id" /></el-select></el-form-item><el-form-item label="计划数量" required><el-input v-model="planForm.planQty" inputmode="decimal" /></el-form-item></el-form>
-      <template #footer><el-button @click="planVisible=false">取消</el-button><el-button type="primary" :loading="actionSaving" @click="submitPlan">保存计划</el-button></template>
-    </el-dialog>
   </section>
 </template>
 
@@ -131,12 +131,14 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { auditOrder, closeOrderFlow, createOrderProductionPlan, createOrderSamples, deleteOrder, getOrderFlow, getOrderList } from '../api/orderDetail'
+import { auditOrder, closeOrderFlow, createOrderSamples, deleteOrder, getOrderFlow, getOrderList } from '../api/orderDetail'
 import { loadLookupData } from '../api/lookups'
 import { dictOptions, enumOptions } from '../utils/options'
 import StatusTag from '../components/StatusTag.vue'
+import LookupPickerDialog from '../components/LookupPickerDialog.vue'
 import { actionsOf } from '../config/flowRules'
 import { AUDIT_RESULT, ORDER_STATUS } from '../constants/business'
+import { getStoredUser } from '../utils/auth'
 
 const router = useRouter()
 const loading = ref(false)
@@ -147,17 +149,42 @@ const size = ref(10)
 const unitOptions = ref([])
 const staffOptions = ref([])
 const deptOptions = ref([])
-const processOptions = ref([])
+const unitDialog = ref(false)
 const auditVisible = ref(false)
 const samplesVisible = ref(false)
-const planVisible = ref(false)
 const actionSaving = ref(false)
 const actionRow = ref(null)
 const orderItems = ref([])
 const selectedItemIds = ref([])
 const auditForm = reactive({ auditResult: AUDIT_RESULT.PASS, auditRemark: '', closeReasonType: 1, closeReason: '' })
-const planForm = reactive({ processId: null, planQty: 0 })
-const filters = reactive({ keyword: '', unitId: null, salesmanId: null, status: null, deptId: null, deliveryStart: '', deliveryEnd: '' })
+// 订单列表默认按当前登录员工和所属部门查询。
+function defaultFilterValues() {
+  const user = getStoredUser() || {}
+  return {
+    keyword: '',
+    unitId: null,
+    salesmanId: user.id ?? null,
+    status: null,
+    deptId: user.deptId ?? null,
+    deliveryStart: '',
+    deliveryEnd: ''
+  }
+}
+const filters = reactive(defaultFilterValues())
+const unitColumns = [
+  { prop: 'unitCode', label: '单位编码', width: 130 },
+  { prop: 'unitName', label: '单位名称', minWidth: 190 },
+  { prop: 'contact', label: '联系人', width: 120 },
+  { prop: 'phone', label: '联系电话', width: 145 }
+]
+const unitFilters = [
+  { prop: 'unitName', label: '客户单位名称' },
+  { prop: 'unitCode', label: '客户单位编码' }
+]
+const unitDisplay = computed(() => {
+  const unit = unitOptions.value.find(item => Number(item.id) === Number(filters.unitId))
+  return unit ? [unit.unitCode, unit.unitName].filter(Boolean).join(' · ') : ''
+})
 // 下拉选项统一来自业务枚举与公共信息管理字典。
 const orderTypeOptions = computed(() => dictOptions('ORDER_TYPE'))
 const statusOptions = computed(() => enumOptions('ORDER_STATUS'))
@@ -187,13 +214,16 @@ async function load() {
 }
 // 回到第一页重新查询。
 function search() { current.value = 1; load() }
-// 清空全部筛选条件。
-function resetFilters() { Object.assign(filters, { keyword: '', unitId: null, salesmanId: null, status: null, deptId: null, deliveryStart: '', deliveryEnd: '' }); search() }
+// 重置筛选条件：业务员和归属部门恢复为当前登录员工默认值。
+function resetFilters() { Object.assign(filters, defaultFilterValues()); search() }
+function openUnitPicker() { unitDialog.value = true }
+function confirmUnit(unit) { filters.unitId = unit.id; unitDialog.value = false }
+function clearUnit() { filters.unitId = null }
 // 并行加载客户、业务员和部门筛选数据。
 async function loadOptions() {
   try {
-    const [units, staffs, depts, processes] = await Promise.all([loadLookupData('units'), loadLookupData('staffs'), loadLookupData('depts'), loadLookupData('processes')])
-    unitOptions.value = units; staffOptions.value = staffs; deptOptions.value = depts; processOptions.value = processes
+    const [units, staffs, depts] = await Promise.all([loadLookupData('units'), loadLookupData('staffs'), loadLookupData('depts')])
+    unitOptions.value = units; staffOptions.value = staffs; deptOptions.value = depts
   } catch (error) { ElMessage.error(error?.message || '加载筛选数据失败') }
 }
 // 返回客户单位显示文本。
@@ -224,10 +254,10 @@ async function submitAudit() { actionSaving.value = true; try { const r = await 
 async function openSamples(row) { actionRow.value = row; selectedItemIds.value = []; try { const r = await getOrderFlow(row.id); orderItems.value = r.data?.data?.items || []; samplesVisible.value = true } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '加载订单明细失败') } }
 // 批量生成样衣并刷新列表。
 async function submitSamples() { if (!selectedItemIds.value.length) return ElMessage.warning('请至少选择一条订单明细'); actionSaving.value = true; try { const r = await createOrderSamples(actionRow.value.id, { selectedItemIds: selectedItemIds.value }); if (r.data?.code !== 0) throw new Error(r.data?.message || '生成样衣失败'); ElMessage.success('样衣生成成功'); samplesVisible.value = false; await load() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '生成样衣失败') } finally { actionSaving.value = false } }
-// 打开订单生产计划弹框。
-async function openPlan(row) { actionRow.value = row; planForm.processId = null; try { const r = await getOrderFlow(row.id); planForm.planQty = Number(r.data?.data?.order?.qtyTotal || row.qtyTotal || 0); planVisible.value = true } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '加载订单信息失败') } }
-// 创建生产计划并刷新列表。
-async function submitPlan() { if (!planForm.processId) return ElMessage.warning('请选择工序'); actionSaving.value = true; try { const r = await createOrderProductionPlan(actionRow.value.id, { processId: planForm.processId, planQty: Number(planForm.planQty || 0) }); if (r.data?.code !== 0) throw new Error(r.data?.message || '创建生产计划失败'); ElMessage.success('生产计划创建成功'); planVisible.value = false; await load() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '创建生产计划失败') } finally { actionSaving.value = false } }
+// 下发计划统一进入生产计划页，并自动打开同一套新增计划弹框。
+function openPlan(row) {
+  router.push({ path: '/production', query: { create: '1', orderId: String(row.id) } })
+}
 // 删除初始/待复议订单。
 async function removeOrder(row) {
   try {
@@ -258,5 +288,5 @@ onMounted(() => { loadOptions(); load() })
 </script>
 
 <style scoped>
-.order-breadcrumb{margin:0 0 7px;color:#2b6cb0;font-size:12px}.filter-panel{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}.table-panel{padding:0}.pager{margin:16px}.profit-good{color:#1d8a55;font-weight:700}.profit-even{color:#b7791f;font-weight:700}.profit-loss{color:#c53030;font-weight:700}
+.order-breadcrumb{margin:0 0 7px;color:#2b6cb0;font-size:12px}.filter-panel{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px}.filter-field{display:flex;align-items:center;gap:8px}.filter-label{white-space:nowrap;color:#52657c;font-size:13px}.table-panel{padding:0}.pager{margin:16px}.profit-good{color:#1d8a55;font-weight:700}.profit-even{color:#b7791f;font-weight:700}.profit-loss{color:#c53030;font-weight:700}
 </style>

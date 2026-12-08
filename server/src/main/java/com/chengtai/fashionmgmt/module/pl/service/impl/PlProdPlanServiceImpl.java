@@ -226,11 +226,13 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             PlPlanProcess entity = new PlPlanProcess();
             entity.setProdPlanId(prodPlanId);
             entity.setOrderId(plan.getOrderId());
+            entity.setOrderItemId(row.getOrderItemId());
             entity.setProcessStage(plan.getProdProcess());
             entity.setSeqNo(seq++);
             entity.setProcessId(row.getProcessId());
             entity.setStyleProcessId(row.getStyleProcessId());
             entity.setProcessName(row.getProcessName().trim());
+            entity.setProcessDesc(row.getProcessDesc());
             entity.setQtyPlan(row.getQtyPlan());
             entity.setQtyDone(BigDecimal.ZERO);
             entity.setPrice(row.getPrice() == null ? BigDecimal.ZERO : row.getPrice());
@@ -581,7 +583,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         List<SysStyleProcess> matched = new ArrayList<>();
         // 只取属于本大工序的款式工艺行（matchStage 先按字典类别、再按名称兜底）。
         for (SysStyleProcess row : styleProcessMapper.selectByOrderId(plan.getOrderId())) {
-            if (matchStage(row.getProcessType(), row.getProcessName(), stage)) {
+            if (matchStage(row, stage)) {
                 matched.add(row);
             }
         }
@@ -735,6 +737,13 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             case 6 -> name.contains("质检") || name.contains("检验");
             default -> false;
         };
+    }
+
+    /** 统一工序阶段优先用于任务过滤。 */
+    private boolean matchStage(SysStyleProcess row, Integer stage) {
+        if (row == null || stage == null) return false;
+        if (row.getProcessStage() != null && row.getProcessStage().equals(stage)) return true;
+        return matchStage(row.getProcessType(), row.getProcessName(), stage);
     }
 
     /**

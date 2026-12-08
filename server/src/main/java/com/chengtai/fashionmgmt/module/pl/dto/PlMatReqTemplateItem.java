@@ -20,7 +20,9 @@ public class PlMatReqTemplateItem {
     private String unit;         // 单位
     private BigDecimal unitConsume; // 单耗
     private BigDecimal lossRate;    // 损耗率
+    private Integer processStage;   // 工序类型
     private BigDecimal applyQty;    // 申请数量（已含损耗）
+    private Long orderItemId;    // 订单明细ID
     private Long styleId;        // 款式ID
     private String styleCode;    // 款号
 }

@@ -20,6 +20,8 @@ public class SysProcess extends BaseEntity {
     private String processCode; // 工序编码
     private String processName; // 工序名称
     private Integer processType = 2; // 工序类型
+    private Integer processStage = 2; // 统一工序阶段 1裁剪 2缝制 3剪线 4整烫 5包装 6质检
+    private String processDesc; // 工序说明
     private Long deptId; // 执行部门ID
     private BigDecimal stdMinute; // 标准工时
     private BigDecimal basePrice; // 基础工价

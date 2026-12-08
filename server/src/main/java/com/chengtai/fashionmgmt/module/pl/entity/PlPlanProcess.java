@@ -25,11 +25,13 @@ public class PlPlanProcess extends LogicEntity {
 
     private Long prodPlanId; // 生产计划ID
     private Long orderId; // 订单ID（冗余）
+    private Long orderItemId; // 订单明细ID
     private Integer processStage; // 所属大工序 1裁剪2缝制3剪线4整烫5包装6质检
     private Integer seqNo; // 工序顺序
     private Long processId; // 工序字典ID
     private Long styleProcessId; // 款式工序ID
     private String processName; // 工序名称
+    private String processDesc; // 工序说明快照
     private BigDecimal qtyPlan; // 计划件数
     private BigDecimal qtyDone; // 完成件数
     private BigDecimal price; // 计件单价

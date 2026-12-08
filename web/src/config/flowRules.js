@@ -38,7 +38,7 @@ export const FLOWS = {
     ]
   },
 
-  // 生产计划：待下达(1) → 已下达(2) → 生产中(3) → 已完工(4)；驳回(7) 可撤销
+  // 生产计划：待下达(1) → 已下达(2) → 生产中(3) → 已完工(4)；不再提供新驳回操作
   PLAN: {
     enumKey: 'PROD_PLAN_STATUS',
     tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'success', 5: 'warning', 6: 'danger', 7: 'danger' },
@@ -46,7 +46,6 @@ export const FLOWS = {
       { key: 'edit', btn: 'primary', label: '编辑', disableWhen: row => Number(row.status) !== PLAN_STATUS.DRAFT },
       { key: 'req', btn: 'warning', label: '领料' },
       { key: 'release', btn: 'success', only: [PLAN_STATUS.DRAFT], label: '下发生产' },
-      { key: 'reopen', btn: 'warning', only: [PLAN_STATUS.REJECTED], label: '撤销驳回' },
       { key: 'remove', btn: 'danger', hide: [PLAN_STATUS.DONE], label: '删除' }
     ]
   },
@@ -64,7 +63,7 @@ export const FLOWS = {
     ]
   },
 
-  // 工序任务：待下发(1) → 已下发(2) → 组长已领取(3) → 生产中(4) → 已完成(5)；驳回(8)
+  // 工序任务：待下发(1) → 已下发(2) → 组长已领取(3) → 生产中(4) → 已完成(5)；不再提供驳回
   TASK: {
     enumKey: 'PROD_TASK_STATUS',
     tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'warning', 5: 'success', 6: 'info', 7: 'info', 8: 'danger' },
@@ -73,7 +72,6 @@ export const FLOWS = {
       { key: 'pickup', btn: 'primary', only: [TASK_STATUS.DRAFT], label: '领取' },
       { key: 'start', btn: 'primary', only: [TASK_STATUS.DRAFT, TASK_STATUS.CLAIMED], label: '开工' },
       { key: 'finish', btn: 'success', only: [TASK_STATUS.CLAIMED, TASK_STATUS.PRODUCING], label: '完工' },
-      { key: 'reject', btn: 'danger', hide: [TASK_STATUS.REJECTED], label: '驳回' }
     ]
   },
 

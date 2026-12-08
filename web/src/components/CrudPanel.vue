@@ -265,30 +265,12 @@
     </template>
   </el-dialog>
 
-  <el-dialog v-model="rejectVisible" title="驳回生产计划" width="560px" destroy-on-close>
-    <div class="reject-summary">
-      <p>计划：<b>{{ planLabel(rejectTask) }}</b></p>
-      <p>当前工序：<b>{{ stageText(rejectTask?.processStage) }}</b></p>
-      <p class="reject-tip">
-        驳回后该生产计划与本次驳回的工序都会置为「已驳回」，生产计划页与工序页会标红提示；处理完成后在生产计划页点「撤销驳回」，被驳回的工序与任务会一并恢复，已报工件数不回退。
-      </p>
-    </div>
-    <el-input
-      v-model="rejectForm.reason"
-      type="textarea"
-      :rows="4"
-      maxlength="200"
-      show-word-limit
-      placeholder="请写明驳回原因，例如：领料数量不足、物料与款式不符"
-    />
-    <template #footer>
-      <div class="dialog-footer">
-        <el-button @click="rejectVisible = false">取消</el-button>
-        <el-button type="danger" :loading="rejectSaving" @click="submitReject">确认驳回</el-button>
-      </div>
-    </template>
-  </el-dialog>
-
+  <FinPlanRelationDialog
+    v-model="financeRelationVisible"
+    :target-type="financeRelationTargetType"
+    :target="financeRelationTarget"
+    @saved="load"
+  />
   <RolePermissionDialog
     v-model="permissionVisible"
     :role="activeRole"
@@ -312,7 +294,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { createOne, deleteOne, getPage, updateOne } from '../api/crud'
 import http from '../api/http'
-import { confirmPickBatch, getMaterialReqs, rejectPlan, pickupTask, startTask, finishTask } from '../api/productionPlans'
+import { confirmPickBatch, getMaterialReqs, pickupTask, startTask, finishTask } from '../api/productionPlans'
 import { generateWageBills } from '../api/wageReports'
 import { copyStyles as copyStyleApi } from '../api/styles'
 import { resolveOptions, loadOptions, enumOptions, dictOptions } from '../utils/options'
@@ -322,6 +304,7 @@ import {
   idLookupMap, loadLookupData, lookupLabel, optionLabel as lookupOptionLabel
 } from '../api/lookups'
 import RolePermissionDialog from './RolePermissionDialog.vue'
+import FinPlanRelationDialog from './FinPlanRelationDialog.vue'
 import StaffRoleDialog from './StaffRoleDialog.vue'
 import { hasPermission } from '../utils/auth'
 import { permissionResource } from '../utils/permissions'
@@ -349,6 +332,9 @@ const staffRoleVisible = ref(false)
 const editingId = ref(null)
 const activeRole = ref(null)
 const activeStaff = ref(null)
+const financeRelationVisible = ref(false)
+const financeRelationTargetType = ref('plan')
+const financeRelationTarget = ref(null)
 const form = reactive({})
 const lookups = reactive({})
 
@@ -374,10 +360,6 @@ const materialRows = ref([])
 const materialSelection = ref([])
 const materialTask = ref(null)
 
-const rejectVisible = ref(false)
-const rejectSaving = ref(false)
-const rejectTask = ref(null)
-const rejectForm = reactive({ reason: '' })
 
 const materialTitle = computed(() => '领料信息 · ' + (materialTask.value?.taskNo || '工序任务'))
 function stageText(value) { return labelOf(stageOptions.value, value) || '—' }
@@ -421,6 +403,7 @@ function rowActions(row) {
     list.push({ key: 'confirmFinanceFlow', text: '确认核销', btn: 'success' })
   }
   for (const action of (canAction(PERMISSION_ACTION.EDIT) ? props.config.rowActions || [] : [])) {
+    if (action.visible && !action.visible(row)) continue
     list.push({ key: action.key, text: typeof action.text === 'function' ? action.text(row) : action.text, btn: action.btn || 'primary' })
   }
   if (isStageTaskPanel.value) {
@@ -443,8 +426,9 @@ const rowHandlers = {
   pickup: row => changeTaskStatus(row, 'pickup'),
   start: row => changeTaskStatus(row, 'start'),
   finish: row => changeTaskStatus(row, 'finish'),
-  reject: openReject,
   copyStyle: row => copyStyle(row),
+  planRelations: row => openFinanceRelations(row, 'plan'),
+  flowRelations: row => openFinanceRelations(row, 'flow'),
   remove
 }
 
@@ -469,6 +453,13 @@ async function resetPassword(row) {
       ElMessage.error(error?.response?.data?.message || error?.message || '重置密码失败')
     }
   }
+}
+
+// 打开财务计划与应收/应付多对多关联弹框。
+function openFinanceRelations(row, targetType) {
+  financeRelationTargetType.value = targetType
+  financeRelationTarget.value = row
+  financeRelationVisible.value = true
 }
 
 // 财务确认收款/付款流水并核销应收应付。
@@ -842,7 +833,6 @@ async function confirmMaterials() {
   }
 }
 
-// ===== 驳回：工序组长驳回生产计划，计划与该工序同步置驳回 =====
 function planLabel(row) {
   const id = row?.prodPlanId
   if (!id) return '—'
@@ -851,42 +841,6 @@ function planLabel(row) {
   return hit ? (hit.prodPlanNo || ('#' + id)) : ('#' + id)
 }
 
-function openReject(row) {
-  if (!row?.prodPlanId) {
-    ElMessage.warning('该任务未关联生产计划，无法驳回')
-    return
-  }
-  rejectTask.value = row
-  rejectForm.reason = ''
-  rejectVisible.value = true
-}
-
-async function submitReject() {
-  const reason = String(rejectForm.reason || '').trim()
-  if (!reason) {
-    ElMessage.warning('请填写驳回原因')
-    return
-  }
-  if (reason.length > 200) {
-    ElMessage.warning('驳回原因最多 200 字')
-    return
-  }
-  rejectSaving.value = true
-  try {
-    const response = await rejectPlan(rejectTask.value.prodPlanId, {
-      processStage: rejectTask.value.processStage,
-      reason
-    })
-    if (response.data?.code !== 0) throw new Error(response.data?.message || '驳回失败')
-    ElMessage.success('已驳回：生产计划与「' + stageText(rejectTask.value.processStage) + '」工序均置为已驳回')
-    rejectVisible.value = false
-    await load()
-  } catch (error) {
-    ElMessage.error(error?.response?.data?.message || error.message || '驳回失败')
-  } finally {
-    rejectSaving.value = false
-  }
-}
 // 推进任务状态：领取 / 开工 / 完工，状态非法由后端拦截并返回提示。
 const TASK_ACTION_TEXT = { pickup: '领取', start: '开工', finish: '完工' }
 async function changeTaskStatus(row, action) {

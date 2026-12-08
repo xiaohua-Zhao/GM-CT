@@ -55,9 +55,12 @@ public class OdOrderItemServiceImpl extends AbstractBaseService<OdOrderItemMappe
         OdOrderItem existing = mapper.selectById(request.getId());
         if (existing == null) throw new BusinessValidationException("订单明细不存在");
         Long originalOrderId = existing.getOrderId();
+        java.math.BigDecimal originalQtyShipped = existing.getQtyShipped();
         BusinessValueUtils.copyNonNullProperties(request, existing);
         existing.setOrderId(originalOrderId);
         normalize(existing);
+        // 已发数量由发货流程回写，普通明细编辑不得覆盖。
+        existing.setQtyShipped(originalQtyShipped);
         validate(existing, false);
         if (mapper.countByItemNo(existing.getOrderId(), existing.getItemNo(), existing.getId()) > 0) {
             throw new BusinessValidationException("订单内行号已存在：" + existing.getItemNo());
@@ -92,6 +95,8 @@ public class OdOrderItemServiceImpl extends AbstractBaseService<OdOrderItemMappe
     /** 填充默认值并重新计算当前模块的业务金额和汇总字段。 */
     private void normalize(OdOrderItem entity) {
         if (entity.getItemNo() == null) entity.setItemNo(1);
+        // MySQL 日期列不接受空字符串；页面清空行交期时统一落为 NULL。
+        if (!StringUtils.hasText(entity.getDeliveryDatePlan())) entity.setDeliveryDatePlan(null);
         entity.setQty(BusinessValueUtils.zero(entity.getQty()));
         entity.setUnitPrice(BusinessValueUtils.zero(entity.getUnitPrice()));
         entity.setAmount(BusinessValueUtils.multiply(entity.getQty(), entity.getUnitPrice()));

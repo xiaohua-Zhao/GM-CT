@@ -8,11 +8,11 @@
     -->
     <!-- 用途：新增计划工序行（阶段、序号、工序、工价）。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
-        INSERT INTO ct_gm.t_pl_plan_process(prod_plan_id, order_id, process_stage, seq_no, process_id,
-                                            style_process_id, process_name, qty_plan, qty_done, price,
+        INSERT INTO ct_gm.t_pl_plan_process(prod_plan_id, order_id, order_item_id, process_stage, seq_no, process_id,
+                                            style_process_id, process_name, process_desc, qty_plan, qty_done, price,
                                             status, remark, created_at, updated_at, created_by, is_del)
-        VALUES (#{entity.prodPlanId}, #{entity.orderId}, #{entity.processStage}, #{entity.seqNo},
-                #{entity.processId}, #{entity.styleProcessId}, #{entity.processName},
+        VALUES (#{entity.prodPlanId}, #{entity.orderId}, #{entity.orderItemId}, #{entity.processStage}, #{entity.seqNo},
+                #{entity.processId}, #{entity.styleProcessId}, #{entity.processName}, #{entity.processDesc},
                 #{entity.qtyPlan}, #{entity.qtyDone}, #{entity.price}, #{entity.status}, #{entity.remark},
                 NOW(), NOW(), #{createdBy}, 0)
     </insert>
@@ -71,11 +71,13 @@
         p.plan_process_id AS id,
         p.prod_plan_id,
         p.order_id,
+        p.order_item_id,
         p.process_stage,
         p.seq_no,
         p.process_id,
         p.style_process_id,
         p.process_name,
+        p.process_desc,
         p.qty_plan,
         p.qty_done,
         p.price,

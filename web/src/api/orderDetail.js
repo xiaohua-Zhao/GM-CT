@@ -4,6 +4,8 @@ import http from './http'
 export const getOrderList = params => http.get('/od/order/list', { params })
 // 获取订单流程详情聚合数据。
 export const getOrderFlow = id => http.get('/od/order/' + id)
+// 查询订单真实收款进度（财务应收与实收流水，只读）。
+export const getOrderFinanceProgress = id => http.get('/od/order/' + id + '/finance-progress')
 // 按当前明细预览款式用料和用工成本。
 export const previewOrderCost = items => http.post('/od/order/cost-preview', items)
 // 新建订单及全部明细。

@@ -1,7 +1,6 @@
 package com.chengtai.fashionmgmt.module.fin.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.chengtai.fashionmgmt.common.BaseEntity;
@@ -10,12 +9,12 @@ import lombok.EqualsAndHashCode;
 
 import java.math.BigDecimal;
 
-/** 收付款计划，对应 t_fin_plan。 */
+/** 收付款计划，对应 t_fin_plan。计划只描述应收/应付安排，不直接代表实际收付款。 */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("ct_gm.t_fin_plan")
 public class FinPlan extends BaseEntity {
-    @TableId(value="fin_plan_id",type=IdType.AUTO)
+    @TableId(value = "fin_plan_id", type = IdType.AUTO)
     private Long id;
     private Long deptId;
     private String planNo;
@@ -33,12 +32,11 @@ public class FinPlan extends BaseEntity {
     private BigDecimal ratio;
     private String planDate;
     private BigDecimal planAmount;
+    /** 财务流水确认后回写，业务详情不得直接修改。 */
     private BigDecimal paidAmount;
+    /** 财务流水确认后回写，业务详情不得直接修改。 */
     private String paidDate;
+    /** 财务流水确认后回写，业务详情不得直接修改。 */
     private Integer status;
     private String remark;
-
-    /** 是否收款，仅用于订单详情新增/修改时联动状态与实收金额，不落库。 */
-    @TableField(exist = false)
-    private Boolean received;
 }

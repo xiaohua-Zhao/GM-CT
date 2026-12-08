@@ -11,11 +11,12 @@
     <!-- 新增一行领料明细：保存阶段只登记，状态由业务层传入（固定待审），不扣库存、不生成出库单。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="item.id">
         INSERT INTO ct_gm.t_pl_material_req
-        (dept_id, req_no, seq_no, prod_plan_id, order_id, req_type, item_type, req_date, applicant_id,
+        (dept_id, req_no, seq_no, prod_plan_id, order_id, order_item_id, style_code, process_stage, req_type, item_type, req_date, applicant_id,
          warehouse_id, issue_date, status, stock_out_no, material_id, part, color, unit,
          qty_req, qty_issued, price, amount, remark,
          created_at, updated_at, created_by, is_del)
         VALUES (#{item.deptId}, #{item.reqNo}, #{item.seqNo}, #{item.prodPlanId}, #{item.orderId},
+                #{item.orderItemId}, #{item.styleCode}, #{item.processStage},
                 #{item.reqType}, #{item.itemType}, #{item.reqDate}, #{item.applicantId}, #{item.warehouseId},
                 #{item.issueDate},
                 #{item.status}, #{item.stockOutNo}, #{item.materialId}, #{item.part}, #{item.color}, #{item.unit},
@@ -28,6 +29,9 @@
         UPDATE ct_gm.t_pl_material_req
         SET req_type     = #{item.reqType},
             item_type    = #{item.itemType},
+            order_item_id = #{item.orderItemId},
+            style_code   = #{item.styleCode},
+            process_stage = #{item.processStage},
             material_id  = #{item.materialId},
             part         = #{item.part},
             color        = #{item.color},
@@ -66,6 +70,9 @@
         r.seq_no,
         r.prod_plan_id,
         r.order_id,
+        r.order_item_id,
+        r.style_code,
+        r.process_stage,
         r.req_type,
         r.item_type,
         r.req_date,
@@ -240,14 +247,44 @@
                sm.unit                                                 AS unit,
                sm.unit_consume                                         AS unit_consume,
                sm.loss_rate                                            AS loss_rate,
+               sm.process_stage                                        AS process_stage,
                ROUND(sm.unit_consume * oi.qty * (1 + sm.loss_rate), 4) AS apply_qty,
                oi.style_id                                             AS style_id,
-               oi.style_code                                           AS style_code
+               oi.style_code                                           AS style_code,
+               oi.order_item_id                                        AS order_item_id
         FROM ct_gm.t_od_order_item oi
                  JOIN ct_gm.t_sys_style_material sm ON sm.style_id = oi.style_id AND sm.is_del = 0
                  JOIN ct_gm.t_sys_material m ON m.material_id = sm.material_id AND m.is_del = 0
         WHERE oi.order_id = #{orderId}
           AND oi.is_del = 0
+        ORDER BY oi.item_no ASC, sm.seq_no ASC
+    </select>
+
+    <!-- 计划版领料模板：只取计划已选款式和当前计划工序类型对应的 BOM。 -->
+    <select id="selectTemplateByPlan" resultType="com.chengtai.fashionmgmt.module.pl.dto.PlMatReqTemplateItem">
+        SELECT m.material_id AS material_id,
+               m.mat_code AS material_code,
+               m.mat_name AS material_name,
+               sm.part AS part,
+               oi.color AS color,
+               oi.size AS size,
+               sm.unit AS unit,
+               sm.unit_consume AS unit_consume,
+               sm.loss_rate AS loss_rate,
+               sm.process_stage AS process_stage,
+               ROUND(sm.unit_consume * oi.qty * (1 + sm.loss_rate), 4) AS apply_qty,
+               oi.order_item_id AS order_item_id,
+               oi.style_id AS style_id,
+               oi.style_code AS style_code
+        FROM ct_gm.t_pl_prod_plan p
+                 JOIN ct_gm.t_od_order_item oi ON oi.order_id = p.order_id AND oi.is_del = 0
+                 JOIN ct_gm.t_sys_style_material sm ON sm.style_id = oi.style_id AND sm.is_del = 0
+                 JOIN ct_gm.t_sys_material m ON m.material_id = sm.material_id AND m.is_del = 0
+        WHERE p.prod_plan_id = #{prodPlanId}
+          AND p.is_del = 0
+          AND sm.process_stage = p.prod_process
+          AND (NOT EXISTS (SELECT 1 FROM ct_gm.t_pl_plan_process pp WHERE pp.prod_plan_id = p.prod_plan_id AND pp.is_del = 0 AND pp.order_item_id IS NOT NULL)
+               OR EXISTS (SELECT 1 FROM ct_gm.t_pl_plan_process pp WHERE pp.prod_plan_id = p.prod_plan_id AND pp.is_del = 0 AND pp.order_item_id = oi.order_item_id))
         ORDER BY oi.item_no ASC, sm.seq_no ASC
     </select>
 </mapper>

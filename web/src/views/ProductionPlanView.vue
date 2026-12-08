@@ -18,7 +18,7 @@
     </section>
 
     <section class="content-panel table-panel">
-      <el-table v-loading="loading" :data="rows" border stripe row-key="id" :row-class-name="planRowClass">
+      <el-table v-loading="loading" :data="rows" border stripe row-key="id">
         <el-table-column prop="prodPlanNo" label="生产计划单号" width="165" />
         <el-table-column label="订单号" width="150"><template #default="{ row }">{{ orderNoMap[row.orderId] || row.orderId || '—' }}</template></el-table-column>
         <el-table-column label="客户" min-width="160"><template #default="{ row }">{{ customerName(row.orderId) }}</template></el-table-column>
@@ -41,7 +41,6 @@
         <el-table-column prop="startDate" label="计划开工" width="115" />
         <el-table-column prop="endDate" label="计划完工" width="115" />
         <el-table-column label="计划状态" width="110"><template #default="{ row }"><StatusTag flow="PLAN" :value="row.status" /></template></el-table-column>
-        <el-table-column label="驳回原因" min-width="180"><template #default="{ row }"><span v-if="row.rejectReason" style="color:#c0392b">{{ row.rejectReason }}</span><span v-else style="color:#94a3b8">—</span></template></el-table-column>
         <el-table-column label="计划人" width="125"><template #default="{ row }">{{ staffName(row.plannerId) }}</template></el-table-column>
         <el-table-column label="下达时间" width="165"><template #default="{ row }">{{ row.releaseTime || '—' }}</template></el-table-column>
         <el-table-column label="操作" fixed="right" width="290" align="center">
@@ -83,7 +82,7 @@
               <el-option v-for="item in processStageOptions" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
           </el-form-item>
-          <el-form-item label="归属部门"><el-select v-model="form.deptId" clearable filterable style="width:100%"><el-option v-for="item in deptOptions" :key="item.id" :label="item.deptName" :value="item.id" /></el-select></el-form-item>
+          <el-form-item label="归属部门"><div class="dept-picker"><el-input :model-value="deptDisplay" readonly placeholder="请选择生产组/部门" /><el-button @click="deptDialog=true">选择</el-button></div></el-form-item>
           <el-form-item label="计划人"><el-input :model-value="plannerLabel" disabled :placeholder="form.deptId ? '该部门未设置负责人' : '选归属部门后自动带出'" /></el-form-item>
           <el-form-item label="生产数量" required><el-input v-model="form.prodQty" inputmode="numeric" @input="onIntegerInput('prodQty')" @blur="normalizeNumber('prodQty')" /></el-form-item>
           <el-form-item label="计划状态"><el-select v-model="form.status" disabled style="width:100%"><el-option v-for="item in planStatusOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select></el-form-item>
@@ -99,25 +98,22 @@
             <span>计划工序（报工只能选这些工序，可修改）</span>
             <div>
               <el-button v-if="!editingId" size="small" :loading="draftLoading" :disabled="!form.orderId" @click="rebuildDraftRows">按款式重新生成</el-button>
-              <el-button size="small" @click="addProcessRow">添加工序</el-button>
             </div>
           </div>
           <el-table :data="processRows" size="small" border max-height="330px" empty-text="暂无工序：选择订单款式和生产工序后自动生成，也可手动添加">
             <el-table-column label="#" type="index" width="46" />
             <el-table-column label="工序名称" min-width="190">
-              <template #default="{ row }"><el-input v-model="row.processName" maxlength="60" placeholder="如上领缝合" /></template>
+              <template #default="{ row }"><span>{{ row.processName || '—' }}</span></template>
             </el-table-column>
+            <el-table-column label="工序说明" min-width="210"><template #default="{ row }"><span class="process-desc">{{ row.processDesc || '—' }}</span></template></el-table-column>
             <el-table-column label="计划件数" width="140">
-              <template #default="{ row }"><el-input-number v-model="row.qtyPlan" :min="0" :precision="0" controls-position="right" style="width:100%" /></template>
+              <template #default="{ row }"><span>{{ numText(row.qtyPlan) }}</span></template>
             </el-table-column>
             <el-table-column label="单价（元/件）" width="150">
-              <template #default="{ row }"><el-input-number v-model="row.price" :min="0" :precision="4" controls-position="right" style="width:100%" /></template>
+              <template #default="{ row }"><span>{{ money(row.price) }}</span></template>
             </el-table-column>
             <el-table-column label="已报件数" width="100" align="right">
               <template #default="{ row }">{{ numText(row.qtyDone) }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="80" align="center">
-              <template #default="{ $index }"><el-button link type="danger" @click="removeProcessRow($index)">删除</el-button></template>
             </el-table-column>
           </el-table>
           <div v-if="!editingId" class="plan-process-tip">按所选订单明细中已维护的款式工序生成；切换订单款式或生产工序会重新生成，生成后可直接修改。</div>
@@ -126,7 +122,6 @@
         <el-tab-pane :label="'领料单 (' + planMaterialRows.length + ')'" name="materials">
           <div class="plan-process-head">
             <span>领料单（随计划一起保存，可修改）</span>
-            <div><el-button size="small" @click="addPlanMaterialRow">新增物料</el-button></div>
           </div>
           <el-input v-model="planMaterialRemark" maxlength="200" show-word-limit placeholder="领料单备注" style="margin-bottom:10px" />
           <el-table :data="planMaterialRows" size="small" border max-height="360px" empty-text="暂无领料明细：选择订单款式后按款式用料自动生成，也可手动添加">
@@ -137,6 +132,7 @@
                 </el-select>
               </template>
             </el-table-column>
+            <el-table-column label="工序类型" width="105"><template #default="{ row }"><el-tag type="info" effect="plain">{{ optionText(processStageOptions, row.processStage) }}</el-tag></template></el-table-column>
             <el-table-column label="物料" min-width="235">
               <template #default="{ row }">
                 <el-select v-model="row.materialId" filterable placeholder="选择物料" style="width:100%" @change="onPlanMaterialChange(row)">
@@ -281,9 +277,6 @@
               <span v-else>{{ warehouseName(row.warehouseId) }}</span>
             </template>
           </el-table-column>
-          <el-table-column v-if="isDraft" label="操作" width="70" align="center">
-            <template #default="{ $index }"><el-button link type="danger" @click="removeReqRow($index)">删除</el-button></template>
-          </el-table-column>
         </el-table>
         <div v-if="reqActive?.stockOutNo" class="req-tip">
           对应出库单号：{{ reqActive.stockOutNo }}　状态：{{ reqStatusText(reqActive.status) }}　发料日期：{{ reqActive.issueDate || '—' }}
@@ -331,25 +324,31 @@
         <el-button type="primary" :disabled="!materialPicked" @click="confirmMaterialPick">确定</el-button>
       </template>
     </el-dialog>
+
+    <LookupPickerDialog v-model="deptDialog" title="选择归属部门" :rows="deptOptions" :columns="deptColumns" :filters="deptFilters" :selected-key="form.deptId" @confirm="confirmDept" />
   </section>
 </template>
 
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useRoute, useRouter } from 'vue-router'
 import { getPlanPage, getEligibleOrders, createPlan, updatePlan, deletePlan, releasePlan,
   getPlanProcesses, savePlanProcesses,
   getMaterialReqs, getMaterialReqTemplate, saveMaterialReq, confirmPickMaterialReq, voidMaterialReq,
-  getPlanProgressBatch, reopenPlan } from '../api/productionPlans'
+  getPlanProgressBatch } from '../api/productionPlans'
 import { getOrderFlow } from '../api/orderDetail'
 import { listStyleMaterials, listStyleProcesses } from '../api/styles'
 import { loadLookupData } from '../api/lookups'
 import { MATERIAL_REQ_STATUS, MATERIAL_REQ_TYPE, PLAN_STATUS, PROCESS_STAGE } from '../constants/business'
 import { dictOptions, enumOptions } from '../utils/options'
 import StatusTag from '../components/StatusTag.vue'
+import LookupPickerDialog from '../components/LookupPickerDialog.vue'
 import { actionsOf } from '../config/flowRules'
 
 const loading = ref(false)
+const route = useRoute()
+const router = useRouter()
 const saving = ref(false)
 const processSaving = ref(false)
 // 计划工序清单（t_pl_plan_process）：报工只能从这些工序里选。
@@ -379,7 +378,25 @@ const planMaterialReqNo = ref(null)
 const unitOptions = ref([])
 const staffOptions = ref([])
 const deptOptions = ref([])
+const deptDialog = ref(false)
 const form = reactive({})
+const deptDisplay = computed(() => {
+  const dept = deptOptions.value.find(item => Number(item.id) === Number(form.deptId))
+  return dept ? [dept.deptCode, dept.deptName].filter(Boolean).join(' ') : ''
+})
+const deptColumns = [
+  { prop: 'deptCode', label: '部门编码', width: 140 },
+  { prop: 'deptName', label: '部门名称', minWidth: 180 }
+]
+const deptFilters = [
+  { prop: 'deptName', label: '部门名称' },
+  { prop: 'deptCode', label: '部门编码' }
+]
+function confirmDept(row) {
+  form.deptId = row.id
+  deptDialog.value = false
+  syncPlannerByDept(form.deptId)
+}
 // 按款式缓存工序与用料，订单明细切换时只请求新增款式。
 const styleProcessCache = new Map()
 const styleMaterialCache = new Map()
@@ -441,7 +458,7 @@ const isDraft = computed(() => reqActive.value === null)
 const planEditable = computed(() => currentPlanRow.value?.status === PLAN_STATUS.DRAFT)
 
 // 动作实现表：key 与 config/flowRules.js 中 PLAN / MATERIAL_REQ 的 actions[].key 对应。
-const handlers = { edit: openEdit, req: openRequisition, release: releaseProduction, reopen: reopenProduction, remove: removePlan }
+const handlers = { edit: openEdit, req: openRequisition, release: releaseProduction, remove: removePlan }
 const rowActions = row => actionsOf('PLAN', row)
 const reqCtx = computed(() => ({ planEditable: planEditable.value }))
 const reqActions = computed(() => (reqActive.value ? actionsOf('MATERIAL_REQ', reqActive.value, reqCtx.value) : []))
@@ -532,6 +549,35 @@ function openCreate() {
   resetForm()
   planVisible.value = true
 }
+
+/** 订单列表“下发计划”入口：打开本页同一套新增计划弹框，并预填订单。 */
+async function openCreateFromOrder(orderId) {
+  openCreate()
+  try {
+    const response = await getOrderFlow(orderId)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '加载订单失败')
+    const detail = response.data?.data || {}
+    const order = detail.order
+    if (!order) throw new Error('订单不存在或无权查看')
+    selectedOrder.value = { ...order }
+    orderInfo.value = order
+    orderItemOptions.value = detail.items || []
+    selectedOrderItemIds.value = []
+    form.orderId = order.id
+    form.orderNo = order.orderNo
+    form.deptId = order.deptId || form.deptId
+    form.prodQty = Math.trunc(Number(order.qtyTotal || 0))
+    form.startDate = order.startDate || form.startDate
+    form.endDate = order.deliveryDatePlan || form.endDate
+    syncPlannerByDept(form.deptId)
+    await regenerateDraftRows()
+  } catch (error) {
+    planVisible.value = false
+    ElMessage.error(error?.response?.data?.message || error.message || '加载订单失败')
+  } finally {
+    await router.replace({ path: route.path })
+  }
+}
 async function openEdit(row) {
   editingId.value = row.id
   Object.keys(form).forEach(key => delete form[key])
@@ -577,9 +623,12 @@ async function loadProcesses(prodPlanId) {
     const r = await getPlanProcesses(prodPlanId)
     if (r.data?.code !== 0) throw new Error(r.data?.message || '加载计划工序失败')
     processRows.value = (r.data?.data || []).map(row => ({
+      orderItemId: row.orderItemId || null,
       processId: row.processId || null,
       styleProcessId: row.styleProcessId || null,
+      processStage: Number(row.processStage || currentPlanRow.value?.prodProcess || form.prodProcess || 0),
       processName: row.processName,
+      processDesc: row.processDesc || '',
       qtyPlan: Number(row.qtyPlan || 0),
       price: Number(row.price || 0),
       qtyDone: Number(row.qtyDone || 0)
@@ -723,6 +772,7 @@ async function styleMaterialsForDraft(styleId) {
 // 款式工序与生产工序的归类规则和后端 matchStage 保持一致。
 function styleProcessMatchesStage(row, stage) {
   const target = Number(stage)
+  if (row.processStage != null && Number(row.processStage) === target) return true
   const mapped = ({ 1: 1, 2: 2, 3: 2, 4: 4, 5: 5, 6: 6 })[Number(row.processType)] || 0
   if (mapped === target) return true
   const name = String(row.processName || '').replace(/\s/g, '')
@@ -766,18 +816,23 @@ async function regenerateDraftRows(confirmOverwrite = false) {
     // 工序按主档 ID（缺失时按名称）去重，多个明细属于同一款式时不会重复生成。
     const generatedProcesses = []
     const seenProcess = new Set()
+    const styleQty = new Map()
+    for (const item of items) styleQty.set(Number(item.styleId), Number(styleQty.get(Number(item.styleId)) || 0) + Number(item.qty || 0))
     if (form.prodProcess) {
       for (const styleId of styleIds) {
         for (const row of (processByStyle.get(styleId) || [])) {
           if (!styleProcessMatchesStage(row, form.prodProcess)) continue
-          const key = row.processId ? 'p:' + row.processId : 'n:' + String(row.processName || '').replace(/\s/g, '')
+          const key = styleId + ':' + (row.processId ? 'p:' + row.processId : 'n:' + String(row.processName || '').replace(/\s/g, ''))
           if (seenProcess.has(key)) continue
           seenProcess.add(key)
           generatedProcesses.push({
+            orderItemId: items.find(item => Number(item.styleId) === Number(styleId))?.id || null,
             processId: row.processId || null,
             styleProcessId: row.id || null,
+            processStage: Number(form.prodProcess),
             processName: row.processName || '',
-            qtyPlan: Number(form.prodQty || 0),
+            processDesc: row.processDesc || '',
+            qtyPlan: Number(styleQty.get(Number(styleId)) || 0),
             price: round4(Number(row.piecePrice || 0) * Number(row.difficultyRate ?? 1)),
             qtyDone: 0
           })
@@ -790,17 +845,21 @@ async function regenerateDraftRows(confirmOverwrite = false) {
     const generatedMaterials = new Map()
     for (const item of items) {
       for (const bom of (materialByStyle.get(Number(item.styleId)) || [])) {
+        if (Number(bom.processStage) !== Number(form.prodProcess)) continue
         const material = materialMap.value[bom.materialId]
         const unit = bom.unit || material?.unit || '米'
         const part = bom.part || '整件'
         const color = item.color || ''
         const qty = round4(Number(bom.unitConsume || 0) * Number(item.qty || 0) * (1 + Number(bom.lossRate || 0)))
-        const key = [bom.materialId, part, color, unit].join('|')
+        const key = [item.id, bom.materialId, part, color, unit].join('|')
         const existing = generatedMaterials.get(key)
         if (existing) {
           existing.qtyReq = round4(Number(existing.qtyReq) + qty)
         } else {
           generatedMaterials.set(key, {
+            orderItemId: item.id,
+            styleCode: item.styleCode || '',
+            processStage: Number(bom.processStage),
             materialId: bom.materialId,
             materialCode: material?.matCode || '',
             materialName: material?.matName || '',
@@ -828,6 +887,7 @@ function rebuildDraftRows() { return regenerateDraftRows(true) }
 
 function buildPlanMaterialRow() {
   return {
+    orderItemId: null, styleCode: '', processStage: form.prodProcess || null,
     materialId: null, materialCode: '', materialName: '',
     itemType: MATERIAL_REQ_TYPE.MAIN, part: '整件', color: '', unit: '米',
     qtyReq: 0, price: 0, warehouseId: defaultMaterialWarehouseId.value, remark: ''
@@ -859,9 +919,12 @@ function validateDraftBeforeSave() {
 
 function planProcessPayload() {
   return processRows.value.map(row => ({
+    orderItemId: row.orderItemId || null,
     processId: row.processId || null,
     styleProcessId: row.styleProcessId || null,
+    processStage: Number(row.processStage || form.prodProcess || 0),
     processName: String(row.processName || '').trim(),
+    processDesc: row.processDesc || '',
     qtyPlan: Number(row.qtyPlan || 0),
     price: Number(row.price || 0)
   }))
@@ -872,6 +935,9 @@ function planMaterialReqPayload() {
     reqType: Number(planMaterialRows.value[0]?.itemType || MATERIAL_REQ_TYPE.MAIN),
     remark: planMaterialRemark.value,
     items: planMaterialRows.value.map(row => ({
+      orderItemId: row.orderItemId || null,
+      styleCode: row.styleCode || '',
+      processStage: Number(row.processStage || form.prodProcess || 0),
       materialId: row.materialId,
       itemType: Number(row.itemType || MATERIAL_REQ_TYPE.MAIN),
       part: row.part || '整件',
@@ -920,20 +986,6 @@ async function releaseProduction(row) {  try {
   } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '下发生产失败') }
   finally { saving.value = false }
 }
-// 撤销驳回：计划恢复驳回前状态，被驳回的工序与任务一并恢复，之后可继续下发或报工。
-async function reopenProduction(row) {
-  try {
-    await ElMessageBox.confirm(`撤销计划 ${row.prodPlanNo || row.id} 的驳回，恢复被驳回的工序与任务？已报工的件数不会回退。`, '撤销驳回', { type: 'info' })
-  } catch { return }
-  saving.value = true
-  try {
-    const r = await reopenPlan(row.id)
-    if (r.data?.code !== 0) throw new Error(r.data?.message || '撤销驳回失败')
-    ElMessage.success('已撤销驳回，计划可继续执行'); await load()
-  } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '撤销驳回失败') }
-  finally { saving.value = false }
-}
-
 // ===== 领料弹窗（单表 t_pl_material_req，按 req_no 聚合成一张单） =====
 function openRequisition(row) { currentPlanRow.value = row; reqVisible.value = true; loadRequisitions() }
 async function loadRequisitions() {
@@ -1010,6 +1062,7 @@ function buildDraftRowFromSaved(it) {
   const name = it.materialName || material?.matName || ''
   return {
     materialId: it.materialId, materialCode: code, materialName: name,
+    orderItemId: it.orderItemId || null, styleCode: it.styleCode || '', processStage: it.processStage || currentPlanRow.value?.prodProcess || null,
     materialText: [code, name].filter(Boolean).join(' '),
     itemType: it.itemType || it.reqType || 1,
     part: it.part || '整件', color: it.color || '', unit: it.unit || '',
@@ -1094,6 +1147,7 @@ async function saveReqDraft() {
       remark: reqDraft.remark,
       items: reqDraft.items.map(it => ({
         materialId: it.materialId, itemType: it.itemType, part: it.part, color: it.color, unit: it.unit,
+        orderItemId: it.orderItemId || null, styleCode: it.styleCode || '', processStage: it.processStage || currentPlanRow.value?.prodProcess || null,
         qtyReq: Number(it.qtyReq || 0), price: Number(it.price || 0),
         warehouseId: it.warehouseId, remark: it.remark
       }))
@@ -1139,13 +1193,18 @@ function reqStatusText(v) { return optionText(reqStatusOptions.value, v) }
 function numText(value) { const n = Number(value || 0); return Number.isFinite(n) ? (Number.isInteger(n) ? n : n.toFixed(2)) : 0 }
 function money(value) { return '¥' + Number(value || 0).toFixed(2) }
 function num(value) { const n = Number(value || 0); return Number.isFinite(n) ? n : 0 }
-// 已驳回（7）的计划整行标红，便于生产计划页直接定位问题单。
-function planRowClass({ row }) { return Number(row?.status) === 7 ? 'row-rejected' : '' }
 const selectedOrderLabel = ref('')
 function updateSelectedOrderLabel() { selectedOrderLabel.value = selectedOrder.value ? ((selectedOrder.value.orderNo || '') + (selectedOrder.value.unitId ? ' · ' + unitName(selectedOrder.value.unitId) : '')) : '' }
 watch(selectedOrder, updateSelectedOrderLabel, { immediate: true })
 
-onMounted(() => { loadOptions(); load() })
+onMounted(async () => {
+  await loadOptions()
+  await load()
+  const orderId = Number(route.query.orderId)
+  if (route.query.create === '1' && Number.isFinite(orderId) && orderId > 0) {
+    await openCreateFromOrder(orderId)
+  }
+})
 </script>
 
 <style scoped>
@@ -1156,4 +1215,5 @@ onMounted(() => { loadOptions(); load() })
 .plan-detail-tabs{margin-top:8px;border-top:1px dashed #dcdfe6;padding-top:10px}.plan-process-block{margin-top:6px;border-top:1px dashed #dcdfe6;padding-top:12px}
 .plan-process-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:13px;font-weight:600;color:#303133}
 .plan-process-tip{margin-top:8px;color:#909399;font-size:12px;line-height:1.6}
+.dept-picker{display:flex;gap:8px;width:100%}.dept-picker .el-input{flex:1}.process-desc{color:#65758a;font-size:12px;line-height:1.5;white-space:normal}
 </style>
