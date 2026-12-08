@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.fin.mapper.FinPlanFlowRelationMapper">
+    <!-- 用途：查询一个计划已关联的应收/应付。 -->
+    <select id="listByPlanId" resultType="com.chengtai.fashionmgmt.module.fin.dto.FinPlanFlowRelationView">
+        SELECT r.relation_id, r.fin_plan_id, p.plan_no, p.plan_date, p.plan_amount, p.node_type, p.direction,
+               r.fin_flow_id, f.flow_no, f.flow_type, f.partner_name, f.source_no, f.biz_date,
+               f.due_date, f.amount AS flow_amount, f.settled_amount, f.settle_status,
+               r.allocated_amount
+        FROM ct_gm.t_fin_plan_flow_relation r
+        INNER JOIN ct_gm.t_fin_plan p ON p.fin_plan_id = r.fin_plan_id AND p.is_del = 0
+        INNER JOIN ct_gm.t_fin_flow f ON f.fin_flow_id = r.fin_flow_id AND f.is_del = 0
+        WHERE r.fin_plan_id = #{planId}
+          AND r.is_del = 0
+        ORDER BY f.biz_date DESC, f.fin_flow_id DESC
+    </select>
+
+    <!-- 用途：查询一个应收/应付已关联的计划。 -->
+    <select id="listByFlowId" resultType="com.chengtai.fashionmgmt.module.fin.dto.FinPlanFlowRelationView">
+        SELECT r.relation_id, r.fin_plan_id, p.plan_no, p.plan_date, p.plan_amount, p.node_type, p.direction,
+               r.fin_flow_id, f.flow_no, f.flow_type, f.partner_name, f.source_no, f.biz_date,
+               f.due_date, f.amount AS flow_amount, f.settled_amount, f.settle_status,
+               r.allocated_amount
+        FROM ct_gm.t_fin_plan_flow_relation r
+        INNER JOIN ct_gm.t_fin_plan p ON p.fin_plan_id = r.fin_plan_id AND p.is_del = 0
+        INNER JOIN ct_gm.t_fin_flow f ON f.fin_flow_id = r.fin_flow_id AND f.is_del = 0
+        WHERE r.fin_flow_id = #{flowId}
+          AND r.is_del = 0
+        ORDER BY p.plan_date ASC, p.fin_plan_id ASC
+    </select>
+
+    <!-- 用途：按名称、单号、来源单号模糊查询可关联的应收/应付。 -->
+    <select id="listEligibleFlows" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
+        SELECT fin_flow_id AS id, dept_id, flow_no, business_key, flow_type, partner_type, partner_id,
+               partner_name, source_type, source_id, source_no, biz_date, due_date, amount,
+               settled_amount, settle_status, source_flow_id, fin_settle_id, fin_plan_id,
+               account_id, pay_method, invoice_no, operator_id, status, remark,
+               created_at, updated_at, created_by, is_del
+        FROM ct_gm.t_fin_flow
+        WHERE flow_type = #{flowType}
+          AND status != 3
+          AND is_del = 0
+        <if test="keyword != null and keyword != ''">
+          AND (flow_no LIKE CONCAT('%', #{keyword}, '%')
+               OR partner_name LIKE CONCAT('%', #{keyword}, '%')
+               OR source_no LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY biz_date DESC, fin_flow_id DESC
+    </select>
+
+    <!-- 用途：按计划单号、来源单号、往来对象模糊查询可关联计划。 -->
+    <select id="listEligiblePlans" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinPlan">
+        SELECT fin_plan_id AS id, dept_id, plan_no, direction, source_type, source_id, source_no,
+               partner_type, partner_id, partner_code, partner_name, partner_phone, seq_no,
+               node_type, ratio, plan_date, plan_amount, paid_amount, paid_date, status, remark,
+               created_at, updated_at, created_by, is_del
+        FROM ct_gm.t_fin_plan
+        WHERE direction = #{direction}
+          AND is_del = 0
+        <if test="keyword != null and keyword != ''">
+          AND (plan_no LIKE CONCAT('%', #{keyword}, '%')
+               OR source_no LIKE CONCAT('%', #{keyword}, '%')
+               OR partner_name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY plan_date DESC, fin_plan_id DESC
+    </select>
+
+    <!-- 用途：新增计划与应收/应付关联。 -->
+    <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
+        INSERT INTO ct_gm.t_fin_plan_flow_relation(
+            fin_plan_id, fin_flow_id, allocated_amount, created_at, updated_at, created_by, is_del
+        ) VALUES (
+            #{entity.finPlanId}, #{entity.finFlowId}, #{entity.allocatedAmount}, NOW(), NOW(), #{createdBy}, 0
+        )
+    </insert>
+
+    <!-- 用途：整组替换某个计划的关联前删除旧关系。 -->
+    <delete id="deleteByPlanId">
+        DELETE FROM ct_gm.t_fin_plan_flow_relation WHERE fin_plan_id = #{planId}
+    </delete>
+
+    <!-- 用途：整组替换某个应收/应付的关联前删除旧关系。 -->
+    <delete id="deleteByFlowId">
+        DELETE FROM ct_gm.t_fin_plan_flow_relation WHERE fin_flow_id = #{flowId}
+    </delete>
+
+    <!-- 用途：汇总应收/应付已分配金额。 -->
+    <select id="sumAllocatedByFlow" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(allocated_amount), 0)
+        FROM ct_gm.t_fin_plan_flow_relation
+        WHERE fin_flow_id = #{flowId}
+          AND is_del = 0
+        <if test="excludePlanId != null">
+          AND fin_plan_id != #{excludePlanId}
+        </if>
+    </select>
+
+    <!-- 用途：汇总计划已分配金额。 -->
+    <select id="sumAllocatedByPlan" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(allocated_amount), 0)
+        FROM ct_gm.t_fin_plan_flow_relation
+        WHERE fin_plan_id = #{planId}
+          AND is_del = 0
+        <if test="excludeFlowId != null">
+          AND fin_flow_id != #{excludeFlowId}
+        </if>
+    </select>
+</mapper>

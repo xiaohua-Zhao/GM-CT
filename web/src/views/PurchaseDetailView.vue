@@ -175,19 +175,8 @@
 
     <section class="content-panel detail-section">
       <div class="detail-title"><span>05</span>
-        <div><strong>付款进度（应付）</strong><small>财务模块生成并维护，采购详情只读展示</small></div>
+        <div><strong>财务应付</strong><small>财务模块生成并维护，采购详情只读展示</small></div>
       </div>
-      <div class="finance-progress">
-        <div class="finance-progress-cards">
-          <div><span>应付总额</span><strong>{{ money(financeProgress.totalAmount) }}</strong></div>
-          <div><span>已付金额</span><strong>{{ money(financeProgress.settledAmount) }}</strong></div>
-          <div><span>未付金额</span><strong>{{ money(financeProgress.outstandingAmount) }}</strong></div>
-          <div><span>逾期未付</span><strong class="danger-text">{{ money(financeProgress.overdueAmount) }}</strong></div>
-        </div>
-        <div class="finance-progress-label">付款进度 {{ Number(financeProgress.progressRate || 0).toFixed(1) }}%</div>
-        <el-progress :percentage="Number(financeProgress.progressRate || 0)" :stroke-width="10" :status="Number(financeProgress.progressRate || 0) >= 100 ? 'success' : undefined" />
-      </div>
-      <div class="finance-progress-label"><strong>应付明细</strong></div>
       <el-table :data="financeProgress.claimFlows || []" border empty-text="暂无财务应付数据">
         <el-table-column prop="flowNo" label="应付单号" width="155"/>
         <el-table-column prop="bizDate" label="业务日期" width="110"/>
@@ -197,15 +186,6 @@
         <el-table-column label="已付金额" width="115"><template #default="{row}">{{ money(row.settledAmount) }}</template></el-table-column>
         <el-table-column label="未付金额" width="115"><template #default="{row}">{{ money(Number(row.amount || 0) - Number(row.settledAmount || 0)) }}</template></el-table-column>
         <el-table-column label="结清状态" width="100"><template #default="{row}"><el-tag :type="planStatusType(row.settleStatus)">{{ optionText(planStatusOptions, row.settleStatus) }}</el-tag></template></el-table-column>
-        <el-table-column label="审核状态" width="100"><template #default="{row}"><el-tag :type="flowStatusType(row.status)">{{ optionText(flowStatusOptions, row.status) }}</el-tag></template></el-table-column>
-      </el-table>
-      <div class="finance-progress-label" style="margin-top:14px"><strong>实际付款流水</strong></div>
-      <el-table :data="financeProgress.actualFlows || []" border empty-text="暂无实际付款流水">
-        <el-table-column prop="flowNo" label="付款流水号" width="155"/>
-        <el-table-column prop="bizDate" label="付款日期" width="110"/>
-        <el-table-column prop="sourceNo" label="来源说明" min-width="150"/>
-        <el-table-column label="付款金额" width="115"><template #default="{row}">{{ money(row.amount) }}</template></el-table-column>
-        <el-table-column label="本次核销" width="115"><template #default="{row}">{{ money(row.settledAmount) }}</template></el-table-column>
         <el-table-column label="审核状态" width="100"><template #default="{row}"><el-tag :type="flowStatusType(row.status)">{{ optionText(flowStatusOptions, row.status) }}</el-tag></template></el-table-column>
       </el-table>
     </section>
@@ -488,7 +468,7 @@ const optionLabel = (k, i) => lookupDefinitions[k].label(i),
     planStatusType = v => ({0: 'info', 1: 'warning', 2: 'success', 3: 'danger'}[v] || 'info'),
     flowStatusType = v => Number(v) === FIN_FLOW_STATUS.AUDITED ? 'success' : Number(v) === FIN_FLOW_STATUS.VOID ? 'info' : 'warning'
 // 财务进度空数据默认值。
-function emptyFinanceProgress() { return { totalAmount: 0, settledAmount: 0, outstandingAmount: 0, overdueAmount: 0, progressRate: 0, claimFlows: [], actualFlows: [] } }
+function emptyFinanceProgress() { return { claimFlows: [] } }
 // 格式化物料下拉选项显示文本。
 const materialLabel = id => {
   const x = materialOptions.value.find(i => Number(i.id) === Number(id));
@@ -804,14 +784,6 @@ onMounted(loadAll)
 .picker-field .el-input { flex:1 }
 .picker-toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px }
 .picker-tip { color:#909399; font-size:12px }
-.finance-progress{padding:12px 14px;margin-bottom:12px;background:#f7f9fc;border:1px solid #e8edf3;border-radius:8px}
-.finance-progress-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px}
-.finance-progress-cards>div{padding:10px 12px;background:#fff;border:1px solid #e8edf3;border-radius:6px}
-.finance-progress-cards span{display:block;color:#7a8ba0;font-size:12px;margin-bottom:4px}
-.finance-progress-cards strong{display:block;color:#1f3a5f;font-size:17px}
-.finance-progress-label{margin-bottom:6px;color:#52657c;font-size:13px}
-.danger-text{color:#c0392b!important}
-@media(max-width:900px){.finance-progress-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 @media (max-width: 1050px) {
   .grid3 {
