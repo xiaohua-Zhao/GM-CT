@@ -15,6 +15,8 @@
         w.wh_code,
         w.wh_name,
         w.wh_type,
+        w.is_virtual,
+        w.is_default,
         w.location,
         w.manager_id,
         w.status,
@@ -34,6 +36,18 @@
           AND w.wh_type = 3
           AND w.status = 1
         ORDER BY w.warehouse_id ASC
+        LIMIT 1
+    </select>
+
+    <!-- 采购到货未选择仓库时使用的默认虚拟仓。 -->
+    <select id="findDefaultVirtual" resultType="com.chengtai.fashionmgmt.module.st.entity.StWarehouse">
+        SELECT
+        <include refid="WarehouseColumns"/>
+        FROM ct_gm.t_st_warehouse w
+        WHERE w.is_del = 0
+          AND w.status = 1
+          AND w.is_virtual = 1
+        ORDER BY w.is_default DESC, w.warehouse_id ASC
         LIMIT 1
     </select>
 </mapper>

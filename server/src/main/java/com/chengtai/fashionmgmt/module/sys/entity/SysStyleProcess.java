@@ -21,6 +21,8 @@ public class SysStyleProcess extends BaseEntity {
     private Long styleId; // 款式ID
     private Long processId; // 工序ID
     private String processName; // 工序名称快照
+    private Integer processStage = 2; // 工序阶段快照
+    private String processDesc; // 本款工序说明
     private Integer seqNo = 1; // 工序顺序
     private BigDecimal stdMinute = BigDecimal.ZERO; // 标准工时
     private BigDecimal piecePrice = BigDecimal.ZERO; // 计件单价

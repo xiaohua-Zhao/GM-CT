@@ -19,6 +19,8 @@ public class StWarehouse extends LogicEntity {
     private String whCode; // 仓库编码
     private String whName; // 仓库名称
     private Integer whType; // 仓库类型
+    private Integer isVirtual = 0; // 是否虚拟仓
+    private Integer isDefault = 0; // 是否默认虚拟仓
     private String location; // 库位地址
     private Long managerId; // 仓管员
     private Integer status; // 状态

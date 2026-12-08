@@ -3,6 +3,8 @@ package com.chengtai.fashionmgmt.module.od.controller;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.Result;
+import com.chengtai.fashionmgmt.module.fin.dto.FinProgressResponse;
+import com.chengtai.fashionmgmt.module.fin.service.FinFlowService;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderCloseRequest;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderCostPreview;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderDetailResponse;
@@ -32,6 +34,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class OdOrderFlowController {
     private final OdOrderFlowService service;
+    private final FinFlowService finFlowService;
     private final BusinessLogJson logJson;
 
     /** 分页查询货物订单列表。 */
@@ -58,6 +61,16 @@ public class OdOrderFlowController {
         log.info("[OD_ORDER_FLOW][DETAIL][IN] id={}", id);
         OdOrderDetailResponse result = service.detail(id);
         log.info("[OD_ORDER_FLOW][DETAIL][OUT] id={} result={}", id, logJson.toJson(result));
+        return Result.success(result);
+    }
+
+
+    /** 查询订单真实收款进度，仅供订单详情只读展示，财务操作入口不在此接口。 */
+    @GetMapping("/{id}/finance-progress")
+    public Result<FinProgressResponse> financeProgress(@PathVariable Long id) {
+        log.info("[OD_ORDER_FLOW][FINANCE_PROGRESS][IN] id={}", id);
+        FinProgressResponse result = finFlowService.orderProgress(id);
+        log.info("[OD_ORDER_FLOW][FINANCE_PROGRESS][OUT] id={} result={}", id, logJson.toJson(result));
         return Result.success(result);
     }
 

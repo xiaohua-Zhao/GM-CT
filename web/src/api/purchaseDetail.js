@@ -2,6 +2,8 @@ import http from './http'
 
 // 获取指定采购订单详情。
 export const getPurchaseOrder = id => http.get('/pu/orders/' + id)
+// 查询采购单真实付款进度（财务应付与实付流水，只读）。
+export const getPurchaseFinanceProgress = id => http.get('/pu/orders/' + id + '/finance-progress')
 // 查询采购可关联订单：评审可做且状态在生产中之前。
 export const getEligiblePurchaseOrders = params => http.get('/pu/orders/eligible-orders', { params })
 // 查询启用供应商，支持名称和编码模糊过滤。

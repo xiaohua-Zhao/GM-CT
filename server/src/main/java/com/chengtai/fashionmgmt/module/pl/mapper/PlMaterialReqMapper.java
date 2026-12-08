@@ -63,4 +63,7 @@ public interface PlMaterialReqMapper extends BaseMapper<PlMaterialReq> {
 
     /** 领料明细模板：按订单明细 × 款式用料 × 材料带出，申请数量 = 单耗 × 件数 × (1+损耗率)。 */
     List<PlMatReqTemplateItem> selectTemplate(@Param("orderId") Long orderId);
+
+    /** 按计划过滤：只带出计划选中的订单明细，以及计划工序类别对应的物料。 */
+    List<PlMatReqTemplateItem> selectTemplateByPlan(@Param("prodPlanId") Long prodPlanId);
 }

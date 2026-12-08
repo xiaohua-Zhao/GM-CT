@@ -197,6 +197,8 @@ export const crudConfigs = [
     columns: [
       { prop: 'processCode', label: '工序编码', width: 120 }, { prop: 'processName', label: '工序名称', width: 150 },
       { prop: 'processType', label: '工序类型', width: 100, type: 'option', options: 'ENUM:PROCESS_STAGE' },
+      { prop: 'processStage', label: '工序阶段', width: 100, type: 'option', options: 'ENUM:PROCESS_STAGE' },
+      { prop: 'processDesc', label: '工序说明', minWidth: 190 },
       { prop: 'stdMinute', label: '标准工时', width: 100 }, { prop: 'basePrice', label: '基础工价', width: 100, type: 'money' },
       { prop: 'difficultyRate', label: '默认难度系数', width: 120 },
       { prop: 'isKey', label: '关键工序', width: 90, type: 'yesNo' }, ...commonColumns
@@ -205,6 +207,8 @@ export const crudConfigs = [
       { prop: 'processCode', label: '工序编码', type: 'input', required: true },
       { prop: 'processName', label: '工序名称', type: 'input', required: true },
       { prop: 'processType', label: '工序类型', type: 'select', options: 'ENUM:PROCESS_STAGE', default: 2 },
+      { prop: 'processStage', label: '工序阶段', type: 'select', options: 'ENUM:PROCESS_STAGE', default: 2 },
+      { prop: 'processDesc', label: '工序说明', type: 'textarea' },
       { prop: 'deptId', label: '执行部门ID', type: 'number' }, { prop: 'stdMinute', label: '标准工时', type: 'number', default: 0 },
       { prop: 'basePrice', label: '基础工价', type: 'number', default: 0 },
       { prop: 'difficultyRate', label: '默认难度系数', type: 'number', default: 1, precision: 2 },
@@ -305,7 +309,9 @@ export const crudConfigs = [
     api: '/sys/style-processes', keywordField: 'processName', description: '操作 t_sys_style_process，维护款式的工序顺序、工时和计件单价',
     columns: [
       { prop: 'styleId', label: '款式ID', width: 90 }, { prop: 'processId', label: '工序ID', width: 90 },
-      { prop: 'processName', label: '工序名称', width: 140 }, { prop: 'seqNo', label: '顺序', width: 80 },
+      { prop: 'processName', label: '工序名称', width: 140 },
+      { prop: 'processStage', label: '工序阶段', width: 100, type: 'option', options: 'ENUM:PROCESS_STAGE' },
+      { prop: 'processDesc', label: '工序说明', minWidth: 190 }, { prop: 'seqNo', label: '顺序', width: 80 },
       { prop: 'stdMinute', label: '标准工时', width: 100 }, { prop: 'piecePrice', label: '计件单价', width: 110, type: 'money' },
       { prop: 'difficultyRate', label: '难度系数', width: 100 }, { prop: 'isOutsource', label: '可外协', width: 90, type: 'yesNo' },
       { prop: 'effDate', label: '生效日期', width: 120 }, ...commonColumns
@@ -314,6 +320,8 @@ export const crudConfigs = [
       { prop: 'styleId', label: '款式ID', type: 'number', required: true },
       { prop: 'processId', label: '工序ID', type: 'number', required: true },
       { prop: 'processName', label: '工序名称', type: 'input', required: true },
+      { prop: 'processStage', label: '工序阶段', type: 'select', options: 'ENUM:PROCESS_STAGE', default: 2 },
+      { prop: 'processDesc', label: '工序说明', type: 'textarea' },
       { prop: 'seqNo', label: '工序顺序', type: 'number', default: 1 },
       { prop: 'stdMinute', label: '标准工时', type: 'number', default: 0, precision: 2 },
       { prop: 'piecePrice', label: '计件单价', type: 'number', default: 0, precision: 4 },
@@ -330,6 +338,7 @@ export const crudConfigs = [
       { prop: 'styleId', label: '款式ID', width: 90 }, { prop: 'materialId', label: '物料ID', width: 90 },
       { prop: 'part', label: '使用部位', width: 110 }, { prop: 'unit', label: '单位', width: 80 },
       { prop: 'unitConsume', label: '单耗', width: 100 }, { prop: 'lossRate', label: '损耗率', width: 90 },
+      { prop: 'processStage', label: '工序类型', width: 105, type: 'option', options: 'ENUM:PROCESS_STAGE' },
       { prop: 'isMain', label: '主料', width: 80, type: 'yesNo' }, { prop: 'seqNo', label: '排序', width: 80 }
     ],
     fields: [
@@ -339,6 +348,7 @@ export const crudConfigs = [
       { prop: 'unit', label: '单位', type: 'input', default: '米' },
       { prop: 'unitConsume', label: '单件用量', type: 'number', default: 0, precision: 4 },
       { prop: 'lossRate', label: '损耗率', type: 'number', default: 0.05, precision: 2 },
+      { prop: 'processStage', label: '工序类型', type: 'select', options: 'ENUM:PROCESS_STAGE', default: 2 },
       { prop: 'isMain', label: '是否主料', type: 'select', options: 'DICT:YES_NO', default: 0 },
       { prop: 'seqNo', label: '排序', type: 'number', default: 0 },
       { prop: 'remark', label: '备注', type: 'textarea' }

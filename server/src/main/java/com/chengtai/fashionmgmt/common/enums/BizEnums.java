@@ -415,8 +415,8 @@ public final class BizEnums {
 
     /** 采购到货单状态。 */
     public enum ReceiptStatus implements CodeEnum {
-        WAIT_CHECK(1, "待检"),
-        PART_PASS(2, "部分合格"),
+        WAIT_CHECK(1, "待入库确认"),
+        PART_PASS(2, "部分入库"),
         STORED(3, "已入库"),
         VOID(4, "作废");
 

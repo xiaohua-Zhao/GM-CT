@@ -17,6 +17,7 @@
         sm.unit_consume,
         sm.loss_rate,
         sm.is_main,
+        sm.process_stage,
         sm.seq_no,
         sm.remark,
         sm.created_at,

@@ -174,6 +174,15 @@ export const operationsConfigs = [
     "autoCodeField": "flowNo",
     "codeBizType": "FIN_FLOW",
     "description": "维护应收、应付、收款、付款和费用流水",
+    "operationWidth": 240,
+    "rowActions": [
+      {
+        "key": "flowRelations",
+        "text": "关联计划",
+        "btn": "warning",
+        "visible": row => [1, 2].includes(Number(row.flowType))
+      }
+    ],
     "columns": [
       {
         "prop": "flowNo",
@@ -1889,6 +1898,14 @@ export const operationsConfigs = [
     "autoCodeField": "planNo",
     "codeBizType": "FIN_PLAN",
     "description": "维护订单和采购单对应的收付款计划",
+    "operationWidth": 260,
+    "rowActions": [
+      {
+        "key": "planRelations",
+        "text": "关联应收/应付",
+        "btn": "warning"
+      }
+    ],
     "columns": [
       {
         "prop": "planNo",
@@ -1930,7 +1947,7 @@ export const operationsConfigs = [
       },
       {
         "prop": "paidAmount",
-        "label": "已收付",
+        "label": "财务已收付",
         "width": 110,
         "type": "money"
       },
@@ -2026,24 +2043,6 @@ export const operationsConfigs = [
         "label": "计划金额",
         "type": "number",
         "precision": 2
-      },
-      {
-        "prop": "paidAmount",
-        "label": "已收付金额",
-        "type": "number",
-        "precision": 2
-      },
-      {
-        "prop": "paidDate",
-        "label": "实际收付日期",
-        "type": "date"
-      },
-      {
-        "prop": "status",
-        "label": "状态",
-        "type": "select",
-        "default": 0,
-        "options": "ENUM:FIN_PLAN_STATUS"
       },
       {
         "prop": "remark",

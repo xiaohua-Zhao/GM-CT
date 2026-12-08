@@ -13,6 +13,8 @@
         sp.style_id,
         sp.process_id,
         sp.process_name,
+        sp.process_stage,
+        sp.process_desc,
         sp.seq_no,
         sp.std_minute,
         sp.piece_price,
@@ -36,4 +38,48 @@
           AND sp.style_id = #{styleId}
         ORDER BY sp.seq_no ASC, sp.style_process_id ASC
     </select>
+
+    <!-- 用途：新增款式工序，保存页面维护的全部业务字段。 -->
+    <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO ct_gm.t_sys_style_process(
+            style_id, process_id, process_name, process_stage, process_desc,
+            seq_no, std_minute, piece_price, difficulty_rate, is_outsource,
+            eff_date, status, remark, created_at, updated_at, is_del
+        ) VALUES (
+            #{styleId}, #{processId}, #{processName}, #{processStage}, #{processDesc},
+            #{seqNo}, #{stdMinute}, #{piecePrice}, #{difficultyRate}, #{isOutsource},
+            #{effDate}, #{status}, #{remark}, NOW(), NOW(), 0
+        )
+    </insert>
+
+    <!-- 用途：修改款式工序，不允许跨款式移动。 -->
+    <update id="updateBusiness">
+        UPDATE ct_gm.t_sys_style_process
+        SET process_id = #{processId},
+            process_name = #{processName},
+            process_stage = #{processStage},
+            process_desc = #{processDesc},
+            seq_no = #{seqNo},
+            std_minute = #{stdMinute},
+            piece_price = #{piecePrice},
+            difficulty_rate = #{difficultyRate},
+            is_outsource = #{isOutsource},
+            eff_date = #{effDate},
+            status = #{status},
+            remark = #{remark},
+            updated_at = NOW()
+        WHERE style_process_id = #{id}
+          AND style_id = #{styleId}
+          AND is_del = 0
+    </update>
+
+    <!-- 用途：逻辑删除指定款式下的一道工序。 -->
+    <update id="deleteBusiness">
+        UPDATE ct_gm.t_sys_style_process
+        SET is_del = 1,
+            updated_at = NOW()
+        WHERE style_process_id = #{id}
+          AND style_id = #{styleId}
+          AND is_del = 0
+    </update>
 </mapper>

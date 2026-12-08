@@ -71,6 +71,8 @@ public class SysStyleServiceImpl extends AbstractBaseService<SysStyleMapper, Sys
             copy.setStyleId(targetId);
             copy.setProcessId(row.getProcessId());
             copy.setProcessName(row.getProcessName());
+            copy.setProcessStage(row.getProcessStage());
+            copy.setProcessDesc(row.getProcessDesc());
             copy.setSeqNo(row.getSeqNo());
             copy.setStdMinute(row.getStdMinute());
             copy.setPiecePrice(row.getPiecePrice());
@@ -97,6 +99,7 @@ public class SysStyleServiceImpl extends AbstractBaseService<SysStyleMapper, Sys
             copy.setUnitConsume(row.getUnitConsume());
             copy.setLossRate(row.getLossRate());
             copy.setIsMain(row.getIsMain());
+            copy.setProcessStage(row.getProcessStage());
             copy.setSeqNo(row.getSeqNo());
             copy.setRemark(row.getRemark());
             materialService.create(copy);

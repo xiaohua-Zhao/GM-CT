@@ -3,6 +3,7 @@ package com.chengtai.fashionmgmt.module.fin.service;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
+import com.chengtai.fashionmgmt.module.fin.dto.FinProgressResponse;
 import com.chengtai.fashionmgmt.module.fin.entity.FinFlow;
 import com.chengtai.fashionmgmt.module.fin.entity.FinPlan;
 import com.chengtai.fashionmgmt.module.fin.entity.FinSettle;
@@ -15,6 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Objects;
 
 /** 资金流水业务服务。 */
@@ -77,5 +81,62 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         log.info("[FIN][CONFIRM] flowId={} flowNo={} targetFlowId={} applyAmount={}",
                 flowId, flow.getFlowNo(), target.getFlowNo(), applyAmount);
         return mapper.selectById(flowId);
+    }
+    /** 查询订单真实收款进度：应收来自财务，实收来自已关联的收款流水。 */
+    public FinProgressResponse orderProgress(Long orderId) {
+        log.info("[FIN][PROGRESS][ORDER][IN] orderId={}", orderId);
+        FinProgressResponse result = buildProgress(1, 3, 1, orderId);
+        log.info("[FIN][PROGRESS][ORDER][OUT] orderId={} total={} settled={} actualCount={}",
+                orderId, result.getTotalAmount(), result.getSettledAmount(), result.getActualFlows().size());
+        return result;
+    }
+
+    /** 查询采购单真实付款进度：应付来自财务，实付来自已关联的付款流水。 */
+    public FinProgressResponse purchaseProgress(Long poId) {
+        log.info("[FIN][PROGRESS][PURCHASE][IN] poId={}", poId);
+        FinProgressResponse result = buildProgress(2, 4, 2, poId);
+        log.info("[FIN][PROGRESS][PURCHASE][OUT] poId={} total={} settled={} actualCount={}",
+                poId, result.getTotalAmount(), result.getSettledAmount(), result.getActualFlows().size());
+        return result;
+    }
+
+    /** 根据应收/应付明细汇总真实进度，不读取收付款计划金额。 */
+    private FinProgressResponse buildProgress(Integer claimFlowType, Integer actualFlowType,
+                                              Integer sourceType, Long sourceId) {
+        FinProgressResponse response = new FinProgressResponse();
+        if (sourceId == null) return response;
+        List<FinFlow> claims = mapper.listClaimFlows(claimFlowType, sourceType, sourceId);
+        List<FinFlow> actualFlows = mapper.listActualFlows(actualFlowType, claimFlowType, sourceType, sourceId);
+        BigDecimal total = BigDecimal.ZERO;
+        BigDecimal settled = BigDecimal.ZERO;
+        BigDecimal overdue = BigDecimal.ZERO;
+        LocalDate today = LocalDate.now();
+        for (FinFlow claim : claims) {
+            BigDecimal amount = money(claim.getAmount());
+            BigDecimal settledAmount = money(claim.getSettledAmount());
+            BigDecimal outstanding = amount.subtract(settledAmount).max(BigDecimal.ZERO);
+            total = total.add(amount);
+            settled = settled.add(settledAmount);
+            if (settledAmount.compareTo(amount) < 0 && claim.getDueDate() != null
+                    && LocalDate.parse(claim.getDueDate()).isBefore(today)) {
+                overdue = overdue.add(outstanding);
+            }
+        }
+        BigDecimal outstanding = total.subtract(settled).max(BigDecimal.ZERO);
+        BigDecimal rate = total.signum() <= 0 ? BigDecimal.ZERO
+                : settled.multiply(BigDecimal.valueOf(100)).divide(total, 1, RoundingMode.HALF_UP).min(BigDecimal.valueOf(100));
+        response.setTotalAmount(total);
+        response.setSettledAmount(settled);
+        response.setOutstandingAmount(outstanding);
+        response.setOverdueAmount(overdue);
+        response.setProgressRate(rate);
+        response.setClaimFlows(claims);
+        response.setActualFlows(actualFlows);
+        return response;
+    }
+
+    /** 空金额统一按 0 处理，避免汇总出现空指针。 */
+    private BigDecimal money(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 }

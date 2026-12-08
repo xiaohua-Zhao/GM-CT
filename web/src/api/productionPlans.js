@@ -23,11 +23,6 @@ export const confirmPickMaterialReq = (prodPlanId, reqNo) =>
 // 工序组长批量确认领料：每张都必须已出库，任一张不合格整批回滚。
 export const confirmPickBatch = (prodPlanId, reqNos) =>
   http.post('/pl/plans/' + prodPlanId + '/material-reqs/batch-confirm', reqNos)
-// 工序组长驳回生产计划：计划与当前工序同步置驳回，原因必填。
-export const rejectPlan = (prodPlanId, data) =>
-  http.post('/pl/plans/' + prodPlanId + '/reject', data)
-// 撤销驳回：计划回到驳回前的状态（未下发回到待下发，已下发回到已下发待生产），驳回的工序与任务一并恢复。
-export const reopenPlan = prodPlanId => http.post('/pl/plans/' + prodPlanId + '/reopen')
 // 作废领料单。
 export const voidMaterialReq = (prodPlanId, reqNo) =>
   http.post('/pl/plans/' + prodPlanId + '/material-reqs/void', null, { params: { reqNo } })

@@ -41,8 +41,9 @@
               <el-option label="启用" :value="1" /><el-option label="停用" :value="0" />
             </el-select>
           </el-form-item>
-          <el-form-item label="工艺说明" class="detail-wide">
-            <el-input v-model="form.techDesc" type="textarea" :rows="3" maxlength="500" show-word-limit placeholder="面料、工艺、尺寸表等关键要求" />
+          <el-form-item label="工艺说明（工序说明自动汇总）" class="detail-wide">
+            <el-input :model-value="displayTechDesc" type="textarea" :rows="5" readonly placeholder="填写工序说明后，系统按裁剪、缝制、剪线、整烫、包装、质检自动汇总" />
+            <div class="tech-desc-tip">按工序类别每类一行；同类有多道工序时自动编号汇总。</div>
           </el-form-item>
           <el-form-item label="备注" class="detail-wide">
             <el-input v-model="form.remark" type="textarea" :rows="2" maxlength="300" show-word-limit />
@@ -104,6 +105,16 @@
             </el-input>
           </template>
         </el-table-column>
+        <el-table-column label="工序说明" min-width="250">
+          <template #default="{ row }">
+            <el-tooltip :content="row.processDesc || '暂无工序说明'" placement="top" :disabled="!row.processDesc">
+              <div class="process-desc-cell" @click="openProcessDescDialog(row)">
+                <span :class="{ 'is-empty': !row.processDesc }">{{ row.processDesc || '点击填写工序说明' }}</span>
+                <el-button link type="primary" :disabled="isNew" @click.stop="openProcessDescDialog(row)">编辑</el-button>
+              </div>
+            </el-tooltip>
+          </template>
+        </el-table-column>
         <el-table-column label="类别" min-width="100">
           <template #default="{ row }"><el-tag type="info" effect="plain">{{ stageLabel(row.processType) }}</el-tag></template>
         </el-table-column>
@@ -150,6 +161,13 @@
           <template #default="{ row }">
             <el-select v-model="row.isMain" :disabled="isNew" style="width:100%">
               <el-option label="主料" :value="1" /><el-option label="辅料" :value="0" />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="工序类型" width="120">
+          <template #default="{ row }">
+            <el-select v-model="row.processStage" :disabled="isNew" style="width:100%">
+              <el-option v-for="item in processTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
           </template>
         </el-table-column>
@@ -222,6 +240,7 @@
             empty-text="没有匹配的工序" @current-change="onProcessPickerChange" @row-dblclick="onProcessDblClick">
             <el-table-column prop="processCode" label="工序编码" width="130" />
             <el-table-column prop="processName" label="工序名称" min-width="170" />
+            <el-table-column prop="processDesc" label="工序说明" min-width="220" show-overflow-tooltip />
             <el-table-column label="类别" width="90">
               <template #default="{ row }"><el-tag type="info" effect="plain">{{ stageLabel(row.processType) }}</el-tag></template>
             </el-table-column>
@@ -257,6 +276,9 @@
               <el-form-item label="标准工时（分钟/件）">
                 <el-input-number v-model="processCreateForm.stdMinute" :min="0" :precision="2" :step="0.01" controls-position="right" style="width:100%" />
               </el-form-item>
+              <el-form-item label="工序说明" class="detail-wide">
+                <el-input v-model="processCreateForm.processDesc" type="textarea" :rows="2" maxlength="500" show-word-limit placeholder="填写该基础工序的默认操作说明" />
+              </el-form-item>
             </div>
           </el-form>
         </el-tab-pane>
@@ -270,6 +292,20 @@
           <el-button @click="processPickerTab = 'select'">返回选择</el-button>
           <el-button type="primary" :loading="creatingProcess" @click="createProcessFromPicker">新增并回填</el-button>
         </template>
+      </template>
+    </el-dialog>
+
+    <!-- 工序说明弹框：列表只展示摘要，完整内容在弹框中查看和编辑 -->
+    <el-dialog v-model="processDescVisible" title="查看 / 填写工序说明" width="640px" append-to-body destroy-on-close>
+      <el-descriptions :column="2" border size="small" style="margin-bottom:14px">
+        <el-descriptions-item label="工序">{{ processDescTargetRow?.processName || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="类别">{{ stageLabel(processDescTargetRow?.processType) }}</el-descriptions-item>
+      </el-descriptions>
+      <el-input v-model="processDescForm.processDesc" type="textarea" :rows="10" maxlength="500" show-word-limit placeholder="填写本款该工序的具体操作、质量或尺寸要求" />
+      <div class="tech-desc-tip" style="margin-top:8px">确定后请点击外层“保存工序”，工序说明会同步汇总到款式主档工艺说明。</div>
+      <template #footer>
+        <el-button @click="processDescVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveProcessDesc">确定</el-button>
       </template>
     </el-dialog>
   </section>
@@ -313,9 +349,12 @@ const processCodeKeyword = ref('')
 const processPickerTargetRow = ref(null)
 const processPickerCurrent = ref(null)
 const processPickerTable = ref(null)
+const processDescVisible = ref(false)
+const processDescTargetRow = ref(null)
+const processDescForm = reactive({ processDesc: '' })
 const creatingProcess = ref(false)
 const processCreateForm = reactive({
-  processName: '', processType: 2, basePrice: 0, difficultyRate: 1, stdMinute: 0
+  processName: '', processType: 2, basePrice: 0, difficultyRate: 1, stdMinute: 0, processDesc: ''
 })
 // 载入时的原始主键集合，保存时据此判断哪些行被删掉。
 let originalProcessIds = []
@@ -330,6 +369,27 @@ const processTypeOptions = computed(() => enumOptions('PROCESS_STAGE'))
 function stageLabel(value) {
   return STAGE_GROUPS[Number(value)] || '未分类'
 }
+// 按类别汇总工序说明：单条工序不编号，同类多条按顺序显示 1、2、3。
+function buildProcessTechSummary(rows) {
+  const groups = {}
+  ;(rows || []).forEach(row => {
+    const desc = String(row.processDesc || '').replace(/\s+/g, ' ').trim()
+    if (!desc) return
+    const type = Number(row.processType || row.processStage || 0)
+    if (!groups[type]) groups[type] = []
+    groups[type].push({ processName: row.processName || '工序', desc })
+  })
+  return Object.keys(groups)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .map(type => {
+      const items = groups[type]
+      if (items.length === 1) return stageLabel(type) + '：' + items[0].desc
+      return stageLabel(type) + '：' + items.map((item, index) => String(index + 1) + '、' + item.processName + '：' + item.desc).join('，')
+    })
+    .join('\n')
+}
+const displayTechDesc = computed(() => processRows.value.length ? buildProcessTechSummary(processRows.value) : (form.techDesc || ''))
 function materialCategoryLabel(value) {
   return materialCategoryOptions.value.find(x => x.value === value)?.label || '—'
 }
@@ -389,18 +449,22 @@ async function load() {
     processRows.value = (processResponse.data?.data || []).map(row => ({
       id: row.id, processId: row.processId, processName: row.processName,
       processType: processTypeOf(row.processId, row.processType),
+      processStage: Number(row.processStage || processTypeOf(row.processId, row.processType)),
+      processDesc: row.processDesc || '',
       seqNo: Number(row.seqNo || 1), stdMinute: Number(row.stdMinute || 0),
       piecePrice: Number(row.piecePrice || 0), difficultyRate: Number(row.difficultyRate || 1),
       isOutsource: Number(row.isOutsource || 0), effDate: row.effDate || '',
       status: Number(row.status || 1), remark: row.remark || ''
     })).sort((a, b) => a.seqNo - b.seqNo)
+    form.techDesc = buildProcessTechSummary(processRows.value)
     originalProcessIds = processRows.value.map(row => row.id)
     materialRows.value = (materialResponse.data?.data || []).map(row => ({
       id: row.id, materialId: row.materialId,
       materialCode: materialCodeOf(row.materialId), materialName: materialNameOf(row.materialId),
       part: row.part || '整件', unit: row.unit || '米',
       unitConsume: Number(row.unitConsume || 0), lossRate: Number(row.lossRate || 0),
-      isMain: Number(row.isMain || 0), seqNo: Number(row.seqNo || 0), remark: row.remark || ''
+      isMain: Number(row.isMain || 0), processStage: Number(row.processStage || (Number(row.isMain || 0) === 1 ? 1 : 2)),
+      seqNo: Number(row.seqNo || 0), remark: row.remark || ''
     })).sort((a, b) => a.seqNo - b.seqNo)
     originalMaterialIds = materialRows.value.map(row => row.id)
   } catch (error) {
@@ -428,7 +492,7 @@ function headerPayload() {
   return {
     styleCode: form.styleCode || null, styleName: form.styleName, custStyleCode: form.custStyleCode,
     unitId: form.unitId, category: form.category, season: form.season, year: form.year,
-    gender: form.gender, techDesc: form.techDesc, quotePrice: Number(form.quotePrice || 0),
+    gender: form.gender, techDesc: processRows.value.length ? buildProcessTechSummary(processRows.value) : form.techDesc, quotePrice: Number(form.quotePrice || 0),
     sampleFee: Number(form.sampleFee || 0), status: form.status, remark: form.remark
   }
 }
@@ -507,6 +571,19 @@ function onProcessDblClick(row) {
   confirmProcessPicker()
 }
 function removeProcessRow(index) { processRows.value.splice(index, 1) }
+// 打开工序说明弹框，列表仅展示摘要，完整内容在此查看和编辑。
+function openProcessDescDialog(row) {
+  if (isNew.value) return
+  processDescTargetRow.value = row
+  processDescForm.processDesc = row.processDesc || ''
+  processDescVisible.value = true
+}
+// 确定工序说明：先回填当前工序行，再由“保存工序”统一提交。
+function saveProcessDesc() {
+  if (!processDescTargetRow.value) return
+  processDescTargetRow.value.processDesc = processDescForm.processDesc.trim()
+  processDescVisible.value = false
+}
 // 未保存的新行整行浅黄底 + 首列“未保存”标记：新增后插在首行，一眼就能找到刚加的那一行。
 function newRowClass({ row }) { return row?._isNew ? 'is-new-row' : '' }
 // 从工序主档构造一条新的款式工序行。
@@ -514,7 +591,8 @@ function buildProcessRow(process) {
   const maxSeq = processRows.value.reduce((max, row) => Math.max(max, Number(row.seqNo || 0)), 0)
   return {
     id: null, processId: process.id, processName: process.processName || '',
-    processType: Number(process.processType || 2), seqNo: maxSeq + 1,
+    processType: Number(process.processType || 2), processStage: Number(process.processStage || process.processType || 2),
+    processDesc: process.processDesc || '', seqNo: maxSeq + 1,
     stdMinute: Number(process.stdMinute || 0), piecePrice: Number(process.basePrice || 0),
     difficultyRate: Number(process.difficultyRate ?? 1), isOutsource: 0,
     effDate: '', status: 1, remark: '', _isNew: true
@@ -525,6 +603,8 @@ function applyProcessToRow(row, process) {
   row.processId = process.id
   row.processName = process.processName || ''
   row.processType = Number(process.processType || 2)
+  row.processStage = Number(process.processStage || process.processType || 2)
+  row.processDesc = process.processDesc || ''
   row.stdMinute = Number(process.stdMinute || 0)
   row.piecePrice = Number(process.basePrice || 0)
   row.difficultyRate = Number(process.difficultyRate ?? 1)
@@ -547,7 +627,7 @@ function confirmProcessPicker() {
   processPickerVisible.value = false
 }
 function resetProcessCreateForm() {
-  Object.assign(processCreateForm, { processName: '', processType: 2, basePrice: 0, difficultyRate: 1, stdMinute: 0 })
+  Object.assign(processCreateForm, { processName: '', processType: 2, basePrice: 0, difficultyRate: 1, stdMinute: 0, processDesc: '' })
 }
 // 工序管理 Tab：直接新增基础工序，成功后重新加载主档并回填到当前款式工序行。
 async function createProcessFromPicker() {
@@ -558,6 +638,8 @@ async function createProcessFromPicker() {
     const response = await createOne('/sys/processes', {
       processName,
       processType: Number(processCreateForm.processType || 2),
+      processStage: Number(processCreateForm.processType || 2),
+      processDesc: processCreateForm.processDesc || '',
       basePrice: Number(processCreateForm.basePrice || 0),
       difficultyRate: Number(processCreateForm.difficultyRate ?? 1),
       stdMinute: Number(processCreateForm.stdMinute || 0),
@@ -597,6 +679,7 @@ async function saveProcesses() {
     for (const row of rows) {
       const payload = {
         styleId: styleId.value, processId: row.processId, processName: row.processName,
+        processStage: Number(row.processStage || row.processType || 2), processDesc: row.processDesc || '',
         seqNo: Number(row.seqNo || 1), stdMinute: Number(row.stdMinute || 0),
         piecePrice: Number(row.piecePrice || 0), difficultyRate: Number(row.difficultyRate || 1),
         isOutsource: Number(row.isOutsource || 0), effDate: row.effDate || todayText(),
@@ -611,10 +694,13 @@ async function saveProcesses() {
     processRows.value = (response.data?.data || []).map(row => ({
       id: row.id, processId: row.processId, processName: row.processName,
       processType: processTypeOf(row.processId, row.processType),
+      processStage: Number(row.processStage || processTypeOf(row.processId, row.processType)),
+      processDesc: row.processDesc || '',
       seqNo: Number(row.seqNo || 1), stdMinute: Number(row.stdMinute || 0),
       piecePrice: Number(row.piecePrice || 0), difficultyRate: Number(row.difficultyRate || 1),
       isOutsource: Number(row.isOutsource || 0), remark: row.remark || ''
     })).sort((a, b) => a.seqNo - b.seqNo)
+    form.techDesc = buildProcessTechSummary(processRows.value)
     originalProcessIds = processRows.value.map(row => row.id)
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || error.message || '保存工序失败')
@@ -647,6 +733,7 @@ async function saveMaterials() {
         styleId: styleId.value, materialId: row.materialId, part: row.part || '整件',
         unit: row.unit || '米', unitConsume: Number(row.unitConsume || 0),
         lossRate: Number(row.lossRate || 0), isMain: Number(row.isMain || 0),
+        processStage: Number(row.processStage || (Number(row.isMain || 0) === 1 ? 1 : 2)),
         seqNo: i + 1, remark: row.remark || ''
       }
       if (row.id) await updateOne('/sys/style-materials', row.id, payload)
@@ -660,7 +747,8 @@ async function saveMaterials() {
       materialCode: materialCodeOf(row.materialId), materialName: materialNameOf(row.materialId),
       part: row.part || '整件', unit: row.unit || '米',
       unitConsume: Number(row.unitConsume || 0), lossRate: Number(row.lossRate || 0),
-      isMain: Number(row.isMain || 0), seqNo: Number(row.seqNo || 0), remark: row.remark || ''
+      isMain: Number(row.isMain || 0), processStage: Number(row.processStage || (Number(row.isMain || 0) === 1 ? 1 : 2)),
+      seqNo: Number(row.seqNo || 0), remark: row.remark || ''
     })).sort((a, b) => a.seqNo - b.seqNo)
     originalMaterialIds = materialRows.value.map(row => row.id)
   } catch (error) {
@@ -709,7 +797,9 @@ function buildMaterialRow(material) {
     id: null, materialId: material.id, materialCode: material.matCode || '',
     materialName: material.matName || '', part: '整件', unit: material.unit || '米',
     unitConsume: exists ? 0 : 1, lossRate: 0.05,
-    isMain: Number(material.category) === 1 ? 1 : 0, seqNo: maxSeq + 1, remark: '', _isNew: true
+    isMain: Number(material.category) === 1 ? 1 : 0,
+    processStage: Number(material.category) === 1 ? 1 : Number(material.category) === 3 ? 5 : 2,
+    seqNo: maxSeq + 1, remark: '', _isNew: true
   }
 }
 function confirmPicker() {
@@ -774,6 +864,7 @@ onMounted(load)
 .picker-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
 .picker-tip{color:#909399;font-size:12px}
 .process-create-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}
+.process-desc-cell{display:flex;align-items:center;gap:8px;min-height:28px;cursor:pointer;color:#52657c}.process-desc-cell>span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.process-desc-cell>span.is-empty{color:#a8abb2}.tech-desc-tip{color:#909399;font-size:12px;line-height:1.5}
 .row-index{display:flex;align-items:center;justify-content:center;gap:6px}
 .row-index>span{color:#98a2b3;min-width:14px;text-align:right}
 /* 未保存的新行：整行浅黄底，配合首列“未保存”标签，避免新增后找不到是哪一行。 */

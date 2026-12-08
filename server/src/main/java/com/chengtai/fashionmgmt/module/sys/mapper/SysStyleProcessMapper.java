@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.chengtai.fashionmgmt.module.sys.entity.SysStyleProcess;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
@@ -34,4 +35,14 @@ public interface SysStyleProcessMapper extends BaseMapper<SysStyleProcess> {
 
     /** 按款式取有效工序行，按工序顺序、主键升序。 */
     List<SysStyleProcess> listByStyle(@Param("styleId") Long styleId);
+
+    /** 新增款式工序，使用显式 SQL 并回填主键。 */
+    @Options(useGeneratedKeys = true, keyProperty = "id")
+    int insertBusiness(SysStyleProcess entity);
+
+    /** 修改款式工序，使用显式 SQL。 */
+    int updateBusiness(SysStyleProcess entity);
+
+    /** 逻辑删除款式工序，使用显式 SQL。 */
+    int deleteBusiness(@Param("id") Long id, @Param("styleId") Long styleId);
 }

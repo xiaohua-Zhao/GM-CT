@@ -20,6 +20,12 @@ public class PuReceipt extends LogicEntity {
     private Long supplierId;
     private Long warehouseId;
     private String receiptDate;
+    private String autoConfirmDeadline;
+    private Integer confirmMode = 1;
+    private Long confirmedBy;
+    private String confirmedAt;
+    private String autoConfirmedAt;
+    private Integer autoConfirmStatus = 0;
     private Integer status;
     private Long inspectorId;
     private String stockInNo;

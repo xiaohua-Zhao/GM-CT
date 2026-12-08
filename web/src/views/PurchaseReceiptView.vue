@@ -4,11 +4,11 @@
       <div>
         <p class="order-breadcrumb">采购管理 / 采购入库</p>
         <h1 class="page-title">采购入库</h1>
-        <p class="page-desc">到货后确认合格数量，系统自动增加库存并生成应付流水与结算单。</p>
+        <p class="page-desc">到货登记后自动生成待确认入库单；24小时无人操作由系统自动入库。</p>
       </div>
       <div class="page-actions">
         <el-button :loading="loading" @click="load">刷新</el-button>
-        <el-button v-if="canAdd" type="primary" @click="openCreate">新增采购入库</el-button>
+        <el-button v-if="canAdd" type="primary" @click="openCreate">登记采购到货</el-button>
       </div>
     </div>
 
@@ -24,15 +24,17 @@
         <el-table-column label="供应商" min-width="160"><template #default="{row}">{{ supplierName(row.supplierId) }}</template></el-table-column>
         <el-table-column label="入库仓库" width="130"><template #default="{row}">{{ warehouseName(row.warehouseId) }}</template></el-table-column>
         <el-table-column prop="receiptDate" label="到货日期" width="120" />
+        <el-table-column prop="autoConfirmDeadline" label="自动入库截止" width="165" />
+        <el-table-column label="确认方式" width="100"><template #default="{row}">{{ Number(row.confirmMode)===2 ? '系统自动' : '手工确认' }}</template></el-table-column>
         <el-table-column label="状态" width="100"><template #default="{row}"><el-tag :type="statusType(row.status)">{{ statusText(row.status) }}</el-tag></template></el-table-column>
         <el-table-column prop="stockInNo" label="库存流水号" width="160" />
-        <el-table-column label="操作" width="100" fixed="right"><template #default="{row}"><el-button link type="primary" @click="openDetail(row)">查看明细</el-button></template></el-table-column>
+        <el-table-column label="操作" width="180" fixed="right"><template #default="{row}"><el-button link type="primary" @click="openDetail(row)">查看明细</el-button><el-button v-if="row.status===RECEIPT_STATUS.WAIT_CHECK" link type="success" :loading="saving" @click="confirmArrival(row)">确认入库</el-button></template></el-table-column>
       </el-table>
       <el-pagination v-model:current-page="current" v-model:page-size="size" class="pager" background
         layout="total, sizes, prev, pager, next" :page-sizes="[10,20,50]" :total="total" @current-change="load" @size-change="search" />
     </section>
 
-    <el-dialog v-model="createVisible" title="新增采购入库" width="980px" destroy-on-close>
+    <el-dialog v-model="createVisible" title="登记采购到货" width="980px" destroy-on-close>
       <el-form :model="form" label-position="top">
         <div class="form-grid">
           <el-form-item label="采购订单" required>
@@ -40,8 +42,8 @@
               <el-option v-for="po in purchaseOrders" :key="po.id" :label="`${po.poNo} · ${supplierName(po.supplierId)}`" :value="po.id" />
             </el-select>
           </el-form-item>
-          <el-form-item label="入库仓库" required>
-            <el-select v-model="form.warehouseId" style="width:100%">
+          <el-form-item label="入库仓库">
+            <el-select v-model="form.warehouseId" clearable placeholder="不选默认使用虚拟仓" style="width:100%">
               <el-option v-for="item in warehouses" :key="item.id" :label="`${item.whCode || ''} ${item.whName}`" :value="item.id" />
             </el-select>
           </el-form-item>
@@ -89,7 +91,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getPage } from '../api/crud'
 import { getPurchaseItems } from '../api/purchaseDetail'
-import { createReceipt, getReceipt, getReceiptPage } from '../api/purchaseReceipts'
+import { confirmReceipt, createReceipt, getReceipt, getReceiptPage } from '../api/purchaseReceipts'
 import { loadLookupData } from '../api/lookups'
 import { hasPermission } from '../utils/auth'
 import { PERMISSION_ACTION, RECEIPT_STATUS } from '../constants/business'
@@ -146,11 +148,11 @@ async function submitCreate() {
   try {
     const body = { ...form, items: poItems.value.map(item => ({ poItemId: item.id, qty: item.qty, qtyPass: item.qtyPass, qtyReject: item.qtyReject, price: item.price, batchNo: item.batchNo })) }
     const r = await createReceipt(body)
-    if (r.data?.code !== 0) throw new Error(r.data?.message || '入库失败')
-    ElMessage.success('采购入库成功，库存和应付已生成')
+    if (r.data?.code !== 0) throw new Error(r.data?.message || '到货登记失败')
+    ElMessage.success('到货登记成功，已生成待确认入库单')
     createVisible.value = false
     await load()
-  } catch (e) { ElMessage.error(e?.response?.data?.message || e.message || '入库失败') }
+  } catch (e) { ElMessage.error(e?.response?.data?.message || e.message || '到货登记失败') }
   finally { saving.value = false }
 }
 
@@ -159,6 +161,18 @@ async function openDetail(row) {
   detail.receipt = r.data?.data?.receipt || row
   detail.items = r.data?.data?.items || []
   detailVisible.value = true
+}
+
+async function confirmArrival(row) {
+  try {
+    saving.value = true
+    const response = await confirmReceipt(row.id)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '确认入库失败')
+    ElMessage.success('采购入库成功，库存与应付已生成')
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '确认入库失败')
+  } finally { saving.value = false }
 }
 
 const supplierName = id => suppliers.value.find(x => Number(x.id) === Number(id))?.supName || `供应商 #${id || '—'}`

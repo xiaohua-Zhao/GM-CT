@@ -25,6 +25,7 @@ public class SysStyleMaterial extends BaseEntity {
     private BigDecimal unitConsume = BigDecimal.ZERO; // 单件用量
     private BigDecimal lossRate = new BigDecimal("0.05"); // 损耗率
     private Integer isMain = 0; // 是否主料
+    private Integer processStage = 2; // 物料使用工序 1裁剪 2缝制 3剪线 4整烫 5包装 6质检
     private Integer seqNo = 0; // 排序
     private String remark; // 备注
 }

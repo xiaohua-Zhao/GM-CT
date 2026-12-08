@@ -3,6 +3,11 @@ package com.chengtai.fashionmgmt.module.pl.service.impl;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.auth.security.AuthorizationService;
+import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
+import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
 import com.chengtai.fashionmgmt.module.pl.dto.PlMatReqTemplateItem;
@@ -48,6 +53,10 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
     private final OdOrderMapper orderMapper;
     private final StStockMapper stockMapper;
     private final CodeGeneratorService codeGeneratorService;
+    private final AuthorizationService authorizationService;
+    private final CtStaffMapper staffMapper;
+    private final CtDeptMapper deptMapper;
+    private final com.chengtai.fashionmgmt.module.pl.mapper.PlTaskMapper taskMapper;
 
     /** 查询某生产计划下的全部领料单，按 req_no 聚合成多张单。 */
     @Override
@@ -62,8 +71,8 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
         if (plan == null) {
             throw new BusinessValidationException("生产计划不存在");
         }
-        // 模板直接按订单 id 取款式的用料单（BOM），计划只用来定位订单，不参与计算。
-        return reqMapper.selectTemplate(plan.getOrderId());
+        // 只带出计划选中的订单明细，并按计划工序类别过滤 BOM。
+        return reqMapper.selectTemplateByPlan(prodPlanId);
     }
 
     /** 保存领料单草稿：新增生成单号，覆盖复用原单号；状态固定新建，不触碰库存。 */
@@ -74,6 +83,7 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
         if (plan == null) {
             throw new BusinessValidationException("生产计划不存在");
         }
+        assertCanOperate(plan);
         // 领料单只在计划未下发时维护；下发后流水已生成，再改会跟出库单对不上。
         if (!Integer.valueOf(BizEnums.ProdPlanStatus.DRAFT.getCode()).equals(plan.getStatus())) {
             throw new BusinessValidationException("计划已下发生产，不能再新增或修改领料单");
@@ -140,6 +150,9 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
     @Override
     @Transactional
     public PlMaterialReqGroup confirmPick(Long prodPlanId, String reqNo) {
+        PlProdPlan plan = planMapper.selectById(prodPlanId);
+        if (plan == null) throw new BusinessValidationException("生产计划不存在");
+        assertCanOperate(plan);
         List<PlMaterialReq> rows = requireRows(prodPlanId, reqNo);
         // 只有在"已出库"的单才能确认领料，新建/待出库都还没有实发数量。
         if (!Integer.valueOf(BizEnums.MaterialReqStatus.OUT.getCode()).equals(rows.get(0).getStatus())) {
@@ -199,6 +212,9 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
     @Override
     @Transactional
     public PlMaterialReqGroup voidReq(Long prodPlanId, String reqNo) {
+        PlProdPlan plan = planMapper.selectById(prodPlanId);
+        if (plan == null) throw new BusinessValidationException("生产计划不存在");
+        assertCanOperate(plan);
         List<PlMaterialReq> rows = requireRows(prodPlanId, reqNo);
         Integer status = rows.get(0).getStatus();
         // 作废四连挡：已出库/已领料有库存痕迹不能作废；已作废不重复；待出库的得先在流水作废出库单。
@@ -233,6 +249,21 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
     }
 
     /** 用提交行覆盖目标行的业务字段，数量按 2 位小数四舍五入，金额按 申请数量 × 单价 预置。 */
+    /** 主管部门成员、部门负责人或该计划工序组长均可操作领料单。 */
+    private void assertCanOperate(PlProdPlan plan) {
+        LoginUserContext.LoginUser login = LoginUserContext.get();
+        if (login == null || login.id() == null) throw new com.chengtai.fashionmgmt.common.ForbiddenException("未登录，不能操作领料单");
+        if (authorizationService.hasPermission(login.id(), "*", "*")) return;
+        CtStaff staff = staffMapper.selectById(login.id());
+        if (staff == null) throw new com.chengtai.fashionmgmt.common.ForbiddenException("当前员工不存在");
+        if (Objects.equals(staff.getDeptId(), plan.getDeptId())) return;
+        CtDept dept = plan.getDeptId() == null ? null : deptMapper.selectById(plan.getDeptId());
+        if (dept != null && Objects.equals(dept.getLeaderStaffId(), staff.getId())) return;
+        boolean groupLeader = taskMapper.listByPlanId(plan.getId()).stream()
+                .anyMatch(task -> Objects.equals(task.getLeaderId(), staff.getId()));
+        if (!groupLeader) throw new com.chengtai.fashionmgmt.common.ForbiddenException("仅主管部门和各工序组长可以操作领料单");
+    }
+
     private void fill(PlMaterialReq row, String reqNo, PlProdPlan plan, PlMaterialReqGroup request,
                       PlMaterialReq src, Integer seqNo, String reqDate, Long applicantId) {
         BigDecimal qty = src.getQtyReq() == null ? BigDecimal.ZERO : src.getQtyReq();
@@ -242,6 +273,9 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
         row.setSeqNo(seqNo);
         row.setProdPlanId(plan.getId());
         row.setOrderId(plan.getOrderId());
+        row.setOrderItemId(src.getOrderItemId());
+        row.setStyleCode(src.getStyleCode());
+        row.setProcessStage(src.getProcessStage() == null ? plan.getProdProcess() : src.getProcessStage());
         row.setReqType(request.getReqType());
         row.setItemType(src.getItemType() == null ? request.getReqType() : src.getItemType());
         row.setReqDate(reqDate);

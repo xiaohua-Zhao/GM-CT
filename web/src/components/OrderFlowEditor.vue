@@ -4,7 +4,7 @@
       <div>
         <p class="order-breadcrumb">订单管理 / {{ pageTitle }}</p>
         <h1 class="page-title">{{ pageTitle }}</h1>
-        <p class="page-desc">订单录入、评审流转、信息与进度展示；打样、排产、报工、质检、发货、收款在本页只回显结果。</p>
+        <p class="page-desc">订单录入、评审流转、计划维护与财务进度展示；实际收款只能由财务模块操作，本页只读回显。</p>
       </div>
       <div class="page-actions">
         <el-button @click="router.push('/orders')">返回订单列表</el-button>
@@ -39,7 +39,6 @@
               <template #append><el-button :disabled="!formEditable" @click="openCustomerPicker">选择</el-button></template>
             </el-input>
           </el-form-item>
-          <el-form-item label="客户方式"><el-input :model-value="form.customerSettleType || '—'" readonly /></el-form-item>
           <el-form-item label="客户电话"><el-input :model-value="form.customerPhone || '—'" readonly /></el-form-item>
           <el-form-item label="客户名称"><el-input :model-value="form.customerName || '—'" readonly /></el-form-item>
           <el-form-item label="归属部门">
@@ -67,12 +66,9 @@
           <el-form-item label="价税合计"><el-input :model-value="money(form.amountTax)" disabled /></el-form-item>
           <el-form-item label="实际成本"><el-input :model-value="money(form.costAct)" readonly /></el-form-item>
           <el-form-item label="已收定金"><el-input :model-value="money(form.depositAmount)" disabled /></el-form-item>
-          <el-form-item label="允许生产"><el-tag :type="form.isProducible === 1 ? 'success' : 'info'">{{ form.isProducible === 1 ? '已放行' : '未放行' }}</el-tag></el-form-item>
-          <el-form-item label="放行时间"><el-input :model-value="form.releaseTime || '—'" readonly /></el-form-item>
+          <el-form-item label="评审时间"><el-input :model-value="form.releaseTime || '—'" readonly /></el-form-item>
           <el-form-item label="审核/评审结论"><el-tag :type="reviewType(form.reviewResult)">{{ optionText(reviewOptions, form.reviewResult) }}</el-tag></el-form-item>
-          <el-form-item label="毛利额"><el-input :model-value="money(grossProfit)" readonly :class="profitClass(grossProfit)" /></el-form-item>
           <el-form-item label="毛利率"><el-input :model-value="percent(grossMarginRate)" readonly :class="profitClass(grossProfit)" /></el-form-item>
-          <el-form-item label="可做性提示"><el-tag :type="viableNow ? 'success' : 'danger'">{{ viableNow ? '满足评审条件' : '不满足可做条件' }}</el-tag></el-form-item>
           <el-form-item v-if="form.status === ORDER_STATUS.CLOSED" label="关闭原因类型"><el-input :model-value="optionText(closeTypeOptions, form.closeReasonType)" readonly /></el-form-item>
           <el-form-item v-if="form.status === ORDER_STATUS.CLOSED" label="关闭原因" class="detail-wide"><el-input :model-value="form.closeReason || '—'" type="textarea" :rows="2" readonly /></el-form-item>
           <el-form-item label="备注" class="detail-wide"><el-input v-model="form.remark" type="textarea" :rows="3" maxlength="300" show-word-limit /></el-form-item>
@@ -119,19 +115,25 @@
           </el-table-column>
           <el-table-column label="行税率" width="155"><template #default="{ row }"><el-input v-model="row.taxRate" inputmode="decimal" @blur="normalizeItemNumber(row, 'taxRate')" /></template></el-table-column>
           <el-table-column label="行交期" width="145"><template #default="{ row }"><el-date-picker v-model="row.deliveryDatePlan" type="date" value-format="YYYY-MM-DD" style="width:100%" /></template></el-table-column>
+          <el-table-column label="分期交期" width="180">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openDeliveryDialog(row)">{{ deliverySummary(row) }}</el-button>
+            </template>
+          </el-table-column>
           <el-table-column prop="qtyShipped" label="已发" width="85" />
           <el-table-column label="工艺要求" min-width="160"><template #default="{ row }"><el-input v-model="row.techDesc" maxlength="300" /></template></el-table-column>
           <el-table-column label="备注" min-width="130"><template #default="{ row }"><el-input v-model="row.remark" maxlength="200" /></template></el-table-column>
-          <el-table-column v-if="formEditable" label="操作" width="80" fixed="right"><template #default="{ $index, row }"><el-button link type="danger" :disabled="Number(row.qtyShipped || 0) > 0" @click="removeItem(row)">删除</el-button></template></el-table-column>
+          <el-table-column v-if="formEditable" label="操作" width="150" fixed="right"><template #default="{ row }"><el-button v-if="!isCreate" link type="primary" :loading="isItemSaving(row)" @click="saveItemRow(row)">保存</el-button><el-button link type="danger" :disabled="Number(row.qtyShipped || 0) > 0" @click="removeItem(row)">删除</el-button></template></el-table-column>
         </el-table>
       </section>
 
       <section class="content-panel detail-section">
         <div class="detail-section-title">
           <span>04</span>
-          <div><strong>收款计划</strong><small>与财务收付款计划的收款类型共用，收款编码由系统自动生成</small></div>
+          <div><strong>收款计划</strong><small>计划只维护定金、中间款、尾款等安排，不代表已经发生收款</small></div>
           <el-button v-if="canManageReceiptPlans" type="primary" plain style="margin-left:auto" @click="openReceiptPlanCreate">新增收款计划</el-button>
         </div>
+        <el-alert title="收款计划与实际收款相互独立；实际收款进度以财务模块的应收和收款流水为准。" type="info" show-icon :closable="false" style="margin-bottom:12px" />
         <el-table :data="plans" border stripe empty-text="暂无收款计划">
           <el-table-column prop="planNo" label="收款编码" width="155" />
           <el-table-column label="收款类型" width="130"><template #default="{ row }">{{ optionText(nodeTypeOptions, row.nodeType) }}</template></el-table-column>
@@ -140,10 +142,8 @@
           <el-table-column label="客户单位" width="120"><template #default="{ row }">{{ row.partnerCode || '—' }}</template></el-table-column>
           <el-table-column label="客户名称" min-width="150"><template #default="{ row }">{{ row.partnerName || '—' }}</template></el-table-column>
           <el-table-column label="客户联系方式" width="145"><template #default="{ row }">{{ row.partnerPhone || '—' }}</template></el-table-column>
-          <el-table-column label="是否收款" width="100" align="center">
-            <template #default="{ row }"><el-tag :type="isReceiptPlanReceived(row) ? 'success' : 'info'">{{ isReceiptPlanReceived(row) ? '已收款' : '未收款' }}</el-tag></template>
-          </el-table-column>
-          <el-table-column v-if="canManageReceiptPlans" label="操作" width="130" align="center">
+          <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip />
+          <el-table-column v-if="canManageReceiptPlans" label="操作" width="130" align="center" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="openReceiptPlanEdit(row)">修改</el-button>
               <el-button link type="danger" @click="removeReceiptPlan(row)">删除</el-button>
@@ -151,11 +151,29 @@
           </el-table-column>
         </el-table>
       </section>
+
+      <section class="content-panel detail-section">
+        <div class="detail-section-title">
+          <span>05</span>
+          <div><strong>财务应收</strong><small>财务模块生成并维护，订单详情只读展示</small></div>
+        </div>
+        <el-table :data="financeProgress.claimFlows || []" border stripe empty-text="暂无财务应收数据">
+          <el-table-column prop="flowNo" label="应收单号" width="155" />
+          <el-table-column prop="bizDate" label="业务日期" width="115" />
+          <el-table-column prop="dueDate" label="到期日期" width="115" />
+          <el-table-column prop="sourceNo" label="来源单号" width="150" />
+          <el-table-column label="应收金额" width="120"><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column>
+          <el-table-column label="已收金额" width="120"><template #default="{ row }">{{ money(row.settledAmount) }}</template></el-table-column>
+          <el-table-column label="未收金额" width="120"><template #default="{ row }">{{ money(Number(row.amount || 0) - Number(row.settledAmount || 0)) }}</template></el-table-column>
+          <el-table-column label="结清状态" width="105"><template #default="{ row }"><el-tag :type="planStatusType(row.settleStatus)">{{ optionText(planStatusOptions, row.settleStatus) }}</el-tag></template></el-table-column>
+          <el-table-column label="审核状态" width="100"><template #default="{ row }"><el-tag :type="flowStatusType(row.status)">{{ optionText(flowStatusOptions, row.status) }}</el-tag></template></el-table-column>
+        </el-table>
+      </section>
     </el-form>
       </el-tab-pane>
       <el-tab-pane label="样衣记录" name="samples">
         <section class="content-panel detail-section">
-          <div class="detail-section-title"><span>05</span><div><strong>样衣记录</strong><small>样衣确认通过后自动放行订单</small></div></div>
+          <div class="detail-section-title"><span>06</span><div><strong>样衣记录</strong><small>样衣确认通过后自动放行订单</small></div></div>
           <el-table :data="samples" border stripe empty-text="暂无样衣记录">
             <el-table-column prop="sampleNo" label="样衣编号" width="155" />
             <el-table-column label="款式" min-width="180"><template #default="{ row }">{{ styleText(row.styleId) }}</template></el-table-column>
@@ -239,7 +257,6 @@
         <el-table-column prop="unitCode" label="客户编码" width="140" />
         <el-table-column prop="unitName" label="客户名称" min-width="200" />
         <el-table-column prop="phone" label="客户电话" width="150" />
-        <el-table-column prop="settleType" label="客户方式" width="140" />
       </el-table>
       <template #footer><el-button @click="customerVisible = false">取消</el-button></template>
     </el-dialog>
@@ -280,13 +297,37 @@
         </el-form-item>
         <el-form-item label="收款日期" required><el-date-picker v-model="receiptPlanForm.planDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
         <el-form-item label="收款金额" required><el-input-number v-model="receiptPlanForm.planAmount" :min="0" :precision="2" :step="0.01" controls-position="right" style="width:100%" /></el-form-item>
-        <el-form-item label="是否收款"><el-switch v-model="receiptPlanForm.received" active-text="已收款" inactive-text="未收款" /></el-form-item>
         <el-form-item label="客户单位"><el-input :model-value="receiptPlanForm.customerCode || currentCustomerCode" disabled /></el-form-item>
         <el-form-item label="客户名称"><el-input :model-value="receiptPlanForm.customerName || form.customerName" disabled /></el-form-item>
         <el-form-item label="客户联系方式"><el-input :model-value="receiptPlanForm.customerPhone || form.customerPhone" disabled /></el-form-item>
         <el-form-item label="备注"><el-input v-model="receiptPlanForm.remark" type="textarea" :rows="3" maxlength="200" show-word-limit /></el-form-item>
       </el-form>
       <template #footer><el-button @click="receiptPlanVisible=false">取消</el-button><el-button type="primary" :loading="receiptPlanSaving" @click="saveReceiptPlan">保存</el-button></template>
+    </el-dialog>
+
+    <el-dialog v-model="deliveryVisible" title="设置明细交期" width="560px" destroy-on-close>
+      <el-form :model="deliveryForm" label-width="110px">
+        <el-form-item label="交期数量">
+          <el-select v-model="deliveryForm.phaseCount" style="width:100%" @change="onDeliveryPhaseCountChange">
+            <el-option label="1 个交期" :value="1" />
+            <el-option label="2 个交期" :value="2" />
+            <el-option label="3 个交期" :value="3" />
+          </el-select>
+        </el-form-item>
+        <template v-if="deliveryForm.phaseCount >= 1">
+          <el-form-item label="一交期日期"><el-date-picker v-model="deliveryForm.deliveryDate1" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
+          <el-form-item label="一交期数量"><el-input-number v-model="deliveryForm.deliveryQty1" :min="0" :precision="2" style="width:100%" /></el-form-item>
+        </template>
+        <template v-if="deliveryForm.phaseCount >= 2">
+          <el-form-item label="二交期日期"><el-date-picker v-model="deliveryForm.deliveryDate2" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
+          <el-form-item label="二交期数量"><el-input-number v-model="deliveryForm.deliveryQty2" :min="0" :precision="2" style="width:100%" /></el-form-item>
+        </template>
+        <template v-if="deliveryForm.phaseCount >= 3">
+          <el-form-item label="三交期日期"><el-date-picker v-model="deliveryForm.deliveryDate3" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
+          <el-form-item label="三交期数量"><el-input-number v-model="deliveryForm.deliveryQty3" :min="0" :precision="2" style="width:100%" /></el-form-item>
+        </template>
+      </el-form>
+      <template #footer><el-button @click="deliveryVisible=false">取消</el-button><el-button type="primary" @click="saveDeliveryDialog">确定</el-button></template>
     </el-dialog>
   </section>
 </template>
@@ -295,12 +336,12 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { auditOrder, closeOrderFlow, createOrderFlow, createOrderProductionPlan, createOrderSamples, createPlan as createReceiptPlan, deleteOrder, deletePlan as deleteReceiptPlan, getOrderFlow, markSampleCompleted, pauseOrderFlow, previewOrderCost, resumeOrderFlow, updateOrderFlow, updatePlan as updateReceiptPlan } from '../api/orderDetail'
+import { auditOrder, closeOrderFlow, createOrderFlow, createOrderItem, createOrderProductionPlan, createOrderSamples, createPlan as createReceiptPlan, deleteOrder, deletePlan as deleteReceiptPlan, getOrderFinanceProgress, getOrderFlow, markSampleCompleted, pauseOrderFlow, previewOrderCost, resumeOrderFlow, updateOrderFlow, updateOrderItem, updatePlan as updateReceiptPlan } from '../api/orderDetail'
 import { confirmSample } from '../api/samples'
 import { loadLookupData } from '../api/lookups'
 import { dictOptions, enumOptions } from '../utils/options'
 import { getStoredUser } from '../utils/auth'
-import { AUDIT_RESULT, FIN_PLAN_STATUS, ORDER_STATUS, SAMPLE_STATUS } from '../constants/business'
+import { AUDIT_RESULT, FIN_FLOW_STATUS, ORDER_STATUS, SAMPLE_STATUS } from '../constants/business'
 
 const props = defineProps({
   mode: { type: String, default: 'detail' },
@@ -311,6 +352,7 @@ const loading = ref(false)
 const saving = ref(false)
 const items = ref([])
 const plans = ref([])
+const financeProgress = ref(emptyFinanceProgress())
 const progress = ref([])
 const samples = ref([])
 const productionPlans = ref([])
@@ -324,12 +366,16 @@ const receiptPlanVisible = ref(false)
 const receiptPlanSaving = ref(false)
 const receiptPlanEditingId = ref(null)
 const selectedItemIds = ref([])
+const itemSavingKeys = reactive({})
+const deliveryVisible = ref(false)
+const deliveryRow = ref(null)
+const deliveryForm = reactive({ phaseCount: 1, deliveryDate1: '', deliveryQty1: 0, deliveryDate2: '', deliveryQty2: 0, deliveryDate3: '', deliveryQty3: 0 })
 const activeSample = ref(null)
 const auditForm = reactive({ auditResult: AUDIT_RESULT.PASS, auditRemark: '', closeReasonType: 1, closeReason: '' })
 const sampleConfirmForm = reactive({ confirmResult: 1, confirmDate: '', remark: '' })
 const planForm = reactive({ processId: null, planQty: 0 })
 const receiptPlanForm = reactive({
-  planNo: '', nodeType: 1, planDate: '', planAmount: 0, received: false,
+  planNo: '', nodeType: 1, planDate: '', planAmount: 0,
   remark: '', seqNo: 1, customerCode: '', customerName: '', customerPhone: ''
 })
 const metrics = ref({ viable: false, grossProfit: 0, grossMarginRate: 0, costCompareBase: 0, minGrossMargin: 0 })
@@ -358,6 +404,8 @@ const statusOptions = computed(() => enumOptions('ORDER_STATUS'))
 const reviewOptions = computed(() => enumOptions('ORDER_REVIEW'))
 const closeTypeOptions = computed(() => dictOptions('ORDER_CLOSE_REASON'))
 const nodeTypeOptions = computed(() => dictOptions('FIN_PLAN_NODE'))
+const planStatusOptions = computed(() => enumOptions('FIN_PLAN_STATUS'))
+const flowStatusOptions = computed(() => enumOptions('FIN_FLOW_STATUS'))
 
 const isCreate = computed(() => props.mode === 'create')
 const pageTitle = computed(() => isCreate.value ? '新增订单' : props.mode === 'edit' ? '编辑订单' : '订单详情')
@@ -367,7 +415,7 @@ const canMakeSamples = computed(() => !isCreate.value && form.status === ORDER_S
 const canCreatePlan = computed(() => !isCreate.value && form.status === ORDER_STATUS.SAMPLE_COMPLETED)
 const canMarkSampleCompleted = computed(() => !isCreate.value && [ORDER_STATUS.AUDITED, ORDER_STATUS.SAMPLE_GENERATING].includes(form.status))
 const canDelete = computed(() => !isCreate.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT].includes(form.status))
-const canManageReceiptPlans = computed(() => !isCreate.value && !!props.orderId && [ORDER_STATUS.AUDITED, ORDER_STATUS.SAMPLE_GENERATING, ORDER_STATUS.SAMPLE_COMPLETED, ORDER_STATUS.WAIT_PRODUCING, ORDER_STATUS.PRODUCING, ORDER_STATUS.PRODUCTION_COMPLETED].includes(form.status))
+const canManageReceiptPlans = computed(() => !isCreate.value && !!props.orderId && [ORDER_STATUS.INITIAL, ORDER_STATUS.AUDITED, ORDER_STATUS.SAMPLE_GENERATING, ORDER_STATUS.SAMPLE_COMPLETED, ORDER_STATUS.WAIT_PRODUCING, ORDER_STATUS.PRODUCING, ORDER_STATUS.PRODUCTION_COMPLETED].includes(form.status))
 const currentCustomerCode = computed(() => unitOptions.value.find(item => Number(item.id) === Number(form.unitId))?.unitCode || '')
 const canClose = computed(() => !isCreate.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT].includes(form.status))
 const taxRatePercent = computed({
@@ -376,9 +424,7 @@ const taxRatePercent = computed({
 })
 const grossProfit = computed(() => Number(form.amountTotal || 0) - Number(form.costPlan || 0))
 const grossMarginRate = computed(() => Number(form.amountTotal || 0) === 0 ? 0 : grossProfit.value / Number(form.amountTotal))
-const viableNow = computed(() => Number(form.amountTotal || 0) > 0 && Number(form.costPlan || 0) < Number(form.amountTotal || 0) && grossMarginRate.value >= Number(metrics.value.minGrossMargin || 0))
 const activeStep = computed(() => progress.value.filter(node => node.state === 'done').length)
-const viabilityText = computed(() => '订单金额 ' + money(form.amountTotal) + '，预计成本 ' + money(form.costPlan) + '，其中物料成本 ' + money(form.materialCost) + '、用工成本 ' + money(form.laborCost) + '，毛利额 ' + money(grossProfit.value) + '，毛利率 ' + percent(grossMarginRate.value) + '，最低毛利率 ' + percent(metrics.value.minGrossMargin || 0))
 const colorOptions = computed(() => commonOptions.value.filter(item => String(item.dictType).toUpperCase() === 'COLOR'))
 const sizeOptions = computed(() => commonOptions.value.filter(item => String(item.dictType).toUpperCase() === 'SIZE'))
 
@@ -423,13 +469,13 @@ function openCustomerPicker() {
   customerKeyword.value = ''
   customerVisible.value = true
 }
-// 选中客户后回填客户单位及只读的客户名称、电话、客户方式。
+// 选中客户后回填客户单位及只读的客户名称、电话。
 function pickCustomer(row) {
   form.unitId = row.id
   syncCustomer(row)
   customerVisible.value = false
 }
-// 按客户档案同步三个只读展示字段（不提交后端，仅用于页面展示）。
+// 按客户档案同步只读展示字段（不提交后端，仅用于页面展示）。
 function syncCustomer(row) {
   form.customerName = row?.unitName || ''
   form.customerPhone = row?.phone || ''
@@ -506,7 +552,7 @@ function resetForm() {
 }
 // 创建一行空白明细；isNew=true 表示本次新加、尚未保存的行。
 function createBlankItem(itemNo, isNew = false) {
-  return { _key: 'item-' + keySeed++, id: null, itemNo, styleId: null, styleCode: '', color: '', size: '', qty: 1, unitPrice: 0, amount: 0, taxRate: form.taxRate ?? 0.13, deliveryDatePlan: form.deliveryDatePlan || '', qtyShipped: 0, techDesc: '', remark: '', _isNew: isNew }
+  return { _key: 'item-' + keySeed++, id: null, itemNo, styleId: null, styleCode: '', color: '', size: '', qty: 1, unitPrice: 0, amount: 0, taxRate: form.taxRate ?? 0.13, deliveryDatePlan: form.deliveryDatePlan || '', deliveryDate1: form.deliveryDatePlan || '', deliveryQty1: 1, deliveryDate2: '', deliveryQty2: 0, deliveryDate3: '', deliveryQty3: 0, qtyShipped: 0, techDesc: '', remark: '', _isNew: isNew }
 }
 // 新增明细插到最上面，并重排行号；新行带“未保存”标记，和已有明细区分开。
 function addItem() { items.value.unshift(createBlankItem(1, true)); renumberItems(); scheduleCostPreview() }
@@ -567,38 +613,34 @@ async function loadOptions() {
 // 加载订单聚合详情；保存后可直接传入刚拿到的订单 id，避免等父组件 props 更新。
 async function loadDetail(orderId = props.orderId) {
   if (!orderId) return
-  const response = await getOrderFlow(orderId)
+  const [response, progressResponse] = await Promise.all([getOrderFlow(orderId), getOrderFinanceProgress(orderId)])
   if (response.data?.code !== 0) throw new Error(response.data?.message || '加载订单失败')
+  if (progressResponse.data?.code !== 0) throw new Error(progressResponse.data?.message || '加载收款进度失败')
   const data = response.data.data
   Object.keys(form).forEach(key => delete form[key])
   Object.assign(form, data.order || {})
   // 明细按库里的行号（item_no）排列，保存后新增行就回到它自己的位置；“未保存”标记重新加载即清除。
   items.value = (data.items || [])
-    .map(item => ({ ...item, _key: item.id ? 'saved-' + item.id : 'new-' + keySeed++, _isNew: false }))
+    .map(item => ({ ...item, _key: item.id ? 'saved-' + item.id : 'new-' + keySeed++, _isNew: false, _savedItemNo: item.itemNo }))
     .sort((a, b) => Number(a.itemNo || 0) - Number(b.itemNo || 0))
   plans.value = data.plans || []
+  financeProgress.value = progressResponse.data?.data || emptyFinanceProgress()
   samples.value = data.samples || []
   productionPlans.value = data.productionPlans || []
   metrics.value = data.metrics || metrics.value
   progress.value = data.progress || []
   renumberItems()
-  // 客户名称/电话/客户方式不回库，按客户档案实时带出。
+  // 客户名称/电话不回库，按客户档案实时带出。
   syncCustomer(unitOptions.value.find(item => Number(item.id) === Number(form.unitId)))
   // 按明细里的款式补齐单件成本，供“预计成本”列展示。
   ensureStyleUnitCost(items.value.map(item => item.styleId))
-}
-// 收款计划是否已收：状态结清或实收金额已覆盖计划金额。
-function isReceiptPlanReceived(row) {
-  return Number(row?.status) === FIN_PLAN_STATUS.SETTLED
-    || Number(row?.status) === FIN_PLAN_STATUS.PART
-    || Number(row?.paidAmount || 0) > 0
 }
 // 新增收款计划：计划编码由后端自动生成，客户信息按订单主档回填。
 function openReceiptPlanCreate() {
   receiptPlanEditingId.value = null
   Object.assign(receiptPlanForm, {
     planNo: '', nodeType: nodeTypeOptions.value[0]?.value ?? 1, planDate: today(), planAmount: 0,
-    received: false, remark: '', seqNo: Math.max(0, ...plans.value.map(row => Number(row.seqNo || 0))) + 1,
+    remark: '', seqNo: Math.max(0, ...plans.value.map(row => Number(row.seqNo || 0))) + 1,
     customerCode: currentCustomerCode.value, customerName: form.customerName || '', customerPhone: form.customerPhone || ''
   })
   receiptPlanVisible.value = true
@@ -608,7 +650,7 @@ function openReceiptPlanEdit(row) {
   receiptPlanEditingId.value = row.id
   Object.assign(receiptPlanForm, {
     planNo: row.planNo || '', nodeType: Number(row.nodeType || 1), planDate: row.planDate || '',
-    planAmount: Number(row.planAmount || 0), received: isReceiptPlanReceived(row), remark: row.remark || '',
+    planAmount: Number(row.planAmount || 0), remark: row.remark || '',
     seqNo: Number(row.seqNo || 1), customerCode: row.partnerCode || currentCustomerCode.value,
     customerName: row.partnerName || form.customerName || '', customerPhone: row.partnerPhone || form.customerPhone || ''
   })
@@ -631,7 +673,6 @@ async function saveReceiptPlan() {
       nodeType: Number(receiptPlanForm.nodeType),
       planDate: receiptPlanForm.planDate,
       planAmount: Number(receiptPlanForm.planAmount || 0),
-      received: Boolean(receiptPlanForm.received),
       remark: receiptPlanForm.remark || ''
     }
     const response = receiptPlanEditingId.value
@@ -661,6 +702,122 @@ async function removeReceiptPlan(row) {
     }
   }
 }
+
+// 财务结清状态标签颜色。
+function planStatusType(status) { return ({ 0: 'info', 1: 'warning', 2: 'success', 3: 'danger' })[Number(status)] || 'info' }
+// 财务审核状态标签颜色。
+function flowStatusType(status) { return Number(status) === FIN_FLOW_STATUS.AUDITED ? 'success' : Number(status) === FIN_FLOW_STATUS.VOID ? 'info' : 'warning' }
+// 财务进度空数据默认值，保证接口无数据时页面稳定显示 0。
+function emptyFinanceProgress() { return { claimFlows: [] } }
+
+function isItemSaving(row) { return Boolean(itemSavingKeys[row?._key]) }
+
+function deliverySummary(row) {
+  const parts = []
+  if (Number(row.deliveryQty1 || 0) > 0 || row.deliveryDate1) parts.push(`一 ${row.deliveryDate1 || '未定'}/${Number(row.deliveryQty1 || 0)}`)
+  if (Number(row.deliveryQty2 || 0) > 0 || row.deliveryDate2) parts.push(`二 ${row.deliveryDate2 || '未定'}/${Number(row.deliveryQty2 || 0)}`)
+  if (Number(row.deliveryQty3 || 0) > 0 || row.deliveryDate3) parts.push(`三 ${row.deliveryDate3 || '未定'}/${Number(row.deliveryQty3 || 0)}`)
+  return parts.length ? parts.join('；') : '设置交期'
+}
+
+function openDeliveryDialog(row) {
+  if (!formEditable.value) return
+  deliveryRow.value = row
+  const count = Number(row.deliveryQty3 || 0) > 0 || row.deliveryDate3 ? 3 : Number(row.deliveryQty2 || 0) > 0 || row.deliveryDate2 ? 2 : 1
+  Object.assign(deliveryForm, {
+    phaseCount: count,
+    deliveryDate1: row.deliveryDate1 || row.deliveryDatePlan || '',
+    deliveryQty1: Number(row.deliveryQty1 ?? row.qty ?? 0),
+    deliveryDate2: row.deliveryDate2 || '',
+    deliveryQty2: Number(row.deliveryQty2 || 0),
+    deliveryDate3: row.deliveryDate3 || '',
+    deliveryQty3: Number(row.deliveryQty3 || 0)
+  })
+  deliveryVisible.value = true
+}
+
+function onDeliveryPhaseCountChange(count) {
+  if (Number(count) < 2) { deliveryForm.deliveryDate2 = ''; deliveryForm.deliveryQty2 = 0 }
+  if (Number(count) < 3) { deliveryForm.deliveryDate3 = ''; deliveryForm.deliveryQty3 = 0 }
+}
+
+// 交期数量和日期由业务手工维护，本期不做合计与顺序校验。
+function saveDeliveryDialog() {
+  const row = deliveryRow.value
+  if (!row) return
+  Object.assign(row, {
+    deliveryDate1: deliveryForm.deliveryDate1 || null,
+    deliveryQty1: Number(deliveryForm.deliveryQty1 || 0),
+    deliveryDate2: deliveryForm.phaseCount >= 2 ? deliveryForm.deliveryDate2 || null : null,
+    deliveryQty2: deliveryForm.phaseCount >= 2 ? Number(deliveryForm.deliveryQty2 || 0) : 0,
+    deliveryDate3: deliveryForm.phaseCount >= 3 ? deliveryForm.deliveryDate3 || null : null,
+    deliveryQty3: deliveryForm.phaseCount >= 3 ? Number(deliveryForm.deliveryQty3 || 0) : 0
+  })
+  row.deliveryDatePlan = [row.deliveryDate3, row.deliveryDate2, row.deliveryDate1].find(Boolean) || null
+  deliveryVisible.value = false
+}
+
+// 新明细使用已保存行号之后的新行号，避免与数据库已有行冲突。
+function nextSavedItemNo() {
+  const savedNos = items.value
+    .filter(item => item.id)
+    .map(item => Number(item._savedItemNo ?? item.itemNo ?? 0))
+    .filter(Number.isFinite)
+  return Math.max(0, ...savedNos) + 1
+}
+
+// 独立保存单条订单明细；不重载整页，避免丢弃其他尚未保存的修改。
+async function saveItemRow(row) {
+  if (isCreate.value) return ElMessage.warning('请先保存订单主单后再保存明细')
+  if (!formEditable.value) return ElMessage.warning('当前订单状态不允许修改明细')
+  if (!row.styleId || !row.styleCode) return ElMessage.warning('请选择明细款式')
+  normalizeItemNumber(row, 'qty')
+  normalizeItemNumber(row, 'unitPrice')
+  normalizeItemNumber(row, 'taxRate')
+  if (Number(row.qty || 0) <= 0) return ElMessage.warning('明细数量必须大于0')
+  if (Number(row.unitPrice || 0) < 0) return ElMessage.warning('明细单价不能小于0')
+  syncItemAmount(row)
+
+  const key = row._key
+  itemSavingKeys[key] = true
+  try {
+    const itemNo = row.id ? Number(row._savedItemNo ?? row.itemNo ?? 1) : nextSavedItemNo()
+    const payload = {
+      orderId: props.orderId,
+      deptId: row.deptId ?? form.deptId,
+      itemNo,
+      styleId: row.styleId,
+      styleCode: row.styleCode,
+      color: row.color || '',
+      size: row.size || '',
+      qty: Number(row.qty || 0),
+      unitPrice: Number(row.unitPrice || 0),
+      amount: Number(row.amount || 0),
+      taxRate: Number(row.taxRate ?? form.taxRate ?? 0.13),
+      deliveryDatePlan: row.deliveryDatePlan || '',
+      deliveryDate1: row.deliveryDate1 || null,
+      deliveryQty1: Number(row.deliveryQty1 || 0),
+      deliveryDate2: row.deliveryDate2 || null,
+      deliveryQty2: Number(row.deliveryQty2 || 0),
+      deliveryDate3: row.deliveryDate3 || null,
+      deliveryQty3: Number(row.deliveryQty3 || 0),
+      techDesc: row.techDesc || '',
+      remark: row.remark || ''
+    }
+    const response = row.id ? await updateOrderItem(row.id, payload) : await createOrderItem(payload)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '保存订单明细失败')
+    const saved = response.data.data || { ...row, itemNo }
+    Object.assign(row, saved, { _key: key, _isNew: false, _savedItemNo: Number(saved.itemNo ?? itemNo) })
+    recalcTotals()
+    await refreshCostPreview()
+    ElMessage.success('订单明细已保存')
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '保存订单明细失败')
+  } finally {
+    delete itemSavingKeys[key]
+  }
+}
+
 // 保存订单头和全部明细。
 async function save() {
   if (!form.unitId) return ElMessage.warning('请选择客户单位')
@@ -675,7 +832,7 @@ async function save() {
     const payload = { ...form }
     const transientKeys = ['contractNo', 'currency', 'payDatePlan', 'delayDays', 'customerName', 'customerPhone', 'customerSettleType']
     transientKeys.forEach(key => delete payload[key])
-    payload.items = items.value.map(({ _key, _isNew, grossProfit, grossMarginRate, ...item }) => ({ ...item, qty: Number(item.qty || 0), unitPrice: Number(item.unitPrice || 0), amount: Number(item.amount || 0), taxRate: Number(item.taxRate ?? form.taxRate ?? 0) }))
+    payload.items = items.value.map(({ _key, _isNew, _savedItemNo, grossProfit, grossMarginRate, ...item }) => ({ ...item, qty: Number(item.qty || 0), unitPrice: Number(item.unitPrice || 0), amount: Number(item.amount || 0), taxRate: Number(item.taxRate ?? form.taxRate ?? 0) }))
     const response = isCreate.value ? await createOrderFlow(payload) : await updateOrderFlow(props.orderId, payload)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '保存订单失败')
     ElMessage.success('订单保存成功')
@@ -786,6 +943,7 @@ onMounted(async () => {
 
 <style scoped>
 .order-breadcrumb{margin:0 0 7px;color:#2b6cb0;font-size:12px}.flow-panel{margin-bottom:14px;padding:20px}.detail-section{margin-bottom:14px}.detail-section-title{display:flex;align-items:center;gap:12px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #edf0f4}.detail-section-title>span{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:#eaf2fb;color:#2b6cb0;font-size:11px;font-weight:700}.detail-section-title strong{display:block;color:#1f3a5f;font-size:15px}.detail-section-title small{display:block;margin-top:3px;color:#98a2b3;font-size:11px}.detail-section-title.compact{margin:0;padding:0;border:0}.detail-section-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.detail-grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 18px}.detail-wide{grid-column:1/-1}.detail-grid-3 :deep(.el-form-item__label){justify-content:flex-start}.profit-good :deep(.el-input__inner){color:#1d8a55;font-weight:700}.profit-even :deep(.el-input__inner){color:#b7791f;font-weight:700}.profit-loss :deep(.el-input__inner){color:#c53030;font-weight:700}
+.finance-progress-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px}.finance-progress-cards>div{padding:10px 12px;background:#fff;border:1px solid #e8edf3;border-radius:6px}.finance-progress-cards span{display:block;color:#7a8ba0;font-size:12px;margin-bottom:4px}.finance-progress-cards strong{display:block;color:#1f3a5f;font-size:17px}.finance-progress-label{margin-bottom:6px;color:#52657c;font-size:13px}.danger-text{color:#c0392b!important}@media(max-width:900px){.finance-progress-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .detail-actions{display:flex;gap:8px;flex:0 0 auto}
 .row-index{display:flex;align-items:center;justify-content:center;gap:6px}
 .row-index>span{color:#98a2b3;min-width:14px;text-align:right}

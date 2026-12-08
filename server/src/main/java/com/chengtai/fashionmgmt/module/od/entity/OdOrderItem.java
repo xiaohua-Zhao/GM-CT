@@ -30,6 +30,12 @@ public class OdOrderItem extends BaseEntity {
     private BigDecimal amount; // 金额
     private BigDecimal taxRate; // 税率
     private String deliveryDatePlan; // 预计交付日期
+    private String deliveryDate1; // 一交期日期
+    private BigDecimal deliveryQty1; // 一交期数量
+    private String deliveryDate2; // 二交期日期
+    private BigDecimal deliveryQty2; // 二交期数量
+    private String deliveryDate3; // 三交期日期
+    private BigDecimal deliveryQty3; // 三交期数量
     private BigDecimal qtyShipped; // 已发数量
     private String techDesc; // 工艺要求
     private String remark; // 备注

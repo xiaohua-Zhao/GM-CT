@@ -30,6 +30,9 @@ public class PlMaterialReq extends LogicEntity {
     private Integer seqNo; // 行号
     private Long prodPlanId; // 计划ID
     private Long orderId; // 订单ID（冗余便于核算）
+    private Long orderItemId; // 订单明细ID
+    private String styleCode; // 款号快照
+    private Integer processStage; // 工序类型
     private Integer reqType; // 领料类型：1主料 2辅料 3补料
     private Integer itemType; // 行类型：1主料 2辅料 3补料，允许一张单里混填
     private String reqDate; // 申请日期

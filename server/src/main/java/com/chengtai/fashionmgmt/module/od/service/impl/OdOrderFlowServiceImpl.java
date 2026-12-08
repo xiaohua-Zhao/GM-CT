@@ -204,7 +204,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         assertCanCreatePlan(orderId);
         SysProcess process = processMapper.selectById(request.getProcessId());
         if (process == null) throw new BusinessValidationException("工序不存在");
-        int stage = process.getProcessType() == null ? 0 : process.getProcessType();
+        int stage = process.getProcessStage() == null ? (process.getProcessType() == null ? 0 : process.getProcessType()) : process.getProcessStage();
         if (stage < 1 || stage > 6) throw new BusinessValidationException("生产计划只能选择裁剪、缝制、剪线、整烫、包装或质检工序");
         // 一个计划只走一道工序：同一订单同一工序不允许重复建计划，不同工序可以各建一个。
         if (prodPlanMapper.countByOrderProcess(orderId, stage, null) > 0) {
@@ -617,6 +617,11 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     private void normalizeItem(OdOrderItem item) {
         if (item.getStyleId() == null) throw new BusinessValidationException("请选择款式");
         if (!StringUtils.hasText(item.getStyleCode())) throw new BusinessValidationException("款号不能为空");
+        // 页面清空交期时前端通常会提交空字符串，MySQL DATE 列不能直接接收。
+        if (!StringUtils.hasText(item.getDeliveryDatePlan())) item.setDeliveryDatePlan(null);
+        if (!StringUtils.hasText(item.getDeliveryDate1())) item.setDeliveryDate1(null);
+        if (!StringUtils.hasText(item.getDeliveryDate2())) item.setDeliveryDate2(null);
+        if (!StringUtils.hasText(item.getDeliveryDate3())) item.setDeliveryDate3(null);
         item.setQty(BusinessValueUtils.zero(item.getQty()));
         item.setUnitPrice(BusinessValueUtils.zero(item.getUnitPrice()));
         if (item.getQty().signum() <= 0) throw new BusinessValidationException("明细数量必须大于0");

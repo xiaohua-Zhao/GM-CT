@@ -51,10 +51,10 @@ public class PuReceiptController {
         return Result.success(result);
     }
 
-    @Operation(summary = "创建并确认采购入库")
+    @Operation(summary = "登记采购到货并生成待确认入库单")
     @PostMapping
     public Result<PuReceipt> create(@RequestBody PuReceiptCreateRequest request) {
-        return Result.success("采购入库成功，库存与应付已生成", service.createAndConfirm(request));
+        return Result.success("到货登记成功，已生成待确认入库单", service.createAndConfirm(request));
     }
 
     @Operation(summary = "确认采购入库")

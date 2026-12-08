@@ -44,7 +44,24 @@
       </aside>
 
       <main class="app-main">
-        <router-view />
+        <div v-if="pageTabs.length" class="page-tabs-bar">
+          <div class="page-tabs-scroll">
+            <button v-for="tab in pageTabs" :key="tab.key" type="button" class="page-tab" :class="{ active: tab.key === activeTabKey }" :title="tab.title" @click="navigateTab(tab)">
+              <span class="page-tab-title">{{ tab.title }}</span>
+              <span v-if="tab.closable" class="page-tab-close" title="关闭页签" @click.stop="closeTab(tab)">×</span>
+            </button>
+          </div>
+          <div class="page-tabs-actions">
+            <button type="button" class="page-tabs-action" :disabled="pageTabs.filter(tab => tab.closable).length <= 1" @click="closeOtherTabs">关闭其他</button>
+          </div>
+        </div>
+        <div class="page-tabs-content">
+          <router-view v-slot="{ Component }">
+            <keep-alive :max="30">
+              <component :is="Component" v-if="Component" :key="activeViewKey" />
+            </keep-alive>
+          </router-view>
+        </div>
       </main>
     </div>
   </div>
@@ -64,7 +81,10 @@ import { loadOptions } from './utils/options'
 const route = useRoute()
 const router = useRouter()
 const currentUser = ref(getStoredUser())
+const pageTabs = ref([])
 const isPublicPage = computed(() => route.meta.public === true)
+const activeTabKey = computed(() => route.path)
+const activeViewKey = computed(() => route.path)
 // 已登录时（含刷新页面）加载一次枚举与字典选项。
 onMounted(async () => {
   if (isPublicPage.value) return
@@ -148,12 +168,69 @@ const menuGroups = computed(() => {
 const isActive = item => item.exact
   ? route.path === item.path
   : route.path === item.path || (item.path !== '/' && route.path.startsWith(item.path))
-// 执行顶部导航跳转并关闭当前移动端菜单。
-const navigate = path => router.push(path)
+// 把当前路由加入全局页签；已存在时只更新最近访问地址，不重复创建。
+function syncPageTab(pageRoute) {
+  if (!pageRoute || pageRoute.meta?.public) return
+  const key = pageRoute.path
+  const title = pageTabTitle(pageRoute)
+  const existing = pageTabs.value.find(tab => tab.key === key)
+  if (existing) {
+    existing.fullPath = pageRoute.fullPath
+    existing.title = title
+  } else {
+    pageTabs.value.push({
+      key,
+      fullPath: pageRoute.fullPath,
+      title,
+      closable: key !== '/'
+    })
+  }
+}
+
+// 生成页签标题；详情页增加业务主键，避免多个详情页签名称完全相同。
+function pageTabTitle(pageRoute) {
+  const detailTitles = {
+    'order-detail': '订单详情',
+    'order-edit': '编辑订单',
+    'purchase-detail': '采购详情',
+    'style-detail': '款式详情'
+  }
+  const base = detailTitles[pageRoute.name] || pageRoute.meta?.title || pageRoute.path
+  return pageRoute.params?.id ? `${base} #${pageRoute.params.id}` : base
+}
+
+// 点击菜单时优先回到该菜单已打开的页签，避免重复打开。
+const navigate = path => {
+  const opened = pageTabs.value.find(tab => tab.key === path)
+  return router.push(opened?.fullPath || path)
+}
+
+const navigateTab = tab => {
+  if (tab.fullPath === route.fullPath) return
+  router.push(tab.fullPath)
+}
+
+// 关闭页签；关闭当前页签后自动切到相邻页面。
+function closeTab(tab) {
+  if (!tab.closable) return
+  const index = pageTabs.value.findIndex(item => item.key === tab.key)
+  const active = tab.key === activeTabKey.value
+  pageTabs.value = pageTabs.value.filter(item => item.key !== tab.key)
+  if (!active) return
+  const next = pageTabs.value[index] || pageTabs.value[index - 1] || pageTabs.value[0]
+  router.push(next?.fullPath || '/')
+}
+
+// 只保留首页和当前页签，便于页面较多时快速收起。
+function closeOtherTabs() {
+  pageTabs.value = pageTabs.value.filter(tab => tab.key === activeTabKey.value || !tab.closable)
+}
 
 watch(() => route.fullPath, () => {
   currentUser.value = getStoredUser()
-})
+  if (route.meta.public) pageTabs.value = []
+  else syncPageTab(route)
+}, { immediate: true })
 
 // 调用退出接口、清理登录缓存并返回登录页。
 async function handleLogout() {
@@ -191,3 +268,23 @@ async function handleChangePassword() {
   }
 }
 </script>
+
+<style scoped>
+.app-main { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.page-tabs-bar { display: flex; align-items: stretch; flex: 0 0 auto; min-height: 44px; border-bottom: 1px solid #e8edf3; background: #fff; box-shadow: 0 2px 8px rgba(31, 58, 95, .04); }
+.page-tabs-scroll { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; padding: 7px 10px; scrollbar-width: thin; }
+.page-tabs-scroll::-webkit-scrollbar { height: 4px; }
+.page-tabs-scroll::-webkit-scrollbar-thumb { border-radius: 4px; background: #cbd5e1; }
+.page-tab { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; max-width: 240px; padding: 7px 10px; border: 1px solid #dce4ee; border-radius: 6px; background: #f8fafc; color: #52657c; font-size: 13px; cursor: pointer; transition: all .16s ease; }
+.page-tab:hover { border-color: #9db6d2; color: #245786; background: #f2f7fc; }
+.page-tab.active { border-color: #3a78b8; background: #eaf3fd; color: #1f5f9e; box-shadow: 0 0 0 1px rgba(58, 120, 184, .12) inset; }
+.page-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-tab-close { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; color: #8da0b4; font-size: 15px; line-height: 1; }
+.page-tab-close:hover { color: #c0392b; background: #fdecea; }
+.page-tabs-actions { display: flex; align-items: center; flex: 0 0 auto; padding: 0 10px; border-left: 1px solid #edf1f5; }
+.page-tabs-action { border: 0; background: transparent; color: #6b7f94; font-size: 12px; cursor: pointer; padding: 5px 6px; }
+.page-tabs-action:hover:not(:disabled) { color: #1f5f9e; }
+.page-tabs-action:disabled { color: #b8c2ce; cursor: not-allowed; }
+.page-tabs-content { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 22px 32px; }
+@media (max-width: 680px) { .page-tabs-content { padding: 14px; } .page-tabs-actions { display: none; } .page-tab { max-width: 180px; } }
+</style>

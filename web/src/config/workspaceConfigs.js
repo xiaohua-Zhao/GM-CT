@@ -14,7 +14,6 @@ const taskColumns = [
   { prop: 'startDatePlan', label: '计划开始', width: 110 },
   { prop: 'endDatePlan', label: '计划结束', width: 110 },
   { prop: 'qcStatus', label: '质检状态', width: 100, type: 'option', options: 'ENUM:QC_STATUS' },
-  { prop: 'rejectReason', label: '驳回原因', minWidth: 180 },
   { prop: 'updatedAt', label: '更新时间', width: 160, type: 'datetime' }
 ]
 
@@ -222,7 +221,6 @@ const businessConfigs = [
       { prop: 'costAct', label: '实际成本', type: 'number', default: 0, precision: 2 },
       { prop: 'depositAmount', label: '已收定金', type: 'number', default: 0, precision: 2 },
       { prop: 'payDatePlan', label: '预计首款日期', type: 'input' },
-      { prop: 'isProducible', label: '允许生产', type: 'select', options: 'DICT:YES_NO', default: 0 },
       { prop: 'releaseTime', label: '放行时间', type: 'input' },
       { prop: 'status', label: '订单状态', type: 'select', options: 'ENUM:ORDER_STATUS', default: 10 },
       { prop: 'delayDays', label: '逾期天数', type: 'number', default: 0 },
@@ -239,7 +237,10 @@ const businessConfigs = [
       { prop: 'styleCode', label: '款号', width: 110 }, { prop: 'color', label: '颜色', width: 90 }, { prop: 'size', label: '尺码', width: 80 },
       { prop: 'qty', label: '数量', width: 90 }, { prop: 'unitPrice', label: '单价', width: 100, type: 'money' },
       { prop: 'amount', label: '金额', width: 110, type: 'money' }, { prop: 'qtyShipped', label: '已发', width: 85 },
-      { prop: 'deliveryDatePlan', label: '行交期', width: 110 }
+      { prop: 'deliveryDate1', label: '一交期日期', width: 110 }, { prop: 'deliveryQty1', label: '一交期数量', width: 100 },
+      { prop: 'deliveryDate2', label: '二交期日期', width: 110 }, { prop: 'deliveryQty2', label: '二交期数量', width: 100 },
+      { prop: 'deliveryDate3', label: '三交期日期', width: 110 }, { prop: 'deliveryQty3', label: '三交期数量', width: 100 },
+      { prop: 'deliveryDatePlan', label: '最终交期', width: 110 }
     ],
     fields: [
       { prop: 'orderId', label: '订单', type: 'number', required: true },
@@ -253,6 +254,9 @@ const businessConfigs = [
       { prop: 'amount', label: '金额', type: 'number', default: 0, precision: 2 },
       { prop: 'taxRate', label: '税率', type: 'number', default: 0.13, precision: 4 },
       { prop: 'deliveryDatePlan', label: '预计交付日期', type: 'input' },
+      { prop: 'deliveryDate1', label: '一交期日期', type: 'input' }, { prop: 'deliveryQty1', label: '一交期数量', type: 'number', default: 0, precision: 2 },
+      { prop: 'deliveryDate2', label: '二交期日期', type: 'input' }, { prop: 'deliveryQty2', label: '二交期数量', type: 'number', default: 0, precision: 2 },
+      { prop: 'deliveryDate3', label: '三交期日期', type: 'input' }, { prop: 'deliveryQty3', label: '三交期数量', type: 'number', default: 0, precision: 2 },
       { prop: 'qtyShipped', label: '已发数量', type: 'number', default: 0, precision: 2 },
       { prop: 'techDesc', label: '工艺要求', type: 'textarea' }, { prop: 'remark', label: '备注', type: 'textarea' }
     ]
