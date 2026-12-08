@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.pu.mapper.PuReceiptMapper">
+    <!-- 到货单字段，自动映射到实体。 -->
+    <sql id="ReceiptColumns">
+        r.receipt_id AS id, r.dept_id, r.receipt_no, r.po_id, r.supplier_id, r.warehouse_id,
+        r.receipt_date, r.auto_confirm_deadline, r.confirm_mode, r.confirmed_by, r.confirmed_at,
+        r.auto_confirmed_at, r.auto_confirm_status, r.status, r.inspector_id, r.stock_in_no,
+        r.remark, r.created_at, r.updated_at, r.created_by, r.is_del
+    </sql>
+
+    <!-- 定时扫描待入库且已超24小时的到货单。 -->
+    <select id="listDueAutoConfirm" resultType="com.chengtai.fashionmgmt.module.pu.entity.PuReceipt">
+        SELECT <include refid="ReceiptColumns"/>
+        FROM ct_gm.t_pu_receipt r
+        WHERE r.is_del = 0
+          AND r.status = 1
+          AND r.auto_confirm_status = 0
+          AND r.auto_confirm_deadline IS NOT NULL
+          AND r.auto_confirm_deadline &lt;= NOW()
+        ORDER BY r.auto_confirm_deadline ASC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 抢占自动入库任务；只有仍待处理时才会成功。 -->
+    <update id="claimAutoConfirm">
+        UPDATE ct_gm.t_pu_receipt
+        SET auto_confirm_status = 1,
+            updated_at = NOW()
+        WHERE receipt_id = #{id}
+          AND is_del = 0
+          AND status = 1
+          AND auto_confirm_status = 0
+    </update>
+
+    <!-- 自动入库结果：2成功，3失败。 -->
+    <update id="markAutoConfirmResult">
+        UPDATE ct_gm.t_pu_receipt
+        SET auto_confirm_status = #{status},
+            updated_at = NOW()
+        WHERE receipt_id = #{id}
+          AND is_del = 0
+    </update>
+</mapper>
