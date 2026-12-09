@@ -27,11 +27,10 @@
         AND o.is_producible = 1
         AND o.status IN (40, 11)
         AND o.close_time IS NULL
-        <!-- 关键字同时匹配订单号、合同号和客户单位名称，任一命中即可 -->
+        <!-- 关键字同时匹配订单号和客户单位名称，任一命中即可 -->
         <if test="keyword != null and keyword != ''">
             AND (
             o.order_no LIKE CONCAT('%', #{keyword}, '%')
-            OR o.contract_no LIKE CONCAT('%', #{keyword}, '%')
             OR o.unit_id IN (
             SELECT u.unit_id
             FROM ct_gm.t_sys_unit u

@@ -53,7 +53,7 @@ public interface OdOrderFlowService {
     /** 手工兜底：将已审核或样衣生成中的订单标记为样衣已完成。 */
     OdOrder markSampleCompleted(Long orderId);
 
-    /** 删除初始或待复议订单。 */
+    /** 删除初始、待复议或已关闭订单。 */
     void deleteOrder(Long orderId);
 
     /** 校验订单已评审且样衣放行，允许创建生产计划。 */

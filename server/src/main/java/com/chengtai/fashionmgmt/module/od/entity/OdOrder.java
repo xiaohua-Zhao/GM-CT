@@ -22,7 +22,6 @@ public class OdOrder extends BaseEntity {
     private String orderNo; // 订单号
     private Integer orderType; // 订单类型
     private Long unitId; // 客户单位ID
-    private String contractNo; // 合同号
     private Long salesmanId; // 业务员ID
     private String orderDate; // 订单日期
     private String startDate; // 开始日期

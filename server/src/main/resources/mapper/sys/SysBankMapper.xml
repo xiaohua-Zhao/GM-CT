@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.sys.mapper.SysBankMapper">
+    <!-- 用途：查询单位(owner_type=1)或供应商(owner_type=2)名下有效银行账户。 -->
+    <select id="listByOwner" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysBank">
+        SELECT bank_id AS id,
+               owner_type,
+               owner_id,
+               account_type,
+               bank_name,
+               branch_name,
+               account_name,
+               account_no,
+               currency,
+               is_default,
+               status,
+               eff_date,
+               remark,
+               created_at,
+               updated_at,
+               created_by,
+               is_del
+        FROM ct_gm.t_sys_bank
+        WHERE owner_type = #{ownerType}
+          AND owner_id = #{ownerId}
+          AND is_del = 0
+        ORDER BY is_default DESC, bank_id ASC
+    </select>
+
+    <!-- 用途：新增单位或供应商银行账户。 -->
+    <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
+        INSERT INTO ct_gm.t_sys_bank(
+            owner_type, owner_id, account_type, bank_name, branch_name,
+            account_name, account_no, currency, is_default, status,
+            eff_date, remark, created_at, updated_at, created_by, is_del
+        ) VALUES (
+            #{entity.ownerType}, #{entity.ownerId}, #{entity.accountType}, #{entity.bankName}, #{entity.branchName},
+            #{entity.accountName}, #{entity.accountNo}, #{entity.currency}, #{entity.isDefault}, #{entity.status},
+            #{entity.effDate}, #{entity.remark}, NOW(), NOW(), #{createdBy}, 0
+        )
+    </insert>
+
+    <!-- 用途：修改单位或供应商银行账户，归属对象不允许跨主体修改。 -->
+    <update id="updateBusiness">
+        UPDATE ct_gm.t_sys_bank
+        SET account_type = #{entity.accountType},
+            bank_name = #{entity.bankName},
+            branch_name = #{entity.branchName},
+            account_name = #{entity.accountName},
+            account_no = #{entity.accountNo},
+            currency = #{entity.currency},
+            is_default = #{entity.isDefault},
+            status = #{entity.status},
+            eff_date = #{entity.effDate},
+            remark = #{entity.remark},
+            updated_at = NOW()
+        WHERE bank_id = #{entity.id}
+          AND owner_type = #{entity.ownerType}
+          AND owner_id = #{entity.ownerId}
+          AND is_del = 0
+    </update>
+
+    <!-- 用途：逻辑删除单位或供应商银行账户。 -->
+    <update id="deleteBusiness">
+        UPDATE ct_gm.t_sys_bank
+        SET is_del = 1,
+            updated_at = NOW()
+        WHERE bank_id = #{id}
+          AND owner_type = #{ownerType}
+          AND owner_id = #{ownerId}
+          AND is_del = 0
+    </update>
+</mapper>

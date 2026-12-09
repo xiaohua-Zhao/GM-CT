@@ -2,12 +2,21 @@ package com.chengtai.fashionmgmt.module.sys.controller;
 
 import com.chengtai.fashionmgmt.common.CodeAwareCrudController;
 import com.chengtai.fashionmgmt.common.BaseService;
+import com.chengtai.fashionmgmt.common.Result;
+import com.chengtai.fashionmgmt.module.sys.entity.SysBank;
 import com.chengtai.fashionmgmt.module.sys.entity.SysUnit;
+import com.chengtai.fashionmgmt.module.sys.service.SysBankService;
 import com.chengtai.fashionmgmt.module.sys.service.SysUnitService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /** 单位管理接口，调用链：Controller -> Service -> Mapper -> t_sys_unit。 */
 @Tag(name = "单位管理")
@@ -16,6 +25,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class SysUnitController extends CodeAwareCrudController<SysUnit> {
     private final SysUnitService service;
+    private final SysBankService bankService;
+
+    /** 查询单位名下的全部银行账户。 */
+    @GetMapping("/{id}/bank-accounts")
+    public Result<List<SysBank>> bankAccounts(@PathVariable Long id) {
+        return Result.success(bankService.listByOwner(1, id));
+    }
+
+    /** 整组保存单位银行账户。 */
+    @PutMapping("/{id}/bank-accounts")
+    public Result<List<SysBank>> saveBankAccounts(@PathVariable Long id, @RequestBody List<SysBank> rows) {
+        return Result.success("单位银行账户已保存", bankService.replaceByOwner(1, id, rows));
+    }
 
     /**
      * 返回单位模块使用的自动编码业务类型。

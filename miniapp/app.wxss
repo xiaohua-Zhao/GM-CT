@@ -1,0 +1,42 @@
+page {
+  min-height: 100%;
+  background: #f5f7fa;
+  color: #1f2d3d;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 28rpx;
+}
+
+.container {
+  padding: 24rpx;
+  box-sizing: border-box;
+}
+
+.card {
+  background: #fff;
+  border-radius: 18rpx;
+  box-shadow: 0 8rpx 28rpx rgba(31, 58, 95, 0.06);
+  padding: 28rpx;
+  margin-bottom: 20rpx;
+}
+
+.muted {
+  color: #8a99ab;
+}
+
+.primary-button {
+  background: #2b6cb0 !important;
+  color: #fff !important;
+  border-radius: 12rpx !important;
+}
+
+.ghost-button {
+  background: #eef4fb !important;
+  color: #2b6cb0 !important;
+  border-radius: 12rpx !important;
+}
+
+.empty {
+  padding: 80rpx 20rpx;
+  text-align: center;
+  color: #98a2b3;
+}

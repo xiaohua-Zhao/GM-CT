@@ -16,21 +16,22 @@
     <!-- 01 主档 -->
     <el-card shadow="never" class="panel detail-section">
       <div class="detail-section-title"><span>01</span><div><strong>款式主档</strong><small>款号由编码规则自动生成，其余字段手工维护</small></div></div>
-      <el-form :model="form" label-position="top">
+      <el-form :model="form" label-position="right" label-width="170px">
         <div class="detail-grid-3">
           <el-form-item label="款号" required>
             <el-input v-model="form.styleCode" disabled placeholder="由系统自动生成，无需填写" />
           </el-form-item>
           <el-form-item label="款式名称" required><el-input v-model="form.styleName" maxlength="60" /></el-form-item>
           <el-form-item label="客户款号"><el-input v-model="form.custStyleCode" maxlength="60" /></el-form-item>
-          <el-form-item label="客户单位">
-            <el-select v-model="form.unitId" filterable clearable placeholder="选择客户单位" style="width:100%">
-              <el-option v-for="u in units" :key="u.id" :label="[u.unitCode, u.unitName].filter(Boolean).join(' ')" :value="u.id" />
+          <el-form-item label="品类"><el-input v-model="form.category" maxlength="30" placeholder="如 男夹克" /></el-form-item>
+          <el-form-item label="季节">
+            <el-select v-model="seasonSelected" multiple filterable clearable placeholder="请选择季节（可多选）" style="width:100%">
+              <el-option v-for="s in seasonOptions" :key="s" :label="s" :value="s" />
             </el-select>
           </el-form-item>
-          <el-form-item label="品类"><el-input v-model="form.category" maxlength="30" placeholder="如 男夹克" /></el-form-item>
-          <el-form-item label="季节"><el-input v-model="form.season" maxlength="20" placeholder="如 秋冬" /></el-form-item>
-          <el-form-item label="年份"><el-input v-model="form.year" maxlength="10" placeholder="如 2026" /></el-form-item>
+          <el-form-item label="年份">
+            <el-date-picker v-model="form.year" type="year" value-format="YYYY" placeholder="请选择年份" style="width:100%" />
+          </el-form-item>
           <el-form-item label="适用性别">
             <el-select v-model="form.gender" clearable style="width:100%">
               <el-option label="男" :value="1" /><el-option label="女" :value="2" /><el-option label="男女同款" :value="3" />
@@ -41,7 +42,7 @@
               <el-option label="启用" :value="1" /><el-option label="停用" :value="0" />
             </el-select>
           </el-form-item>
-          <el-form-item label="工艺说明（工序说明自动汇总）" class="detail-wide">
+          <el-form-item label="工艺说明" class="detail-wide">
             <el-input :model-value="displayTechDesc" type="textarea" :rows="5" readonly placeholder="填写工序说明后，系统按裁剪、缝制、剪线、整烫、包装、质检自动汇总" />
             <div class="tech-desc-tip">按工序类别每类一行；同类有多道工序时自动编号汇总。</div>
           </el-form-item>
@@ -54,29 +55,29 @@
 
     <!-- 02 报价 -->
     <el-card shadow="never" class="panel detail-section">
-      <div class="detail-section-title"><span>02</span><div><strong>报价</strong><small>报价与样衣费为主档字段；工序工价合计用于核对报价是否兜住成本</small></div></div>
-      <el-form :model="form" label-position="top">
+      <div class="detail-section-title"><span>02</span><div><strong>报价与成本</strong><small>报价与两个损耗率为主档字段；物料成本=单耗×(1+物料损耗率)×标准价，用工成本=计件单价×难度系数×(1+用工损耗率)，二者合计为单件总成本，与订单预计成本同口径</small></div></div>
+      <el-form :model="form" label-position="right" label-width="170px">
         <div class="detail-grid-3">
           <el-form-item label="报价单价（元/件）">
             <el-input-number v-model="form.quotePrice" :min="0" :precision="2" :step="0.01" style="width:100%" />
           </el-form-item>
-          <el-form-item label="样衣费（元/件）">
-            <el-input-number v-model="form.sampleFee" :min="0" :precision="2" :step="0.01" style="width:100%" />
+          <el-form-item label="物料损耗率(%)">
+            <el-input-number v-model="materialLossPercent" :min="0" :max="100" :precision="2" :step="1" controls-position="right" style="width:100%" />
           </el-form-item>
-          <el-form-item label="工序工价合计（元/件）">
-            <div class="money-readonly">{{ money(processTotal) }}</div>
+          <el-form-item label="用工损耗率(%)">
+            <el-input-number v-model="laborLossPercent" :min="0" :max="100" :precision="2" :step="1" controls-position="right" style="width:100%" />
+          </el-form-item>
+          <el-form-item label="物料成本（元/件）">
+            <div class="money-readonly">{{ money(materialTotal) }}</div>
+          </el-form-item>
+          <el-form-item label="用工成本（元/件）">
+            <div class="money-readonly">{{ money(laborTotal) }}</div>
+          </el-form-item>
+          <el-form-item label="单件总成本（元/件）">
+            <div class="money-readonly cost-total">{{ money(unitCostTotal) }}</div>
           </el-form-item>
         </div>
       </el-form>
-      <div class="profit-bar">
-        <span class="profit-label">报价 - 工序工价</span>
-        <span class="profit-value" :class="marginClass">{{ money(processMargin) }}</span>
-        <span class="profit-tip" v-if="form.quotePrice">差额占报价 {{ marginRate }}</span>
-        <span class="profit-tip" v-else>未填报价，暂不比较</span>
-      </div>
-      <div class="stage-chips" v-if="stageTotals.length">
-        <el-tag v-for="s in stageTotals" :key="s.type" type="info" effect="plain">{{ s.label }} {{ money(s.total) }}</el-tag>
-      </div>
     </el-card>
 
     <!-- 03 工序 -->
@@ -187,8 +188,11 @@
         <el-table-column label="单耗" width="120">
           <template #default="{ row }"><el-input-number v-model="row.unitConsume" :min="0" :precision="4" controls-position="right" :disabled="isNew" style="width:100%" /></template>
         </el-table-column>
-        <el-table-column label="损耗率" width="115">
-          <template #default="{ row }"><el-input-number v-model="row.lossRate" :min="0" :precision="2" :step="0.01" controls-position="right" :disabled="isNew" style="width:100%" /></template>
+        <el-table-column label="标准价(元)" width="105" align="right">
+          <template #default="{ row }">{{ money(materialPriceOf(row.materialId)) }}</template>
+        </el-table-column>
+        <el-table-column label="单件成本(元)" width="115" align="right">
+          <template #default="{ row }"><span class="material-row-cost">{{ money(materialRowCost(row)) }}</span></template>
         </el-table-column>
         <el-table-column label="备注" min-width="130">
           <template #default="{ row }"><el-input v-model="row.remark" :disabled="isNew" /></template>
@@ -197,6 +201,11 @@
           <template #default="{ $index }"><el-button link type="danger" :disabled="isNew" @click="removeMaterialRow($index)">删除</el-button></template>
         </el-table-column>
       </el-table>
+      <div class="material-cost-footer">
+        <span class="material-cost-label">单件物料成本合计（元/件）</span>
+        <strong class="material-cost-value">{{ money(materialTotal) }}</strong>
+        <span class="material-cost-formula">= Σ 单耗 × (1 + 损耗率) × 物料标准价；标准价在「基础信息管理 → 物料管理」维护</span>
+      </div>
     </el-card>
 
     <!-- 物料选择弹框：从物料主数据里勾选，支持多选批量生成用料行 -->
@@ -227,13 +236,16 @@
       </template>
     </el-dialog>
 
-    <!-- 工序选择弹框：名称/编码模糊查询；工序管理 Tab 可直接新增基础工序 -->
+    <!-- 工序选择弹框：名称/编码模糊查询 + 类别筛选；工序管理 Tab 可直接新增基础工序 -->
     <el-dialog v-model="processPickerVisible" title="选择工序" width="960px" append-to-body destroy-on-close>
       <el-tabs v-model="processPickerTab">
         <el-tab-pane label="选择工序" name="select">
           <div class="picker-toolbar">
             <el-input v-model="processNameKeyword" clearable placeholder="工序名称模糊查询" style="width:230px" />
             <el-input v-model="processCodeKeyword" clearable placeholder="工序编码模糊查询" style="width:230px" />
+            <el-select v-model="processCategoryFilter" clearable filterable placeholder="全部类别" style="width:150px">
+              <el-option v-for="item in processTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
             <span class="picker-tip">点击一行选中，再点“确定回填”</span>
           </div>
           <el-table ref="processPickerTable" :data="filteredProcesses" height="380" border highlight-current-row
@@ -331,13 +343,21 @@ const savingHeader = ref(false)
 const savingProcesses = ref(false)
 const savingMaterials = ref(false)
 
-const units = ref([])
 const processes = ref([])
 const materials = ref([])
 
+// 季节仅春夏秋冬四个单字，支持多选；库内以逗号分隔字符串存储，seasonSelected 负责数组与字符串互转。
+const seasonOptions = ['春', '夏', '秋', '冬']
+
 const form = reactive({
-  styleCode: '', styleName: '', custStyleCode: '', unitId: null, category: '', season: '', year: '',
-  gender: null, techDesc: '', quotePrice: 0, sampleFee: 0, status: 1, remark: ''
+  styleCode: '', styleName: '', custStyleCode: '', category: '', season: '', year: null,
+  gender: null, techDesc: '', quotePrice: 0, materialLossRate: 0.05, laborLossRate: 0, status: 1, remark: ''
+})
+
+// 多选下拉绑定数组，提交/回显仍走 form.season 逗号字符串，后端与表结构无需改动。
+const seasonSelected = computed({
+  get: () => (form.season ? String(form.season).split(',').map(s => s.trim()).filter(Boolean) : []),
+  set: (value) => { form.season = (value || []).join(',') }
 })
 
 const processRows = ref([])
@@ -346,6 +366,7 @@ const processPickerVisible = ref(false)
 const processPickerTab = ref('select')
 const processNameKeyword = ref('')
 const processCodeKeyword = ref('')
+const processCategoryFilter = ref(null)
 const processPickerTargetRow = ref(null)
 const processPickerCurrent = ref(null)
 const processPickerTable = ref(null)
@@ -404,38 +425,40 @@ function difficultyText(value) {
   return Number(value ?? 1).toFixed(2)
 }
 
-// 工序工价合计：所有工序计件单价之和，用于和报价对比。
-const processTotal = computed(() => processRows.value.reduce((sum, row) => sum + Number(row.piecePrice || 0), 0))
-const processMargin = computed(() => Number(form.quotePrice || 0) - processTotal.value)
-const marginRate = computed(() => {
-  const quote = Number(form.quotePrice || 0)
-  return quote > 0 ? (processMargin.value / quote * 100).toFixed(1) + '%' : '—'
+// 物料标准价取自物料主数据（款式用料行不冗余价格）；物料被删除时主数据查不到按 0 计，与订单成本 SQL 的 INNER JOIN 口径一致。
+function materialPriceOf(materialId) {
+  return Number(materials.value.find(item => Number(item.id) === Number(materialId))?.stdPrice || 0)
+}
+// 款式级损耗率用百分比控件录入（5 表示 5%），库里存小数 0.05；与订单成本 SQL 的 (1+损耗率) 口径一致。
+const materialLossPercent = computed({
+  get: () => Number(((form.materialLossRate ?? 0) * 100).toFixed(2)),
+  set: value => { form.materialLossRate = Number(value || 0) / 100 }
 })
-const marginClass = computed(() => (processMargin.value >= 0 ? 'profit-good' : 'profit-loss'))
-// 按工序类别汇总工价，方便判断哪道流程最吃工价。
-const stageTotals = computed(() => {
-  const map = {}
-  processRows.value.forEach(row => {
-    const type = row.processType || 0
-    map[type] = (map[type] || 0) + Number(row.piecePrice || 0)
-  })
-  return Object.keys(map)
-    .map(type => ({ type: Number(type), label: stageLabel(Number(type)), total: map[type] }))
-    .filter(item => item.total > 0)
+const laborLossPercent = computed({
+  get: () => Number(((form.laborLossRate ?? 0) * 100).toFixed(2)),
+  set: value => { form.laborLossRate = Number(value || 0) / 100 }
 })
+// 单行物料成本 = 单耗 × (1 + 款式级物料损耗率) × 标准价，与订单预计成本的物料口径完全一致。
+function materialRowCost(row) {
+  return Number((Number(row.unitConsume || 0) * (1 + Number(form.materialLossRate || 0)) * materialPriceOf(row.materialId)).toFixed(2))
+}
+// 单件物料成本合计（元/件）：先按原始单耗/损耗/标准价求和再统一保留两位，与后端 SUM 后 money 口径一致（表格行内展示才逐行四舍五入）。
+const materialTotal = computed(() => Number(materialRows.value.reduce((sum, row) => sum + Number(row.unitConsume || 0) * (1 + Number(form.materialLossRate || 0)) * materialPriceOf(row.materialId), 0).toFixed(2)))
+// 单件用工成本 = Σ 计件单价 × 难度系数 × (1 + 款式级用工损耗率)，与订单预计成本的用工口径一致。
+const laborTotal = computed(() => Number(processRows.value.reduce((sum, row) => sum + Number(row.piecePrice || 0) * Number(row.difficultyRate ?? 1) * (1 + Number(form.laborLossRate || 0)), 0).toFixed(2)))
+// 单件总成本 = 物料成本 + 用工成本。
+const unitCostTotal = computed(() => Number((materialTotal.value + laborTotal.value).toFixed(2)))
 
 // 载入主档、工序、用料以及工序/物料/单位三张关联表。
 async function load() {
   loading.value = true
   try {
-    const [processList, materialList, unitList] = await Promise.all([
+    const [processList, materialList] = await Promise.all([
       loadLookupData('processes').catch(() => []),
-      loadLookupData('materials').catch(() => []),
-      loadLookupData('units').catch(() => [])
+      loadLookupData('materials').catch(() => [])
     ])
     processes.value = processList
     materials.value = materialList
-    units.value = unitList
     if (isNew.value) return
     const [styleResponse] = await Promise.all([getStyle(styleId.value)])
     const style = styleResponse.data?.data
@@ -491,9 +514,9 @@ function materialNameOf(materialId) {
 function headerPayload() {
   return {
     styleCode: form.styleCode || null, styleName: form.styleName, custStyleCode: form.custStyleCode,
-    unitId: form.unitId, category: form.category, season: form.season, year: form.year,
+    category: form.category, season: form.season, year: form.year,
     gender: form.gender, techDesc: processRows.value.length ? buildProcessTechSummary(processRows.value) : form.techDesc, quotePrice: Number(form.quotePrice || 0),
-    sampleFee: Number(form.sampleFee || 0), status: form.status, remark: form.remark
+    materialLossRate: Number(form.materialLossRate || 0), laborLossRate: Number(form.laborLossRate || 0), status: form.status, remark: form.remark
   }
 }
 
@@ -539,12 +562,14 @@ function processDisplay(row) {
   const process = processes.value.find(item => Number(item.id) === Number(row.processId))
   return process ? [process.processCode, process.processName].filter(Boolean).join(' ') : (row.processName || '')
 }
-// 名称、编码两个条件同时模糊匹配，停用工序不进入选择列表。
+// 名称、编码模糊匹配 + 类别精确筛选，停用工序不进入选择列表。
 const filteredProcesses = computed(() => {
   const nameKey = String(processNameKeyword.value || '').trim().toLowerCase()
   const codeKey = String(processCodeKeyword.value || '').trim().toLowerCase()
+  const category = processCategoryFilter.value === null || processCategoryFilter.value === '' ? null : Number(processCategoryFilter.value)
   return processes.value.filter(process => {
     if (Number(process.status ?? 1) !== 1) return false
+    if (category !== null && Number(process.processType) !== category) return false
     const name = String(process.processName || '').toLowerCase()
     const code = String(process.processCode || '').toLowerCase()
     return (!nameKey || name.includes(nameKey)) && (!codeKey || code.includes(codeKey))
@@ -560,6 +585,7 @@ function openProcessPicker(row = null) {
   processPickerTab.value = 'select'
   processNameKeyword.value = ''
   processCodeKeyword.value = ''
+  processCategoryFilter.value = null
   processPickerVisible.value = true
   nextTick(() => processPickerTable.value?.setCurrentRow(processPickerCurrent.value))
 }
@@ -732,7 +758,7 @@ async function saveMaterials() {
       const payload = {
         styleId: styleId.value, materialId: row.materialId, part: row.part || '整件',
         unit: row.unit || '米', unitConsume: Number(row.unitConsume || 0),
-        lossRate: Number(row.lossRate || 0), isMain: Number(row.isMain || 0),
+        lossRate: Number(form.materialLossRate || 0), isMain: Number(row.isMain || 0),
         processStage: Number(row.processStage || (Number(row.isMain || 0) === 1 ? 1 : 2)),
         seqNo: i + 1, remark: row.remark || ''
       }
@@ -796,7 +822,7 @@ function buildMaterialRow(material) {
   return {
     id: null, materialId: material.id, materialCode: material.matCode || '',
     materialName: material.matName || '', part: '整件', unit: material.unit || '米',
-    unitConsume: exists ? 0 : 1, lossRate: 0.05,
+    unitConsume: exists ? 0 : 1, lossRate: Number(form.materialLossRate || 0.05),
     isMain: Number(material.category) === 1 ? 1 : 0,
     processStage: Number(material.category) === 1 ? 1 : Number(material.category) === 3 ? 5 : 2,
     seqNo: maxSeq + 1, remark: '', _isNew: true
@@ -852,15 +878,14 @@ onMounted(load)
 .section-actions{display:flex;gap:8px;flex:0 0 auto}
 .detail-grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 18px}
 .detail-wide{grid-column:1/-1}
-.detail-grid-3 :deep(.el-form-item__label){justify-content:flex-start}
+.detail-grid-3 :deep(.el-form-item__label){justify-content:flex-end}
 .money-readonly{height:32px;line-height:32px;padding:0 12px;background:#f5f7fa;border:1px solid #e4e7ed;border-radius:4px;color:#1f3a5f;font-weight:600;width:100%}
-.profit-bar{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#f7f9fc;border:1px dashed #d8e0ea;border-radius:8px;flex-wrap:wrap}
-.profit-label{color:#6b7280;font-size:13px}
-.profit-value{font-size:16px;font-weight:700}
-.profit-good{color:#1d8a55}
-.profit-loss{color:#c53030}
-.profit-tip{color:#98a2b3;font-size:12px}
-.stage-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.material-row-cost{font-weight:600;color:#1f3a5f}
+.material-cost-footer{display:flex;align-items:center;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px;padding:10px 14px;background:#f7f9fc;border:1px solid #e4e7ed;border-radius:8px}
+.material-cost-label{color:#4b5563;font-size:13px}
+.material-cost-value{font-size:18px;font-weight:700;color:#1f3a5f}
+.material-cost-formula{color:#98a2b3;font-size:12px}
+.cost-total{background:#eef4ff;border-color:#c6d8ff;color:#1d4ed8}
 .picker-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
 .picker-tip{color:#909399;font-size:12px}
 .process-create-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}

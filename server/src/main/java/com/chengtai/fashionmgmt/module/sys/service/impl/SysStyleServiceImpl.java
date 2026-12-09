@@ -44,14 +44,14 @@ public class SysStyleServiceImpl extends AbstractBaseService<SysStyleMapper, Sys
         target.setStyleCode(codeGeneratorService.generate("STYLE").getPreviewCode());
         target.setStyleName(source.getStyleName());
         target.setCustStyleCode(source.getCustStyleCode());
-        target.setUnitId(source.getUnitId());
         target.setCategory(source.getCategory());
         target.setSeason(source.getSeason());
         target.setYear(source.getYear());
         target.setGender(source.getGender());
         target.setTechDesc(source.getTechDesc());
         target.setQuotePrice(source.getQuotePrice());
-        target.setSampleFee(source.getSampleFee());
+        target.setMaterialLossRate(source.getMaterialLossRate());
+        target.setLaborLossRate(source.getLaborLossRate());
         target.setImgUrl(source.getImgUrl());
         target.setStatus(source.getStatus());
         target.setRemark(source.getRemark());

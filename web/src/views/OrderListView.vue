@@ -12,7 +12,7 @@
     <section class="content-panel filter-panel">
       <div class="filter-field">
         <span class="filter-label">名称</span>
-        <el-input v-model="filters.keyword" clearable placeholder="订单号 / 名称 / 合同号" style="width:230px" @keyup.enter="search" />
+        <el-input v-model="filters.keyword" clearable placeholder="订单号 / 客户名称" style="width:230px" @keyup.enter="search" />
       </div>
       <div class="filter-field">
         <span class="filter-label">客户单位</span>
@@ -100,7 +100,7 @@
     </el-dialog>
 
     <el-dialog v-model="auditVisible" title="订单审核 / 可做性评审" width="560px" destroy-on-close>
-      <el-alert title="审核与可做性评审已合并为一个动作：审核通过时系统自动核算成本、毛利和最低毛利率；不满足可做条件会直接关闭订单。" type="info" show-icon :closable="false" style="margin-bottom:14px" />
+      <el-alert title="审核通过后订单进入已审核；审核不通过进入待复议。成本和毛利仍会重新核算用于经营分析，但不会自动关闭订单。" type="info" show-icon :closable="false" style="margin-bottom:14px" />
       <el-descriptions :column="2" border size="small" style="margin-bottom:14px">
         <el-descriptions-item label="订单金额">{{ money(actionRow?.amountTotal) }}</el-descriptions-item>
         <el-descriptions-item label="预计成本">{{ money(actionRow?.costPlan) }}</el-descriptions-item>
@@ -110,10 +110,6 @@
       <el-form label-width="100px">
         <el-form-item label="审核结果"><el-radio-group v-model="auditForm.auditResult"><el-radio :value="AUDIT_RESULT.PASS">通过</el-radio><el-radio :value="AUDIT_RESULT.REJECT">不通过，待复议</el-radio></el-radio-group></el-form-item>
         <el-form-item label="审核备注"><el-input v-model="auditForm.auditRemark" type="textarea" :rows="4" maxlength="200" show-word-limit /></el-form-item>
-        <el-form-item v-if="auditForm.auditResult === AUDIT_RESULT.PASS" label="不可做关闭原因">
-          <el-select v-model="auditForm.closeReasonType" style="width:100%;margin-bottom:8px"><el-option v-for="item in closeTypeOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select>
-          <el-input v-model="auditForm.closeReason" type="textarea" :rows="2" maxlength="200" show-word-limit placeholder="可留空；系统不可做时自动带出成本、金额和毛利率说明" />
-        </el-form-item>
       </el-form>
       <template #footer><el-button @click="auditVisible=false">取消</el-button><el-button type="primary" :loading="actionSaving" @click="submitAudit">提交审核/评审</el-button></template>
     </el-dialog>
@@ -249,7 +245,7 @@ function profitClass(value) { return Number(value || 0) < 0 ? 'profit-loss' : Nu
 // 打开订单审核弹框。
 function openAudit(row) { actionRow.value = row; Object.assign(auditForm, { auditResult: AUDIT_RESULT.PASS, auditRemark: '', closeReasonType: 1, closeReason: '' }); auditVisible.value = true }
 // 提交订单审核并刷新列表。
-async function submitAudit() { actionSaving.value = true; try { const r = await auditOrder(actionRow.value.id, auditForm); if (r.data?.code !== 0) throw new Error(r.data?.message || '审核失败'); if (Number(r.data?.data?.status) === ORDER_STATUS.CLOSED) ElMessage.warning(r.data?.message || '可做性评审不通过，订单已关闭'); else ElMessage.success(r.data?.message || '审核及可做性评审完成'); auditVisible.value = false; await load() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '审核失败') } finally { actionSaving.value = false } }
+async function submitAudit() { actionSaving.value = true; try { const r = await auditOrder(actionRow.value.id, auditForm); if (r.data?.code !== 0) throw new Error(r.data?.message || '审核失败'); if (Number(r.data?.data?.status) === ORDER_STATUS.REAUDIT) ElMessage.warning(r.data?.message || '审核不通过，订单待复议'); else ElMessage.success(r.data?.message || '审核通过，订单进入已审核'); auditVisible.value = false; await load() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '审核失败') } finally { actionSaving.value = false } }
 // 加载订单明细并打开制作样衣弹框。
 async function openSamples(row) { actionRow.value = row; selectedItemIds.value = []; try { const r = await getOrderFlow(row.id); orderItems.value = r.data?.data?.items || []; samplesVisible.value = true } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '加载订单明细失败') } }
 // 批量生成样衣并刷新列表。
@@ -258,7 +254,7 @@ async function submitSamples() { if (!selectedItemIds.value.length) return ElMes
 function openPlan(row) {
   router.push({ path: '/production', query: { create: '1', orderId: String(row.id) } })
 }
-// 删除初始/待复议订单。
+// 删除初始/待复议/已关闭订单。
 async function removeOrder(row) {
   try {
     await ElMessageBox.confirm(`确认删除订单 ${row.orderNo || ''} 吗？`, '删除订单', { type: 'warning' })
