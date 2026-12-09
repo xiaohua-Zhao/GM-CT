@@ -103,7 +103,7 @@
   <el-dialog
     v-model="dialogVisible"
     :title="(editingId ? '编辑' : '新增') + entityName"
-    width="760px"
+    :width="supportsOwnerBanks ? '1180px' : '760px'"
     destroy-on-close
   >
     <p class="form-hint">带 * 的字段为必填项，关联对象请直接从下拉列表选择。</p>
@@ -147,6 +147,7 @@
             v-model="form[field.prop]"
             style="width: 100%"
             clearable
+            :multiple="!!field.multiple"
             :filterable="!!field.filterable || !!field.allowCreate"
             :allow-create="!!field.allowCreate"
             :default-first-option="!!field.allowCreate"
@@ -155,11 +156,11 @@
           </el-select>
 
           <el-date-picker
-            v-else-if="isDateField(field)"
+            v-else-if="isDateField(field) || field.type === 'year'"
             v-model="form[field.prop]"
-            :type="isDateTimeField(field) ? 'datetime' : 'date'"
-            :value-format="isDateTimeField(field) ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD'"
-            placeholder="请选择日期"
+            :type="pickerType(field)"
+            :value-format="pickerValueFormat(field)"
+            :placeholder="field.type === 'year' ? '请选择年份' : '请选择日期'"
             style="width: 100%"
           />
 
@@ -188,6 +189,16 @@
         </el-form-item>
       </div>
     </el-form>
+    <BankAccountEditor
+      v-if="supportsOwnerBanks"
+      ref="bankEditorRef"
+      v-model="bankRows"
+      :loading="bankLoading"
+      :saving="bankSaving"
+      :save-disabled="!editingId"
+      :owner-name="ownerBankName"
+      @save="saveOwnerBanks"
+    />
     <template #footer>
       <div class="dialog-footer">
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -306,6 +317,7 @@ import {
 import RolePermissionDialog from './RolePermissionDialog.vue'
 import FinPlanRelationDialog from './FinPlanRelationDialog.vue'
 import StaffRoleDialog from './StaffRoleDialog.vue'
+import BankAccountEditor from './BankAccountEditor.vue'
 import { hasPermission } from '../utils/auth'
 import { permissionResource } from '../utils/permissions'
 import { FIN_FLOW_STATUS, FIN_FLOW_TYPE, PERMISSION_ACTION } from '../constants/business'
@@ -317,6 +329,11 @@ const router = useRouter()
 const route = useRoute()
 const currentResource = computed(() => permissionResource(route.path, route.query))
 const canAction = action => hasPermission(currentResource.value, action)
+
+// 单位、供应商在同一新增/编辑弹框内维护多条银行账户。
+const supportsOwnerBanks = computed(() => ['units', 'suppliers'].includes(props.config.key))
+const bankResource = computed(() => props.config.key === 'units' ? 'units' : 'suppliers')
+const ownerBankName = computed(() => props.config.key === 'units' ? form.unitName : form.supName)
 
 const rows = ref([])
 const total = ref(0)
@@ -332,6 +349,10 @@ const staffRoleVisible = ref(false)
 const editingId = ref(null)
 const activeRole = ref(null)
 const activeStaff = ref(null)
+const bankRows = ref([])
+const bankLoading = ref(false)
+const bankSaving = ref(false)
+const bankEditorRef = ref(null)
 const financeRelationVisible = ref(false)
 const financeRelationTargetType = ref('plan')
 const financeRelationTarget = ref(null)
@@ -544,8 +565,12 @@ const isDateField = field => field.type === 'date' || field.type === 'datetime'
   || (/Date$|Time$/.test(field.prop) && field.type !== 'number')
 // 判断日期字段是否需要精确到时分秒。
 const isDateTimeField = field => field.type === 'datetime' || field.prop.toLowerCase().includes('time')
+// 年份选择器（type=year）只选年，值格式 YYYY；其余日期/时间沿用原有格式。
+const isYearField = field => field.type === 'year'
+const pickerType = field => (isYearField(field) ? 'year' : (isDateTimeField(field) ? 'datetime' : 'date'))
+const pickerValueFormat = field => (isYearField(field) ? 'YYYY' : (isDateTimeField(field) ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD'))
 // 根据字段业务类型返回数字输入框精度。
-const inputPrecision = field => field.precision ?? (['taxRate', 'gramWeight', 'width', 'stdMinute', 'basePrice', 'quotePrice', 'sampleFee', 'stdPrice', 'safetyQty'].includes(field.prop) ? 2 : 0)
+const inputPrecision = field => field.precision ?? (['taxRate', 'gramWeight', 'width', 'stdMinute', 'basePrice', 'quotePrice', 'stdPrice', 'safetyQty'].includes(field.prop) ? 2 : 0)
 // 根据字段业务类型返回数字输入框步长。
 const inputStep = field => 10 ** -Math.min(inputPrecision(field), 4)
 
@@ -692,11 +717,19 @@ function resetSearch() {
   current.value = 1
   load()
 }
+// 多选字段在库里以逗号分隔字符串存储，回填时拆成数组供 el-select multiple 使用。
+function splitMultiValue(value) {
+  if (Array.isArray(value)) return value
+  if (value === null || value === undefined || value === '') return []
+  return String(value).split(',').map(item => item.trim()).filter(Boolean)
+}
+
 // 重置新增/编辑表单，并在编辑时回填当前行数据。
 function resetForm(row) {
   Object.keys(form).forEach(key => delete form[key])
   props.config.fields.forEach(field => {
-    form[field.prop] = row?.[field.prop] ?? field.default ?? null
+    const raw = row?.[field.prop] ?? field.default ?? null
+    form[field.prop] = field.multiple ? splitMultiValue(raw) : raw
   })
   Object.assign(form, props.config.fixedValues || {})
 }
@@ -709,6 +742,7 @@ function openCreate() {
   }
   editingId.value = null
   resetForm()
+  bankRows.value = []
   dialogVisible.value = true
 }
 // 进入当前记录的详情页面。
@@ -718,10 +752,50 @@ function openDetail(row) {
 }
 // 打开编辑弹窗并回填当前记录。
 function openEdit(row) {
+  // 配置了独立编辑页的模块直接跳转，不在列表中打开通用编辑弹框。
+  if (props.config.editPath) {
+    router.push(props.config.editPath.replace(':id', row.id))
+    return
+  }
   editingId.value = row.id
   resetForm(row)
+  bankRows.value = []
   dialogVisible.value = true
+  if (supportsOwnerBanks.value) loadOwnerBanks(row.id)
 }
+
+// 读取单位或供应商已维护的银行账户。
+async function loadOwnerBanks(ownerId) {
+  bankLoading.value = true
+  try {
+    const response = await http.get(`/sys/${bankResource.value}/${ownerId}/bank-accounts`)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '加载银行账户失败')
+    bankRows.value = response.data?.data || []
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '加载银行账户失败')
+  } finally {
+    bankLoading.value = false
+  }
+}
+// 独立保存当前单位或供应商的银行账户，不依赖外层主档保存按钮。
+async function saveOwnerBanks(payload) {
+  if (!editingId.value) {
+    ElMessage.warning('请先保存单位或供应商主档，再单独保存银行账户')
+    return
+  }
+  bankSaving.value = true
+  try {
+    const response = await http.put(`/sys/${bankResource.value}/${editingId.value}/bank-accounts`, payload)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '保存银行账户失败')
+    bankRows.value = response.data?.data || []
+    ElMessage.success('银行账户已保存')
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '保存银行账户失败')
+  } finally {
+    bankSaving.value = false
+  }
+}
+
 // 打开角色页面权限配置弹窗。
 function openRolePermission(row) {
   activeRole.value = row
@@ -746,20 +820,57 @@ async function save() {
   const missing = props.config.fields
     // 编码字段新增时由后端生成，不参与前端必填校验。
     .filter(field => !(isAutoCodeField(field) && !editingId.value))
-    .filter(field => field.required && (form[field.prop] === null || form[field.prop] === undefined || form[field.prop] === ''))
+    .filter(field => field.required && (form[field.prop] === null || form[field.prop] === undefined || form[field.prop] === '' || (Array.isArray(form[field.prop]) && form[field.prop].length === 0)))
     .map(field => fieldLabel(field))
   if (missing.length) {
     ElMessage.warning('请填写：' + missing.join('、'))
     return
   }
+  // 格式校验：配置了 pattern 的字段，非空时必须匹配正则（如电话、银行卡号）；非必填字段留空时跳过。
+  const patternErrors = []
+  props.config.fields.forEach(field => {
+    if (!field.pattern) return
+    const raw = form[field.prop]
+    if (raw === null || raw === undefined || String(raw).trim() === '') return
+    const value = String(raw).replace(/\s+/g, '')
+    const re = field.pattern instanceof RegExp ? field.pattern : new RegExp(field.pattern)
+    if (!re.test(value)) patternErrors.push(field.patternMessage || `${fieldLabel(field)}格式不正确`)
+  })
+  if (patternErrors.length) {
+    ElMessage.warning(patternErrors.join('；'))
+    return
+  }
+  let bankPayload = []
+  if (supportsOwnerBanks.value) {
+    try {
+      bankPayload = bankEditorRef.value?.validateAndGetRows() || []
+    } catch (error) {
+      ElMessage.warning(error.message || '银行账户信息不完整')
+      return
+    }
+  }
+  const wasEditing = Boolean(editingId.value)
+  // 多选字段提交前把数组拼回逗号分隔字符串，与库内 varchar 存储保持一致。
+  const payload = { ...form }
+  props.config.fields.forEach(field => {
+    if (field.multiple && Array.isArray(payload[field.prop])) {
+      payload[field.prop] = payload[field.prop].join(',')
+    }
+  })
   saving.value = true
   try {
-    if (editingId.value) {
-      await updateOne(props.config.api, editingId.value, form)
-    } else {
-      await createOne(props.config.api, form)
+    const response = wasEditing
+      ? await updateOne(props.config.api, editingId.value, payload)
+      : await createOne(props.config.api, payload)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '保存失败')
+    const ownerId = editingId.value || response.data?.data?.id
+    if (!wasEditing && ownerId) editingId.value = ownerId
+    if (supportsOwnerBanks.value) {
+      if (!ownerId) throw new Error('保存成功但未取得单位或供应商主键')
+      const bankResponse = await http.put(`/sys/${bankResource.value}/${ownerId}/bank-accounts`, bankPayload)
+      if (bankResponse.data?.code !== 0) throw new Error(bankResponse.data?.message || '保存银行账户失败')
     }
-    ElMessage.success(editingId.value ? '修改成功' : '新增成功')
+    ElMessage.success(wasEditing ? '修改成功' : '新增成功')
     dialogVisible.value = false
     // 公共信息就是全系统下拉字典，改完立即刷新选项缓存。
     if (props.config.reloadOptionsOnMount) await loadOptions(true)

@@ -1,0 +1,17 @@
+<view class="login-page">
+  <view class="brand">
+    <view class="brand-mark">成泰</view>
+    <view class="brand-title">服装管理系统</view>
+    <view class="brand-subtitle">移动端工作台</view>
+  </view>
+  <view class="card login-card">
+    <button class="primary-button login-button" loading="{{wxLoading}}" bindtap="handleWechatLogin">微信登录</button>
+    <view class="hint">微信登录需后端完成 OpenID 绑定接口后启用</view>
+    <view class="divider"><text>过渡账号登录</text></view>
+    <input class="login-input" value="{{loginName}}" placeholder="登录名，例如 chenzhiyuan" bindinput="onLoginNameInput" />
+    <input class="login-input" value="{{password}}" password placeholder="登录密码" bindinput="onPasswordInput" />
+    <button class="ghost-button login-button" loading="{{accountLoading}}" bindtap="handleAccountLogin">账号密码登录</button>
+    <view wx:if="{{errorMessage}}" class="error-message">{{errorMessage}}</view>
+  </view>
+  <view class="login-footer">正式上线后，员工需先完成微信与员工账号绑定</view>
+</view>

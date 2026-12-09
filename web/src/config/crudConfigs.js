@@ -101,7 +101,7 @@ export const crudConfigs = [
       { prop: 'unitName', label: '单位名称', type: 'input', required: true },
       { prop: 'shortName', label: '简称', type: 'input' }, { prop: 'unitType', label: '单位类型', type: 'input' },
       { prop: 'grade', label: '等级', type: 'input' }, { prop: 'contact', label: '联系人', type: 'input' },
-      { prop: 'phone', label: '电话', type: 'input' }, { prop: 'taxNo', label: '税号', type: 'input' },
+      { prop: 'phone', label: '电话', type: 'input', pattern: /^(1[3-9]\d{9}|0\d{2,3}-?\d{7,8}(-\d{1,5})?|400-?\d{3}-?\d{4})$/, patternMessage: '电话格式不正确：请输入 11 位手机号（如 13800138000），或带区号的座机号（如 0371-12345678）' }, { prop: 'taxNo', label: '税号', type: 'input' },
       { prop: 'invoiceTitle', label: '开票抬头', type: 'input' }, { prop: 'settleType', label: '结算方式', type: 'input' },
       { prop: 'creditDays', label: '账期天数', type: 'number' }, { prop: 'deliveryAddr', label: '送货地址', type: 'input' },
       { prop: 'status', label: '状态', type: 'select', options: 'ENUM:UNIT_STATUS', default: 1 },
@@ -121,7 +121,7 @@ export const crudConfigs = [
       { prop: 'supName', label: '供应商名称', type: 'input', required: true },
       { prop: 'shortName', label: '简称', type: 'input' }, { prop: 'category', label: '合作品类', type: 'input' },
       { prop: 'grade', label: '等级', type: 'input' }, { prop: 'contact', label: '联系人', type: 'input' },
-      { prop: 'phone', label: '电话', type: 'input' }, { prop: 'address', label: '送货/开票地址', type: 'input' },
+      { prop: 'phone', label: '电话', type: 'input', pattern: /^(1[3-9]\d{9}|0\d{2,3}-?\d{7,8}(-\d{1,5})?|400-?\d{3}-?\d{4})$/, patternMessage: '电话格式不正确：请输入 11 位手机号（如 13800138000），或带区号的座机号（如 0371-12345678）' }, { prop: 'address', label: '送货/开票地址', type: 'input' },
       { prop: 'taxNo', label: '税号', type: 'input' },
       { prop: 'settleType', label: '结算方式', type: 'input' }, { prop: 'creditDays', label: '账期天数', type: 'number' },
       { prop: 'payMethod', label: '付款方式', type: 'input' }, { prop: 'score', label: '评分', type: 'input' },
@@ -173,22 +173,25 @@ export const crudConfigs = [
   },
   {    key: 'styles', path: '/sys/styles', title: '款式管理', group: '基础资料',
     api: '/sys/styles', keywordField: 'styleName', description: '操作 t_sys_style，维护款号、品类和报价',
-    createMode: 'page', createPath: '/styles/new', createLabel: '新增款式', detailPath: '/styles/:id',
+    createMode: 'page', createPath: '/styles/new', createLabel: '新增款式', detailPath: '/styles/:id', editPath: '/styles/:id',
     operationWidth: 220,
     rowActions: [{ key: 'copyStyle', text: '复制', btn: 'warning' }],
     columns: [
       { prop: 'styleCode', label: '款号', width: 120 }, { prop: 'styleName', label: '款式名称', width: 170 },
       { prop: 'category', label: '品类', width: 100 }, { prop: 'season', label: '季节', width: 90 },
-      { prop: 'quotePrice', label: '报价', width: 100, type: 'money' }, { prop: 'sampleFee', label: '样衣费', width: 100, type: 'money' }, ...commonColumns
+      { prop: 'quotePrice', label: '报价', width: 100, type: 'money' }, ...commonColumns
     ],
     fields: [
       { prop: 'styleCode', label: '款号', type: 'input', required: true },
       { prop: 'styleName', label: '款式名称', type: 'input', required: true },
-      { prop: 'custStyleCode', label: '客户款号', type: 'input' }, { prop: 'unitId', label: '客户单位ID', type: 'number' },
-      { prop: 'category', label: '品类', type: 'input' }, { prop: 'season', label: '季节', type: 'input' },
-      { prop: 'year', label: '年份', type: 'input' }, { prop: 'gender', label: '适用性别', type: 'number' },
+      { prop: 'custStyleCode', label: '客户款号', type: 'input' },
+      { prop: 'category', label: '品类', type: 'input' },
+      { prop: 'season', label: '季节', type: 'select', multiple: true, filterable: true, options: [
+        { value: '春', label: '春' }, { value: '夏', label: '夏' }, { value: '秋', label: '秋' }, { value: '冬', label: '冬' }
+      ] },
+      { prop: 'year', label: '年份', type: 'year' }, { prop: 'gender', label: '适用性别', type: 'number' },
       { prop: 'techDesc', label: '工艺说明', type: 'textarea' }, { prop: 'quotePrice', label: '报价', type: 'number', default: 0 },
-      { prop: 'sampleFee', label: '样衣费', type: 'number', default: 0 }, { prop: 'status', label: '状态', type: 'select', options: 'ENUM:STYLE_STATUS', default: 1 },
+      { prop: 'status', label: '状态', type: 'select', options: 'ENUM:STYLE_STATUS', default: 1 },
       { prop: 'remark', label: '备注', type: 'textarea' }
     ]
   },
@@ -333,11 +336,11 @@ export const crudConfigs = [
     ]
   },
   {    key: 'style-materials', path: '/sys/style-materials', title: '款式用料', group: '基础资料',
-    api: '/sys/style-materials', keywordField: 'part', description: '操作 t_sys_style_material，维护款式各部位单耗、损耗率和主辅料',
+    api: '/sys/style-materials', keywordField: 'part', description: '操作 t_sys_style_material，维护款式各部位单耗和主辅料（损耗率统一在款式详情设置）',
     columns: [
       { prop: 'styleId', label: '款式ID', width: 90 }, { prop: 'materialId', label: '物料ID', width: 90 },
       { prop: 'part', label: '使用部位', width: 110 }, { prop: 'unit', label: '单位', width: 80 },
-      { prop: 'unitConsume', label: '单耗', width: 100 }, { prop: 'lossRate', label: '损耗率', width: 90 },
+      { prop: 'unitConsume', label: '单耗', width: 100 },
       { prop: 'processStage', label: '工序类型', width: 105, type: 'option', options: 'ENUM:PROCESS_STAGE' },
       { prop: 'isMain', label: '主料', width: 80, type: 'yesNo' }, { prop: 'seqNo', label: '排序', width: 80 }
     ],
@@ -347,7 +350,6 @@ export const crudConfigs = [
       { prop: 'part', label: '使用部位', type: 'input', default: '整件' },
       { prop: 'unit', label: '单位', type: 'input', default: '米' },
       { prop: 'unitConsume', label: '单件用量', type: 'number', default: 0, precision: 4 },
-      { prop: 'lossRate', label: '损耗率', type: 'number', default: 0.05, precision: 2 },
       { prop: 'processStage', label: '工序类型', type: 'select', options: 'ENUM:PROCESS_STAGE', default: 2 },
       { prop: 'isMain', label: '是否主料', type: 'select', options: 'DICT:YES_NO', default: 0 },
       { prop: 'seqNo', label: '排序', type: 'number', default: 0 },

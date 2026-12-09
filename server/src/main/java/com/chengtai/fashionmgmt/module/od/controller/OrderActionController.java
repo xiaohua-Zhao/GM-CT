@@ -40,11 +40,9 @@ public class OrderActionController {
     @PutMapping("/{id}/audit")
     public Result<OdOrder> audit(@PathVariable Long id, @RequestBody OdOrderAuditRequest request) {
         OdOrder order = service.audit(id, request);
-        String message = Integer.valueOf(BizEnums.OrderStatus.CLOSED.getCode()).equals(order.getStatus())
-                ? "审核完成，可做性评审不通过，订单已关闭"
-                : Integer.valueOf(BizEnums.OrderStatus.REAUDIT.getCode()).equals(order.getStatus())
+        String message = Integer.valueOf(BizEnums.OrderStatus.REAUDIT.getCode()).equals(order.getStatus())
                 ? "审核不通过，订单待复议"
-                : "审核及可做性评审完成，订单进入待样衣";
+                : "审核通过，订单进入已审核";
         return Result.success(message, order);
     }
 
@@ -74,7 +72,7 @@ public class OrderActionController {
         return Result.success("订单已标记为样衣已完成", service.markSampleCompleted(id));
     }
 
-    /** 删除初始/待复议订单。 */
+    /** 删除初始/待复议/已关闭订单。 */
     @Operation(summary = "删除订单")
     @DeleteMapping("/{id}")
     public Result<Void> deleteOrder(@PathVariable Long id) {

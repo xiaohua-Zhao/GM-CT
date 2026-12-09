@@ -217,7 +217,7 @@ const auditByText = computed(() => {
 const selectedOrder = computed(() => eligibleOrders.value.find(item => Number(item.id) === Number(form.orderId)))
 const orderDisplay = computed(() => {
   const row = selectedOrder.value
-  return row ? [row.orderNo, row.orderName || row.contractNo].filter(Boolean).join(' · ') : ''
+  return row ? [row.orderNo, row.orderName].filter(Boolean).join(' · ') : ''
 })
 const planOrderNo = plan => allOrders.value.find(item => Number(item.id) === Number(plan.orderId))?.orderNo || ''
 const planDisplay = computed(() => {

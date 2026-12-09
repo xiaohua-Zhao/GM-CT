@@ -22,7 +22,6 @@
         o.order_no,
         o.order_type,
         o.unit_id,
-        o.contract_no,
         o.salesman_id,
         o.order_date,
         o.start_date,
@@ -58,12 +57,12 @@
 
     <!-- 用途：新增订单主表；order_no 由后台编码生成，status 初始值由业务层传入。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
-        INSERT INTO ct_gm.t_od_order(dept_id, order_no, order_type, unit_id, contract_no, salesman_id, order_date,
+        INSERT INTO ct_gm.t_od_order(dept_id, order_no, order_type, unit_id, salesman_id, order_date,
                                      start_date, delivery_date_plan, delivery_date_act, currency, qty_total,
                                      amount_total, tax_rate, amount_tax, cost_plan, cost_act, deposit_amount,
                                      pay_date_plan, is_producible, release_time, status, delay_days, remark, created_at,
                                      updated_at, created_by, is_del)
-        VALUES (#{entity.deptId}, #{entity.orderNo}, #{entity.orderType}, #{entity.unitId}, #{entity.contractNo},
+        VALUES (#{entity.deptId}, #{entity.orderNo}, #{entity.orderType}, #{entity.unitId},
                 #{entity.salesmanId}, #{entity.orderDate}, #{entity.startDate}, #{entity.deliveryDatePlan},
                 #{entity.deliveryDateAct}, #{entity.currency}, #{entity.qtyTotal}, #{entity.amountTotal},
                 #{entity.taxRate}, #{entity.amountTax}, #{entity.costPlan}, #{entity.costAct}, #{entity.depositAmount},
@@ -76,7 +75,6 @@
         SET dept_id=#{entity.deptId},
             order_type=#{entity.orderType},
             unit_id=#{entity.unitId},
-            contract_no=#{entity.contractNo},
             salesman_id=#{entity.salesmanId},
             order_date=#{entity.orderDate},
             start_date=#{entity.startDate},
@@ -101,37 +99,38 @@
           AND is_del = 0
     </update>
     <!-- 用途：订单号唯一性校验，编辑时用 excludeId 排除自身。 -->
-    <select id="countByOrderNo" resultType="int">SELECT COUNT(1) FROM ct_gm.t_od_order WHERE order_no=#{orderNo} AND
+    <select id="countByOrderNo" resultType="int">
+        SELECT COUNT(1) FROM ct_gm.t_od_order WHERE order_no=#{orderNo} AND
         is_del=0
         <if test="excludeId != null">AND order_id != #{excludeId}</if>
     </select>
     <!-- 用途：按明细重算订单总数量、金额与含税金额（税率取订单表 tax_rate）。 -->
     <update id="recalculateTotals">
-UPDATE ct_gm.t_od_order
-                                   SET qty_total=(SELECT COALESCE(SUM(qty), 0)
-                                                  FROM ct_gm.t_od_order_item
-                                                  WHERE order_id = #{orderId}
-                                                    AND is_del = 0),
-                                       amount_total=(SELECT COALESCE(SUM(amount), 0)
-                                                     FROM ct_gm.t_od_order_item
-                                                     WHERE order_id = #{orderId}
-                                                       AND is_del = 0),
-                                       amount_tax=ROUND((SELECT COALESCE(SUM(amount), 0)
-                                                         FROM ct_gm.t_od_order_item
-                                                         WHERE order_id = #{orderId}
-                                                           AND is_del = 0) * (1 + tax_rate),
-                                                        2),
-                                       updated_at=NOW()
-                                   WHERE order_id = #{orderId}
-                                     AND is_del = 0
-                                     </update>
+        UPDATE ct_gm.t_od_order
+        SET qty_total=(SELECT COALESCE(SUM(qty), 0)
+                       FROM ct_gm.t_od_order_item
+                       WHERE order_id = #{orderId}
+                         AND is_del = 0),
+            amount_total=(SELECT COALESCE(SUM(amount), 0)
+                          FROM ct_gm.t_od_order_item
+                          WHERE order_id = #{orderId}
+                            AND is_del = 0),
+            amount_tax=ROUND((SELECT COALESCE(SUM(amount), 0)
+                              FROM ct_gm.t_od_order_item
+                              WHERE order_id = #{orderId}
+                                AND is_del = 0) * (1 + tax_rate),
+                             2),
+            updated_at=NOW()
+        WHERE order_id = #{orderId}
+          AND is_del = 0
+    </update>
     <!-- 用途：取未删除订单，复用公共列片段，主键别名为 id 供实体映射。 -->
     <select id="selectActiveById" resultType="com.chengtai.fashionmgmt.module.od.entity.OdOrder">
         SELECT
         <include refid="OrderColumns"/>
         FROM ct_gm.t_od_order o
         WHERE o.order_id = #{orderId}
-          AND o.is_del = 0
+        AND o.is_del = 0
     </select>
     <!-- 用途：商务审核通过，写 review_result=1 与 status=20，并清空关闭留痕。 -->
     <update id="updateReviewPassed">
@@ -294,22 +293,21 @@ UPDATE ct_gm.t_od_order
           AND is_del = 0
     </select>
     <!-- 用途：取可创建样衣的订单（评审通过 review_result=1 且状态已审核 status=2）。
-         关键字对 订单号 / 合同号 / 客户单位名称 前后模糊；单位名称走子查询再按 unit_id 归属过滤。
+         关键字对 订单号 / 客户单位名称 前后模糊；单位名称走子查询再按 unit_id 归属过滤。
          按创建时间倒序取前 200 条。 -->
     <select id="listEligibleForSample" resultType="com.chengtai.fashionmgmt.module.od.entity.OdOrder">
         SELECT
         <include refid="OrderColumns"/>
         FROM ct_gm.t_od_order o
         WHERE o.is_del = 0
-          AND o.review_result = 1
-          AND o.status = 20
+        AND o.review_result = 1
+        AND o.status = 20
         <if test="keyword != null and keyword != ''">
             AND (o.order_no LIKE CONCAT('%', #{keyword}, '%')
-                OR o.contract_no LIKE CONCAT('%', #{keyword}, '%')
-                OR o.unit_id IN (SELECT u.unit_id
-                                 FROM ct_gm.t_sys_unit u
-                                 WHERE u.unit_name LIKE CONCAT('%', #{keyword}, '%')
-                                   AND u.is_del = 0))
+            OR o.unit_id IN (SELECT u.unit_id
+            FROM ct_gm.t_sys_unit u
+            WHERE u.unit_name LIKE CONCAT('%', #{keyword}, '%')
+            AND u.is_del = 0))
         </if>
         ORDER BY o.created_at DESC
         LIMIT 200
@@ -322,16 +320,16 @@ UPDATE ct_gm.t_od_order
         u.unit_code AS unit_code,
         u.unit_name AS unit_name,
         COALESCE((
-            SELECT GROUP_CONCAT(DISTINCT oi.style_code ORDER BY oi.item_no SEPARATOR ',')
-            FROM ct_gm.t_od_order_item oi
-            WHERE oi.order_id = o.order_id
-              AND oi.is_del = 0
+        SELECT GROUP_CONCAT(DISTINCT oi.style_code ORDER BY oi.item_no SEPARATOR ',')
+        FROM ct_gm.t_od_order_item oi
+        WHERE oi.order_id = o.order_id
+        AND oi.is_del = 0
         ), '') AS order_name
         FROM ct_gm.t_od_order o
         LEFT JOIN ct_gm.t_sys_unit u ON u.unit_id = o.unit_id AND u.is_del = 0
         WHERE o.is_del = 0
-          AND o.review_result = 1
-          AND o.status IN (20, 30, 40, 50)
+        AND o.review_result = 1
+        AND o.status IN (20, 30, 40, 50)
         <if test="customerKeyword != null and customerKeyword != ''">
             AND u.unit_name LIKE CONCAT('%', #{customerKeyword}, '%')
         </if>
@@ -340,18 +338,18 @@ UPDATE ct_gm.t_od_order
         </if>
         <if test="orderNameKeyword != null and orderNameKeyword != ''">
             AND EXISTS (
-                SELECT 1
-                FROM ct_gm.t_od_order_item oi
-                WHERE oi.order_id = o.order_id
-                  AND oi.is_del = 0
-                  AND oi.style_code LIKE CONCAT('%', #{orderNameKeyword}, '%')
+            SELECT 1
+            FROM ct_gm.t_od_order_item oi
+            WHERE oi.order_id = o.order_id
+            AND oi.is_del = 0
+            AND oi.style_code LIKE CONCAT('%', #{orderNameKeyword}, '%')
             )
         </if>
         ORDER BY o.created_at DESC
         LIMIT 200
     </select>
 
-    <!-- 用途：订单分页列表，支持关键字（订单号/合同号/客户单位名称三路前后模糊）、单位、业务员、状态、
+    <!-- 用途：订单分页列表，支持关键字（订单号/客户单位名称两路前后模糊）、单位、业务员、状态、
          部门、计划交期区间筛选，并按登录人的数据范围（scope）过滤，按创建时间倒序。 -->
     <select id="pageOrders" resultType="com.chengtai.fashionmgmt.module.od.entity.OdOrder">
         SELECT
@@ -360,11 +358,10 @@ UPDATE ct_gm.t_od_order
         WHERE o.is_del = 0
         <if test="query.keyword != null and query.keyword != ''">
             AND (o.order_no LIKE CONCAT('%', #{query.keyword}, '%')
-                OR o.contract_no LIKE CONCAT('%', #{query.keyword}, '%')
-                OR o.unit_id IN (SELECT u.unit_id
-                                 FROM ct_gm.t_sys_unit u
-                                 WHERE u.unit_name LIKE CONCAT('%', #{query.keyword}, '%')
-                                   AND u.is_del = 0))
+            OR o.unit_id IN (SELECT u.unit_id
+            FROM ct_gm.t_sys_unit u
+            WHERE u.unit_name LIKE CONCAT('%', #{query.keyword}, '%')
+            AND u.is_del = 0))
         </if>
         <if test="query.unitId != null">
             AND o.unit_id = #{query.unitId}

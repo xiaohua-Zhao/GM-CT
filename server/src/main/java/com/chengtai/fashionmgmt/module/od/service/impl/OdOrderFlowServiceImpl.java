@@ -136,8 +136,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         boolean pass = Constants.AuditResult.PASS.equalsIgnoreCase(request.getAuditResult());
         boolean reject = Constants.AuditResult.REJECT.equalsIgnoreCase(request.getAuditResult());
         if (!pass && !reject) throw new BusinessValidationException("审核结果只能为 pass 或 reject");
-        return unifiedAuditAndReview(orderId, pass, null, request.getAuditRemark(),
-                request.getCloseReasonType(), request.getCloseReason(), false);
+        return unifiedAuditAndReview(orderId, pass, request.getAuditRemark(), false);
     }
 
     /** 从勾选的订单明细批量生成样衣，并将订单推进到样衣生成中。 */
@@ -355,7 +354,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         return saved;
     }
 
-    /** 提交可做性评审，按后端毛利重新判定并落评审/关闭留痕。 */
+    /** 兼容旧评审入口：通过进入已审核，不通过进入待复议。 */
     @Override
     @Transactional
     public OdOrder review(Long orderId, OdOrderReviewRequest request) {
@@ -363,24 +362,20 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
             throw new BusinessValidationException("评审结论只能选择可做或不可做");
         }
         // 兼容旧接口：旧“评审”入口与新“审核/评审”使用同一套业务规则。
-        String remark = Integer.valueOf(BizEnums.OrderReview.PRODUCIBLE.getCode()).equals(request.getReviewResult())
-                ? "审核及可做性评审通过"
-                : request.getCloseReason();
-        // 最后一个参数 allowAlreadyApproved=true：已审核（待样衣）的订单也允许再评审一次，
-        // 方便商务改价后按新毛利重判；审核入口传 false，只处理初始/待复议。
-        return unifiedAuditAndReview(orderId, true, request.getReviewResult(), remark,
-                request.getCloseReasonType(), request.getCloseReason(), false);
+        boolean pass = Integer.valueOf(BizEnums.OrderReview.PRODUCIBLE.getCode()).equals(request.getReviewResult());
+        String remark = pass ? "审核及可做性评审通过"
+                : (StringUtils.hasText(request.getCloseReason()) ? request.getCloseReason() : "评审不通过，订单待复议");
+        // 兼容旧评审入口；评审通过进入已审核，不通过进入待复议。
+        return unifiedAuditAndReview(orderId, pass, remark, true);
     }
 
     /**
-     * 统一审核与可做性评审：商务审核通过后立即按成本和最低毛利率自动判定是否可做。
-     * 可做时进入待样衣；不可做时直接关闭订单并保留关闭原因。
+     * 统一审核与可做性评审：通过只进入已审核，不通过进入待复议。
+     * 成本、毛利和毛利率会重算用于经营分析，但不自动关闭订单。
      */
-    private OdOrder unifiedAuditAndReview(Long orderId, boolean auditPass, Integer explicitReviewResult,
-                                           String auditRemark, Integer closeReasonType, String closeReason,
+    private OdOrder unifiedAuditAndReview(Long orderId, boolean reviewPass, String auditRemark,
                                            boolean allowAlreadyApproved) {
         OdOrder order = requireOrder(orderId);
-        // 允许的状态集合按入口区分：旧评审入口允许对"已审核"的订单重判，审核入口只处理初始/待复议。
         boolean allowedStatus = Objects.equals(order.getStatus(), BizEnums.OrderStatus.INITIAL.getCode())
                 || Objects.equals(order.getStatus(), BizEnums.OrderStatus.REAUDIT.getCode())
                 || (allowAlreadyApproved && Objects.equals(order.getStatus(), BizEnums.OrderStatus.AUDITED.getCode()));
@@ -390,38 +385,27 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         String now = LocalDateTime.now().format(DATE_TIME_FORMATTER);
         Long userId = currentUserId();
         int fromStatus = order.getStatus();
-        if (!auditPass) {
-            // 审核不通过只需置"待复议"，草稿单不重算成本。
-            orderMapper.updateAuditRejected(orderId, userId, now, auditRemark);
+        if (!reviewPass) {
+            // 评审不通过统一进入待复议；只有明确执行关闭动作才进入已关闭状态。
+            String rejectedRemark = StringUtils.hasText(auditRemark) ? auditRemark : "审核/评审不通过，订单待复议";
+            orderMapper.updateAuditRejected(orderId, userId, now, rejectedRemark);
             orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, BizEnums.OrderStatus.REAUDIT.getCode(), userId,
-                    StringUtils.hasText(auditRemark) ? auditRemark : "订单审核不通过，待复议");
+                    rejectedRemark);
             return refreshCostAndMetrics(orderId);
         }
 
-        // 审核通过：先确认有明细、按最新 BOM/工价重算成本并落库，评审结论必须基于这份新成本。
+        // 评审通过只进入已审核；成本、毛利和毛利率仍会重算并回显，但不再自动关闭订单。
         validateOrderItems(orderId);
         CostBreakdown calculatedCost = calculateCost(orderId);
         order.setCostPlan(calculatedCost.total());
         order.setMaterialCost(calculatedCost.material());
         order.setLaborCost(calculatedCost.labor());
         orderMapper.updateBusiness(order);
-        OdOrderMetrics metrics = calculateMetrics(order);
-        // 人判不可做时直接短路：指标再好也关单，人的结论优先。
-        boolean reviewPass = !Integer.valueOf(BizEnums.OrderReview.NOT_PRODUCIBLE.getCode()).equals(explicitReviewResult) && metrics.isViable();
-        if (!reviewPass) {
-            // 关闭原因优先取人工填写；没填就按指标生成"预计成本/订单金额/毛利率"说明，保证事后能解释清。
-            CloseReason reason = normalizeCloseReason(closeReasonType, closeReason, metrics, true);
-            String rejectedRemark = StringUtils.hasText(auditRemark) ? auditRemark : reason.text;
-            orderMapper.updateAuditReviewRejected(orderId, userId, now, rejectedRemark, reason.type, reason.text);
-            orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, BizEnums.OrderStatus.CLOSED.getCode(), userId,
-                    "审核/评审不通过，订单关闭：" + reason.text);
-        } else {
-            orderMapper.updateAuditReviewPassed(orderId, userId, now,
-                    StringUtils.hasText(auditRemark) ? auditRemark : "审核及可做性评审通过");
-            if (fromStatus != BizEnums.OrderStatus.AUDITED.getCode()) {
-                orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, BizEnums.OrderStatus.AUDITED.getCode(), userId,
-                        "审核及可做性评审通过，进入待样衣");
-            }
+        String passedRemark = StringUtils.hasText(auditRemark) ? auditRemark : "审核及可做性评审通过";
+        orderMapper.updateAuditReviewPassed(orderId, userId, now, passedRemark);
+        if (fromStatus != BizEnums.OrderStatus.AUDITED.getCode()) {
+            orderMapper.insertStatusLog(orderId, order.getDeptId(), fromStatus, BizEnums.OrderStatus.AUDITED.getCode(), userId,
+                    "审核/评审通过，进入已审核");
         }
         return refreshCostAndMetrics(orderId);
     }
@@ -497,14 +481,15 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         return requireOrder(orderId);
     }
 
-    /** 删除初始/待复议订单及其明细。 */
+    /** 删除初始/待复议/已关闭订单及其明细；已关闭订单用于清理误关或测试单。 */
     @Override
     @Transactional
     public void deleteOrder(Long orderId) {
         OdOrder order = requireOrder(orderId);
         if (!List.of(BizEnums.OrderStatus.INITIAL.getCode(),
-                BizEnums.OrderStatus.REAUDIT.getCode()).contains(order.getStatus())) {
-            throw new BusinessValidationException("只有初始或待复议状态订单可以删除");
+                BizEnums.OrderStatus.REAUDIT.getCode(),
+                BizEnums.OrderStatus.CLOSED.getCode()).contains(order.getStatus())) {
+            throw new BusinessValidationException("只有初始、待复议或已关闭状态订单可以删除");
         }
         itemMapper.logicalDeleteByOrderId(orderId);
         orderMapper.logicalDelete(orderId);
@@ -553,9 +538,8 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     private void copyEditableFields(OdOrderSaveRequest source, OdOrder target) {
         target.setUnitId(source.getUnitId());
         target.setOrderType(source.getOrderType());
-        // 合同号、预计首款日期、币种已从订单页面移除：仅在请求显式带值时才覆盖，
+        // 预计首款日期、币种已从订单页面移除：仅在请求显式带值时才覆盖，
         // 避免页面保存时把历史数据清空（新建时由 normalizeHeader 兜底默认币种）。
-        if (source.getContractNo() != null) target.setContractNo(source.getContractNo());
         if (source.getPayDatePlan() != null) target.setPayDatePlan(source.getPayDatePlan());
         if (source.getCurrency() != null) target.setCurrency(source.getCurrency());
         target.setDeptId(source.getDeptId());

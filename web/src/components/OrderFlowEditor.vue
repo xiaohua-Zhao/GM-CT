@@ -54,19 +54,24 @@
           <el-form-item label="预计开始日期"><el-date-picker v-model="form.startDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
           <el-form-item label="预计交期" required><el-date-picker v-model="form.deliveryDatePlan" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
           <el-form-item label="实际交期"><el-date-picker v-model="form.deliveryDateAct" type="date" value-format="YYYY-MM-DD" style="width:100%" disabled /></el-form-item>
-          <el-form-item label="预计首款"><el-input :model-value="money(firstPayAmount)" disabled /></el-form-item>
+          <el-form-item label="预计首款"><el-input :model-value="moneyOrBlank(firstPayAmount)" disabled /></el-form-item>
           <el-form-item label="是否逾期"><el-tag :type="isOverdue ? 'danger' : 'success'">{{ isOverdue ? '是' : '否' }}</el-tag></el-form-item>
           <el-form-item v-if="isOverdue" label="逾期天数"><el-input :model-value="overdueDays + ' 天'" readonly /></el-form-item>
-          <el-form-item label="税率(%)"><el-input-number v-model="taxRatePercent" :min="0" :max="100" :precision="2" style="width:100%" /></el-form-item>
-          <el-form-item label="预计成本"><el-input :model-value="money(form.costPlan)" disabled /></el-form-item>
-          <el-form-item label="物料成本"><el-input :model-value="money(form.materialCost)" disabled /></el-form-item>
-          <el-form-item label="用工成本"><el-input :model-value="money(form.laborCost)" disabled /></el-form-item>
-          <el-form-item label="订单数量"><el-input v-model="form.qtyTotal" inputmode="decimal" @blur="normalizeOrderTotal('qtyTotal')" /></el-form-item>
-          <el-form-item label="订单金额"><el-input v-model="form.amountTotal" inputmode="decimal" @blur="normalizeOrderTotal('amountTotal')" /></el-form-item>
-          <el-form-item label="价税合计"><el-input :model-value="money(form.amountTax)" disabled /></el-form-item>
-          <el-form-item label="实际成本"><el-input :model-value="money(form.costAct)" readonly /></el-form-item>
-          <el-form-item label="已收定金"><el-input :model-value="money(form.depositAmount)" disabled /></el-form-item>
-          <el-form-item label="评审时间"><el-input :model-value="form.releaseTime || '—'" readonly /></el-form-item>
+          <el-form-item label="税率(%)">
+            <el-select v-model="taxRatePercent" style="width:100%" placeholder="请选择税率">
+              <el-option v-for="p in taxRateOptions" :key="p" :label="p + '%'" :value="p" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="预计成本"><el-input :model-value="moneyOrBlank(form.costPlan)" disabled /></el-form-item>
+          <el-form-item label="物料成本"><el-input :model-value="moneyOrBlank(form.materialCost)" disabled /></el-form-item>
+          <el-form-item label="用工成本"><el-input :model-value="moneyOrBlank(form.laborCost)" disabled /></el-form-item>
+          <el-form-item label="订单数量"><el-input v-model="form.qtyTotal" inputmode="decimal" placeholder="请输入订单数量" @blur="normalizeOrderTotal('qtyTotal')" /></el-form-item>
+          <el-form-item label="订单金额"><el-input v-model="form.amountTotal" inputmode="decimal" placeholder="请输入订单金额" @blur="normalizeOrderTotal('amountTotal')" /></el-form-item>
+          <el-form-item label="价税合计"><el-input :model-value="moneyOrBlank(form.amountTax)" disabled /></el-form-item>
+          <el-form-item label="实际成本"><el-input :model-value="moneyOrBlank(form.costAct)" readonly /></el-form-item>
+          <el-form-item label="已收定金"><el-input :model-value="moneyOrBlank(form.depositAmount)" disabled /></el-form-item>
+          <el-form-item label="评审时间"><el-input :model-value="form.reviewTime || '—'" readonly /></el-form-item>
+          <el-form-item label="放行时间"><el-input :model-value="form.releaseTime || '—'" readonly /></el-form-item>
           <el-form-item label="审核/评审结论"><el-tag :type="reviewType(form.reviewResult)">{{ optionText(reviewOptions, form.reviewResult) }}</el-tag></el-form-item>
           <el-form-item label="毛利率"><el-input :model-value="percent(grossMarginRate)" readonly :class="profitClass(grossProfit)" /></el-form-item>
           <el-form-item v-if="form.status === ORDER_STATUS.CLOSED" label="关闭原因类型"><el-input :model-value="optionText(closeTypeOptions, form.closeReasonType)" readonly /></el-form-item>
@@ -78,7 +83,7 @@
       <section class="content-panel detail-section">
         <div class="detail-section-heading">
           <div class="detail-section-title compact"><span>03</span><div><strong>订单明细</strong><small>明细变化自动汇总，订单数量与金额可手动调整</small></div></div>
-          <div v-if="formEditable" class="detail-actions">
+          <div v-if="itemEditable" class="detail-actions">
             <el-button type="primary" plain @click="openStylePicker()">选择款式</el-button>
             <el-button type="primary" plain @click="addItem">添加一行</el-button>
           </div>
@@ -94,7 +99,7 @@
           </el-table-column>
           <el-table-column label="款式" min-width="200">
             <template #default="{ row }">
-              <el-input v-if="formEditable" :model-value="styleText(row.styleId)" readonly placeholder="点击选择款式" @click="openStylePicker(row)">
+              <el-input v-if="itemEditable" :model-value="styleText(row.styleId)" readonly placeholder="点击选择款式" @click="openStylePicker(row)">
                 <template #append><el-button @click.stop="openStylePicker(row)">选择</el-button></template>
               </el-input>
               <span v-else>{{ styleText(row.styleId) }}</span>
@@ -102,28 +107,28 @@
           </el-table-column>
           <el-table-column label="款号" width="120"><template #default="{ row }"><el-input v-model="row.styleCode" readonly /></template></el-table-column>
           <el-table-column label="颜色" width="110">
-            <template #default="{ row }"><el-select v-model="row.color" filterable allow-create clearable style="width:100%"><el-option v-for="item in colorOptions" :key="item.dictCode" :label="item.dictName" :value="item.dictName" /></el-select></template>
+            <template #default="{ row }"><el-select v-model="row.color" filterable allow-create clearable :disabled="!itemEditable" style="width:100%"><el-option v-for="item in colorOptions" :key="item.dictCode" :label="item.dictName" :value="item.dictName" /></el-select></template>
           </el-table-column>
           <el-table-column label="尺码" width="100">
-            <template #default="{ row }"><el-select v-model="row.size" filterable allow-create clearable style="width:100%"><el-option v-for="item in sizeOptions" :key="item.dictCode" :label="item.dictName" :value="item.dictName" /></el-select></template>
+            <template #default="{ row }"><el-select v-model="row.size" filterable allow-create clearable :disabled="!itemEditable" style="width:100%"><el-option v-for="item in sizeOptions" :key="item.dictCode" :label="item.dictName" :value="item.dictName" /></el-select></template>
           </el-table-column>
-          <el-table-column label="数量" width="125"><template #default="{ row }"><el-input v-model="row.qty" inputmode="decimal" @input="syncItemAmount(row)" @blur="normalizeItemNumber(row, 'qty')" /></template></el-table-column>
-          <el-table-column label="单价" width="130"><template #default="{ row }"><el-input v-model="row.unitPrice" inputmode="decimal" @input="syncItemAmount(row)" @blur="normalizeItemNumber(row, 'unitPrice')" /></template></el-table-column>
-          <el-table-column label="金额" width="115"><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column>
+          <el-table-column label="数量" width="125"><template #default="{ row }"><el-input v-model="row.qty" inputmode="decimal" :disabled="!itemEditable" @input="syncItemAmount(row)" @blur="normalizeItemNumber(row, 'qty')" /></template></el-table-column>
+          <el-table-column label="单价" width="130"><template #default="{ row }"><el-input v-model="row.unitPrice" inputmode="decimal" :disabled="!itemEditable" @input="syncItemAmount(row)" @blur="normalizeItemNumber(row, 'unitPrice')" /></template></el-table-column>
+          <el-table-column label="金额" width="115"><template #default="{ row }">{{ moneyOrBlank(row.amount) }}</template></el-table-column>
           <el-table-column label="预计成本" width="130">
-            <template #default="{ row }"><span class="plan-cost">{{ money(itemPlanCost(row)) }}</span></template>
+            <template #default="{ row }"><span class="plan-cost">{{ moneyOrBlank(itemPlanCost(row)) }}</span></template>
           </el-table-column>
-          <el-table-column label="行税率" width="155"><template #default="{ row }"><el-input v-model="row.taxRate" inputmode="decimal" @blur="normalizeItemNumber(row, 'taxRate')" /></template></el-table-column>
-          <el-table-column label="行交期" width="145"><template #default="{ row }"><el-date-picker v-model="row.deliveryDatePlan" type="date" value-format="YYYY-MM-DD" style="width:100%" /></template></el-table-column>
+          <el-table-column label="行税率" width="155"><template #default="{ row }"><el-input v-model="row.taxRate" inputmode="decimal" :disabled="!itemEditable" @blur="normalizeItemNumber(row, 'taxRate')" /></template></el-table-column>
+          <el-table-column label="行交期" width="145"><template #default="{ row }"><el-date-picker v-model="row.deliveryDatePlan" type="date" value-format="YYYY-MM-DD" :disabled="!itemEditable" style="width:100%" /></template></el-table-column>
           <el-table-column label="分期交期" width="180">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openDeliveryDialog(row)">{{ deliverySummary(row) }}</el-button>
+              <el-button link type="primary" :disabled="!itemEditable" @click="openDeliveryDialog(row)">{{ deliverySummary(row) }}</el-button>
             </template>
           </el-table-column>
           <el-table-column prop="qtyShipped" label="已发" width="85" />
-          <el-table-column label="工艺要求" min-width="160"><template #default="{ row }"><el-input v-model="row.techDesc" maxlength="300" /></template></el-table-column>
-          <el-table-column label="备注" min-width="130"><template #default="{ row }"><el-input v-model="row.remark" maxlength="200" /></template></el-table-column>
-          <el-table-column v-if="formEditable" label="操作" width="150" fixed="right"><template #default="{ row }"><el-button v-if="!isCreate" link type="primary" :loading="isItemSaving(row)" @click="saveItemRow(row)">保存</el-button><el-button link type="danger" :disabled="Number(row.qtyShipped || 0) > 0" @click="removeItem(row)">删除</el-button></template></el-table-column>
+          <el-table-column label="工艺说明" min-width="160"><template #default="{ row }"><el-input v-model="row.techDesc" maxlength="300" :disabled="!itemEditable" /></template></el-table-column>
+          <el-table-column label="备注" min-width="130"><template #default="{ row }"><el-input v-model="row.remark" maxlength="200" :disabled="!itemEditable" /></template></el-table-column>
+          <el-table-column v-if="itemEditable" label="操作" width="150" fixed="right"><template #default="{ row }"><el-button v-if="!isCreate" link type="primary" :loading="isItemSaving(row)" @click="saveItemRow(row)">保存</el-button><el-button link type="danger" :disabled="Number(row.qtyShipped || 0) > 0" @click="removeItem(row)">删除</el-button></template></el-table-column>
         </el-table>
       </section>
 
@@ -189,7 +194,7 @@
     </el-tabs>
 
     <el-dialog v-model="auditVisible" title="订单审核 / 可做性评审" width="560px" destroy-on-close>
-      <el-alert title="审核与可做性评审已合并：审核通过时系统自动核算成本和毛利率，不满足可做条件会直接关闭订单。" type="info" show-icon :closable="false" style="margin-bottom:14px" />
+      <el-alert title="审核通过后订单进入已审核；审核不通过进入待复议。成本和毛利仍会重新核算用于经营分析，但不会自动关闭订单。" type="info" show-icon :closable="false" style="margin-bottom:14px" />
       <el-descriptions :column="2" border size="small" style="margin-bottom:14px">
         <el-descriptions-item label="订单金额">{{ money(form.amountTotal) }}</el-descriptions-item>
         <el-descriptions-item label="预计成本">{{ money(form.costPlan) }}</el-descriptions-item>
@@ -199,10 +204,6 @@
       <el-form label-width="100px">
           <el-form-item label="审核结果"><el-radio-group v-model="auditForm.auditResult"><el-radio :value="AUDIT_RESULT.PASS">通过</el-radio><el-radio :value="AUDIT_RESULT.REJECT">不通过，待复议</el-radio></el-radio-group></el-form-item>
         <el-form-item label="审核备注"><el-input v-model="auditForm.auditRemark" type="textarea" :rows="4" maxlength="200" show-word-limit /></el-form-item>
-        <el-form-item v-if="auditForm.auditResult === AUDIT_RESULT.PASS" label="不可做关闭原因">
-          <el-select v-model="auditForm.closeReasonType" style="width:100%;margin-bottom:8px"><el-option v-for="item in closeTypeOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select>
-          <el-input v-model="auditForm.closeReason" type="textarea" :rows="2" maxlength="200" show-word-limit placeholder="可留空，系统自动带出成本和毛利率说明" />
-        </el-form-item>
       </el-form>
       <template #footer><el-button @click="auditVisible=false">取消</el-button><el-button type="primary" :loading="saving" @click="submitAudit">提交审核/评审</el-button></template>
     </el-dialog>
@@ -296,7 +297,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="收款日期" required><el-date-picker v-model="receiptPlanForm.planDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
-        <el-form-item label="收款金额" required><el-input-number v-model="receiptPlanForm.planAmount" :min="0" :precision="2" :step="0.01" controls-position="right" style="width:100%" /></el-form-item>
+        <el-form-item label="收款金额" required><el-input-number v-model="receiptPlanForm.planAmount" :min="0" :precision="2" :step="0.01" :value-on-clear="null" placeholder="请输入收款金额" controls-position="right" style="width:100%" /></el-form-item>
         <el-form-item label="客户单位"><el-input :model-value="receiptPlanForm.customerCode || currentCustomerCode" disabled /></el-form-item>
         <el-form-item label="客户名称"><el-input :model-value="receiptPlanForm.customerName || form.customerName" disabled /></el-form-item>
         <el-form-item label="客户联系方式"><el-input :model-value="receiptPlanForm.customerPhone || form.customerPhone" disabled /></el-form-item>
@@ -333,7 +334,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onActivated, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { auditOrder, closeOrderFlow, createOrderFlow, createOrderItem, createOrderProductionPlan, createOrderSamples, createPlan as createReceiptPlan, deleteOrder, deletePlan as deleteReceiptPlan, getOrderFinanceProgress, getOrderFlow, markSampleCompleted, pauseOrderFlow, previewOrderCost, resumeOrderFlow, updateOrderFlow, updateOrderItem, updatePlan as updateReceiptPlan } from '../api/orderDetail'
@@ -375,7 +376,7 @@ const auditForm = reactive({ auditResult: AUDIT_RESULT.PASS, auditRemark: '', cl
 const sampleConfirmForm = reactive({ confirmResult: 1, confirmDate: '', remark: '' })
 const planForm = reactive({ processId: null, planQty: 0 })
 const receiptPlanForm = reactive({
-  planNo: '', nodeType: 1, planDate: '', planAmount: 0,
+  planNo: '', nodeType: 1, planDate: '', planAmount: null,
   remark: '', seqNo: 1, customerCode: '', customerName: '', customerPhone: ''
 })
 const metrics = ref({ viable: false, grossProfit: 0, grossMarginRate: 0, costCompareBase: 0, minGrossMargin: 0 })
@@ -410,17 +411,26 @@ const flowStatusOptions = computed(() => enumOptions('FIN_FLOW_STATUS'))
 const isCreate = computed(() => props.mode === 'create')
 const pageTitle = computed(() => isCreate.value ? '新增订单' : props.mode === 'edit' ? '编辑订单' : '订单详情')
 const formEditable = computed(() => isCreate.value || (props.mode === 'edit' && form.editable === true))
+// 订单详情页在初始/待复议等允许维护的状态下，也开放明细行级新增、编辑和保存。
+const itemEditable = computed(() => isCreate.value || form.editable === true)
 const canAudit = computed(() => !isCreate.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT].includes(form.status))
 const canMakeSamples = computed(() => !isCreate.value && form.status === ORDER_STATUS.AUDITED)
 const canCreatePlan = computed(() => !isCreate.value && form.status === ORDER_STATUS.SAMPLE_COMPLETED)
 const canMarkSampleCompleted = computed(() => !isCreate.value && [ORDER_STATUS.AUDITED, ORDER_STATUS.SAMPLE_GENERATING].includes(form.status))
-const canDelete = computed(() => !isCreate.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT].includes(form.status))
+const canDelete = computed(() => !isCreate.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT, ORDER_STATUS.CLOSED].includes(form.status))
 const canManageReceiptPlans = computed(() => !isCreate.value && !!props.orderId && [ORDER_STATUS.INITIAL, ORDER_STATUS.AUDITED, ORDER_STATUS.SAMPLE_GENERATING, ORDER_STATUS.SAMPLE_COMPLETED, ORDER_STATUS.WAIT_PRODUCING, ORDER_STATUS.PRODUCING, ORDER_STATUS.PRODUCTION_COMPLETED].includes(form.status))
 const currentCustomerCode = computed(() => unitOptions.value.find(item => Number(item.id) === Number(form.unitId))?.unitCode || '')
 const canClose = computed(() => !isCreate.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT].includes(form.status))
+// 主表税率下拉可选值（百分比）；form.taxRate 与明细行 taxRate 均按小数存储（13% => 0.13）。
+const taxRateOptions = [1, 3, 7, 9, 11, 13, 14]
 const taxRatePercent = computed({
   get: () => Number(((form.taxRate ?? 0.13) * 100).toFixed(2)),
-  set: value => { form.taxRate = Number(value || 0) / 100; form.amountTax = Number((Number(form.amountTotal || 0) * (1 + Number(form.taxRate || 0))).toFixed(2)) }
+  set: value => {
+    form.taxRate = Number(value || 0) / 100
+    form.amountTax = Number((Number(form.amountTotal || 0) * (1 + Number(form.taxRate || 0))).toFixed(2))
+    // 行税率跟随主项税率：主表切换后，所有明细行税率同步为同一小数税率。
+    items.value.forEach(item => { item.taxRate = form.taxRate })
+  }
 })
 const grossProfit = computed(() => Number(form.amountTotal || 0) - Number(form.costPlan || 0))
 const grossMarginRate = computed(() => Number(form.amountTotal || 0) === 0 ? 0 : grossProfit.value / Number(form.amountTotal))
@@ -484,7 +494,7 @@ function syncCustomer(row) {
 
 // 打开款式弹框：传 row 表示替换当前明细行的款式，不传表示勾选多个款式批量生成明细行。
 function openStylePicker(row = null) {
-  if (!formEditable.value) return
+  if (!itemEditable.value) return
   stylePickerTargetRow.value = row || null
   stylePickerKeyword.value = ''
   stylePickerSelected.value = []
@@ -500,9 +510,14 @@ function onStyleSelectionChange(rows) {
   stylePickerSelected.value = rows || []
 }
 // 回填款式到明细行，同时清空款号缓存并按新款式取单件成本。
+// 定价默认取款式不含税报价 quotePrice：选/换款式即带出，用户仍可手动修改。
 function applyStyleToRow(row, style) {
   row.styleId = style?.id ?? null
   row.styleCode = style?.styleCode || ''
+  // 单价按款式详情报价回填，工艺说明按款式主档自动汇总的工艺说明回填。
+  row.unitPrice = Number(style?.quotePrice ?? 0)
+  row.techDesc = style?.techDesc || ''
+  syncItemAmount(row)
   ensureStyleUnitCost([row.styleId])
 }
 // 批量加入：每个勾选的款式生成一行明细，整批插到最上面，并打“未保存”标记。
@@ -513,6 +528,9 @@ function confirmStylePicker() {
     const row = createBlankItem(1, true)
     row.styleId = style.id
     row.styleCode = style.styleCode || ''
+    // 批量加入时同样回填款式报价和工艺说明；数量留空待填。
+    row.unitPrice = Number(style.quotePrice ?? 0)
+    row.techDesc = style.techDesc || ''
     return row
   })
   items.value = [...rows, ...items.value]
@@ -523,8 +541,10 @@ function confirmStylePicker() {
 }
 
 // 单件成本 = 款式 BOM 物料成本 + 工序工价；按款式缓存，避免同一款式重复请求。
-async function ensureStyleUnitCost(styleIds = []) {
-  const missing = [...new Set(styleIds.map(Number).filter(id => id > 0))].filter(id => !styleUnitCost.value[id])
+async function ensureStyleUnitCost(styleIds = [], force = false) {
+  const ids = [...new Set(styleIds.map(Number).filter(id => id > 0))]
+  // force=true（从款式详情等页面返回）时忽略缓存重新拉取，保证损耗率/工序改动后明细列同步；否则只补未缓存的款式。
+  const missing = force ? ids : ids.filter(id => !styleUnitCost.value[id])
   if (!missing.length) return
   try {
     const results = await Promise.all(missing.map(async id => {
@@ -545,25 +565,39 @@ function itemPlanCost(row) {
 function resetForm() {
   Object.keys(form).forEach(key => delete form[key])
   const user = getStoredUser() || {}
-  Object.assign(form, { orderNo: '', unitId: null, customerName: '', customerPhone: '', customerSettleType: '', orderType: 1, deptId: user.deptId ?? null, salesmanId: user.id ?? null, orderDate: today(), startDate: '', deliveryDatePlan: '', deliveryDateAct: '', payDatePlan: '', qtyTotal: 0, amountTotal: 0, taxRate: 0.13, amountTax: 0, costPlan: 0, materialCost: 0, laborCost: 0, costAct: 0, depositAmount: 0, isProducible: 0, releaseTime: '', status: ORDER_STATUS.INITIAL, delayDays: 0, reviewResult: 0, closeReasonType: null, closeReason: '', remark: '', editable: true })
+  Object.assign(form, { orderNo: '', unitId: null, customerName: '', customerPhone: '', customerSettleType: '', orderType: 1, deptId: user.deptId ?? null, salesmanId: user.id ?? null, orderDate: today(), startDate: '', deliveryDatePlan: '', deliveryDateAct: '', payDatePlan: '', qtyTotal: null, amountTotal: null, taxRate: 0.13, amountTax: null, costPlan: null, materialCost: null, laborCost: null, costAct: null, depositAmount: null, isProducible: 0, releaseTime: '', status: ORDER_STATUS.INITIAL, delayDays: 0, reviewResult: 0, closeReasonType: null, closeReason: '', remark: '', editable: true })
   items.value = [createBlankItem(1)]
   plans.value = []
   progress.value = [{ name: '订单创建', state: 'current' }, { name: '审核/评审', state: 'pending' }, { name: '样衣确认 / 放行', state: 'pending' }, { name: '生产与交付', state: 'pending' }, { name: '订单完成', state: 'pending' }]
 }
 // 创建一行空白明细；isNew=true 表示本次新加、尚未保存的行。
 function createBlankItem(itemNo, isNew = false) {
-  return { _key: 'item-' + keySeed++, id: null, itemNo, styleId: null, styleCode: '', color: '', size: '', qty: 1, unitPrice: 0, amount: 0, taxRate: form.taxRate ?? 0.13, deliveryDatePlan: form.deliveryDatePlan || '', deliveryDate1: form.deliveryDatePlan || '', deliveryQty1: 1, deliveryDate2: '', deliveryQty2: 0, deliveryDate3: '', deliveryQty3: 0, qtyShipped: 0, techDesc: '', remark: '', _isNew: isNew }
+  return { _key: 'item-' + keySeed++, id: null, itemNo, styleId: null, styleCode: '', color: '', size: '', qty: null, unitPrice: null, amount: 0, taxRate: form.taxRate ?? 0.13, deliveryDatePlan: form.deliveryDatePlan || '', deliveryDate1: form.deliveryDatePlan || '', deliveryQty1: 1, deliveryDate2: '', deliveryQty2: 0, deliveryDate3: '', deliveryQty3: 0, qtyShipped: 0, techDesc: '', remark: '', _isNew: isNew }
 }
 // 新增明细插到最上面，并重排行号；新行带“未保存”标记，和已有明细区分开。
-function addItem() { items.value.unshift(createBlankItem(1, true)); renumberItems(); scheduleCostPreview() }
-function removeItem(row) { if (Number(row.qtyShipped || 0) > 0) return ElMessage.warning('已发货明细不能删除'); const index = items.value.indexOf(row); if (index < 0) return; items.value.splice(index, 1); renumberItems(); recalcTotals(); scheduleCostPreview() }
+function addItem() { if (!itemEditable.value) return; items.value.unshift(createBlankItem(1, true)); renumberItems(); scheduleCostPreview() }
+function removeItem(row) { if (!itemEditable.value) return ElMessage.warning('当前订单状态不允许修改明细'); if (Number(row.qtyShipped || 0) > 0) return ElMessage.warning('已发货明细不能删除'); const index = items.value.indexOf(row); if (index < 0) return; items.value.splice(index, 1); renumberItems(); recalcTotals(); scheduleCostPreview() }
 // 重新生成页面行号；保存时按这个顺序落库，保存后表格再按行号排列。
 function renumberItems() { items.value.forEach((item, index) => { item.itemNo = index + 1 }) }
 // 未保存的新行整行浅黄底 + 行号列“未保存”标签，避免新增后找不到是哪一行。
 function newRowClass({ row }) { return row?._isNew ? 'is-new-row' : '' }
 // 输入失焦后把数量、单价、税率规范为合法数字。
 function normalizeItemNumber(row, field) {
-  let value = Number(row[field])
+  const raw = row[field]
+  // 数量、单价留空（null/空串）时保持空白，不回填 0；保存时统一按 0 提交。
+  if (raw === null || raw === undefined || String(raw).trim() === '') {
+    if (field === 'qty' || field === 'unitPrice') {
+      row[field] = null
+      syncItemAmount(row)
+      return
+    }
+    // 行税率清空时回退跟随主表税率，避免出现空税率。
+    if (field === 'taxRate') {
+      row.taxRate = form.taxRate ?? 0.13
+      return
+    }
+  }
+  let value = Number(raw)
   if (!Number.isFinite(value)) value = 0
   if (field === 'qty') value = Math.max(0, value)
   if (field === 'unitPrice') value = Math.max(0, value)
@@ -593,14 +627,17 @@ async function refreshCostPreview() {
 function recalcTotals() {
   const qty = items.value.reduce((sum, item) => sum + Number(item.qty || 0), 0)
   const amount = items.value.reduce((sum, item) => sum + Number(item.amount || 0), 0)
-  form.qtyTotal = Number(qty.toFixed(2))
-  form.amountTotal = Number(amount.toFixed(2))
-  form.amountTax = Number((form.amountTotal * (1 + Number(form.taxRate || 0))).toFixed(2))
+  // 合计为 0（无明细）时留空，避免数量/金额框默认显示 0 需要手动删除。
+  form.qtyTotal = qty > 0 ? Number(qty.toFixed(2)) : null
+  form.amountTotal = amount > 0 ? Number(amount.toFixed(2)) : null
+  form.amountTax = amount > 0 ? Number((amount * (1 + Number(form.taxRate || 0))).toFixed(2)) : null
 }
 // 订单数量、金额允许手工调整；金额变化后仍自动重算价税合计。
 function normalizeOrderTotal(field) {
-  const value = Number(form[field])
-  form[field] = Number.isFinite(value) && value >= 0 ? Number(value.toFixed(2)) : 0
+  const raw = form[field]
+  // 清空或输入 0/负数时统一归为空（null），界面不保留 0 占位；保存时再按 0 提交。
+  if (raw === null || raw === undefined || String(raw).trim() === '') { form[field] = null }
+  else { const value = Number(raw); form[field] = Number.isFinite(value) && value > 0 ? Number(value.toFixed(2)) : null }
   if (field === 'amountTotal') {
     form.amountTax = Number((Number(form.amountTotal || 0) * (1 + Number(form.taxRate || 0))).toFixed(2))
   }
@@ -619,6 +656,9 @@ async function loadDetail(orderId = props.orderId) {
   const data = response.data.data
   Object.keys(form).forEach(key => delete form[key])
   Object.assign(form, data.order || {})
+  // 数量/金额为 0 时按“未填写”展示为空，避免输入框残留 0 需要手动删除；保存时仍按 0 提交。
+  form.qtyTotal = Number(form.qtyTotal || 0) > 0 ? Number(form.qtyTotal) : null
+  form.amountTotal = Number(form.amountTotal || 0) > 0 ? Number(form.amountTotal) : null
   // 明细按库里的行号（item_no）排列，保存后新增行就回到它自己的位置；“未保存”标记重新加载即清除。
   items.value = (data.items || [])
     .map(item => ({ ...item, _key: item.id ? 'saved-' + item.id : 'new-' + keySeed++, _isNew: false, _savedItemNo: item.itemNo }))
@@ -639,7 +679,7 @@ async function loadDetail(orderId = props.orderId) {
 function openReceiptPlanCreate() {
   receiptPlanEditingId.value = null
   Object.assign(receiptPlanForm, {
-    planNo: '', nodeType: nodeTypeOptions.value[0]?.value ?? 1, planDate: today(), planAmount: 0,
+    planNo: '', nodeType: nodeTypeOptions.value[0]?.value ?? 1, planDate: today(), planAmount: null,
     remark: '', seqNo: Math.max(0, ...plans.value.map(row => Number(row.seqNo || 0))) + 1,
     customerCode: currentCustomerCode.value, customerName: form.customerName || '', customerPhone: form.customerPhone || ''
   })
@@ -721,7 +761,7 @@ function deliverySummary(row) {
 }
 
 function openDeliveryDialog(row) {
-  if (!formEditable.value) return
+  if (!itemEditable.value) return
   deliveryRow.value = row
   const count = Number(row.deliveryQty3 || 0) > 0 || row.deliveryDate3 ? 3 : Number(row.deliveryQty2 || 0) > 0 || row.deliveryDate2 ? 2 : 1
   Object.assign(deliveryForm, {
@@ -769,7 +809,7 @@ function nextSavedItemNo() {
 // 独立保存单条订单明细；不重载整页，避免丢弃其他尚未保存的修改。
 async function saveItemRow(row) {
   if (isCreate.value) return ElMessage.warning('请先保存订单主单后再保存明细')
-  if (!formEditable.value) return ElMessage.warning('当前订单状态不允许修改明细')
+  if (!itemEditable.value) return ElMessage.warning('当前订单状态不允许修改明细')
   if (!row.styleId || !row.styleCode) return ElMessage.warning('请选择明细款式')
   normalizeItemNumber(row, 'qty')
   normalizeItemNumber(row, 'unitPrice')
@@ -828,10 +868,19 @@ async function save() {
   saving.value = true
   try {
     normalizeOrderTotal('qtyTotal'); normalizeOrderTotal('amountTotal'); renumberItems()
-    // 合同号、币种、预计首款日期与客户展示字段不在页面维护，提交时剔除，避免覆盖库里的历史值。
+    // 币种、预计首款日期与客户展示字段不在页面维护，提交时剔除，避免覆盖库里的历史值。
     const payload = { ...form }
-    const transientKeys = ['contractNo', 'currency', 'payDatePlan', 'delayDays', 'customerName', 'customerPhone', 'customerSettleType']
+    const transientKeys = ['currency', 'payDatePlan', 'delayDays', 'customerName', 'customerPhone', 'customerSettleType']
     transientKeys.forEach(key => delete payload[key])
+    // 界面上的空值（null）提交前统一转回 0，避免后端 BigDecimal 字段收到 null。
+    payload.qtyTotal = Number(form.qtyTotal || 0)
+    payload.amountTotal = Number(form.amountTotal || 0)
+    payload.amountTax = Number(form.amountTax || 0)
+    payload.costPlan = Number(form.costPlan || 0)
+    payload.materialCost = Number(form.materialCost || 0)
+    payload.laborCost = Number(form.laborCost || 0)
+    payload.costAct = Number(form.costAct || 0)
+    payload.depositAmount = Number(form.depositAmount || 0)
     payload.items = items.value.map(({ _key, _isNew, _savedItemNo, grossProfit, grossMarginRate, ...item }) => ({ ...item, qty: Number(item.qty || 0), unitPrice: Number(item.unitPrice || 0), amount: Number(item.amount || 0), taxRate: Number(item.taxRate ?? form.taxRate ?? 0) }))
     const response = isCreate.value ? await createOrderFlow(payload) : await updateOrderFlow(props.orderId, payload)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '保存订单失败')
@@ -846,11 +895,11 @@ async function save() {
 // 打开订单审核对话框。
 function openAudit() { Object.assign(auditForm, { auditResult: AUDIT_RESULT.PASS, auditRemark: '', closeReasonType: 1, closeReason: '' }); auditVisible.value = true }
 // 提交订单审核。
-async function submitAudit() { saving.value = true; try { const r = await auditOrder(orderId, auditForm); if (r.data?.code !== 0) throw new Error(r.data?.message || '审核失败'); if (Number(r.data?.data?.status) === ORDER_STATUS.CLOSED) ElMessage.warning(r.data?.message || '可做性评审不通过，订单已关闭'); else ElMessage.success(r.data?.message || '审核及可做性评审完成'); auditVisible.value = false; await loadDetail() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '审核失败') } finally { saving.value = false } }
+async function submitAudit() { saving.value = true; try { const r = await auditOrder(props.orderId, auditForm); if (r.data?.code !== 0) throw new Error(r.data?.message || '审核失败'); if (Number(r.data?.data?.status) === ORDER_STATUS.REAUDIT) ElMessage.warning(r.data?.message || '审核不通过，订单待复议'); else ElMessage.success(r.data?.message || '审核通过，订单进入已审核'); auditVisible.value = false; await loadDetail() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '审核失败') } finally { saving.value = false } }
 // 打开制作样衣对话框。
 function openCreateSamples() { if (!items.value.length) return ElMessage.warning('该订单暂无订单明细，无法生成样衣'); selectedItemIds.value = []; createSamplesVisible.value = true }
 // 按勾选明细生成样衣。
-async function submitCreateSamples() { if (!selectedItemIds.value.length) return ElMessage.warning('请选择需要生成样衣的订单明细'); saving.value = true; try { const r = await createOrderSamples(orderId, { selectedItemIds: selectedItemIds.value }); if (r.data?.code !== 0) throw new Error(r.data?.message || '生成样衣失败'); ElMessage.success('样衣记录生成成功，订单状态已更新为样衣生成中'); createSamplesVisible.value = false; activeTab.value = 'samples'; await loadDetail() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '生成样衣失败') } finally { saving.value = false } }
+async function submitCreateSamples() { if (!selectedItemIds.value.length) return ElMessage.warning('请选择需要生成样衣的订单明细'); saving.value = true; try { const r = await createOrderSamples(props.orderId, { selectedItemIds: selectedItemIds.value }); if (r.data?.code !== 0) throw new Error(r.data?.message || '生成样衣失败'); ElMessage.success('样衣记录生成成功，订单状态已更新为样衣生成中'); createSamplesVisible.value = false; activeTab.value = 'samples'; await loadDetail() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '生成样衣失败') } finally { saving.value = false } }
 // 打开样衣客户确认。
 function openSampleConfirm(row) { activeSample.value = row; sampleConfirmForm.confirmResult = 1; sampleConfirmForm.confirmDate = today(); sampleConfirmForm.remark = ''; sampleConfirmVisible.value = true }
 // 提交样衣客户确认。
@@ -860,12 +909,12 @@ function openPlanManage() { planManageVisible.value = true }
 // 打开新增生产计划表单。
 function openPlanCreate() { planForm.processId = null; planForm.planQty = Number(form.qtyTotal || 0); planFormVisible.value = true }
 // 创建生产计划并推进订单状态。
-async function submitPlan() { if (!planForm.processId) return ElMessage.warning('请选择工序'); saving.value = true; try { const r = await createOrderProductionPlan(orderId, { processId: planForm.processId, planQty: Number(planForm.planQty || 0) }); if (r.data?.code !== 0) throw new Error(r.data?.message || '创建生产计划失败'); ElMessage.success('生产计划创建成功'); planFormVisible.value = false; planManageVisible.value = false; await loadDetail() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '创建生产计划失败') } finally { saving.value = false } }
+async function submitPlan() { if (!planForm.processId) return ElMessage.warning('请选择工序'); saving.value = true; try { const r = await createOrderProductionPlan(props.orderId, { processId: planForm.processId, planQty: Number(planForm.planQty || 0) }); if (r.data?.code !== 0) throw new Error(r.data?.message || '创建生产计划失败'); ElMessage.success('生产计划创建成功'); planFormVisible.value = false; planManageVisible.value = false; await loadDetail() } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '创建生产计划失败') } finally { saving.value = false } }
 // 手工标记样衣已完成，用于无需打样或样衣记录已删除等特殊情况。
 async function doMarkSampleCompleted() {
   try {
     await ElMessageBox.confirm('确认将订单标记为样衣已完成吗？标记后订单进入待排产阶段。', '标记样衣已完成', { type: 'warning' })
-    const response = await markSampleCompleted(orderId)
+    const response = await markSampleCompleted(props.orderId)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '标记失败')
     ElMessage.success('订单已标记为样衣已完成')
     await loadDetail()
@@ -873,11 +922,11 @@ async function doMarkSampleCompleted() {
     if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.message || error.message || '标记失败')
   }
 }
-// 删除初始/待复议订单。
+// 删除初始/待复议/已关闭订单。
 async function doDeleteOrder() {
   try {
     await ElMessageBox.confirm(`确认删除订单 ${form.orderNo || ''} 吗？`, '删除订单', { type: 'warning' })
-    const response = await deleteOrder(orderId)
+    const response = await deleteOrder(props.orderId)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '删除失败')
     ElMessage.success('订单已删除')
     router.push('/orders')
@@ -905,6 +954,8 @@ function today() { return new Date().toLocaleDateString('sv-SE') }
 function optionText(options, value) { return options.find(item => item.value === value)?.label || '—' }
 // 格式化金额。
 function money(value) { return '¥' + Number(value || 0).toFixed(2) }
+// 金额为空或 0 时不显示占位，避免新增/无数据时满屏 ¥0.00；有真实金额时仍按 ¥0.00 展示。
+function moneyOrBlank(value) { const n = Number(value); return value === null || value === undefined || value === '' || !Number.isFinite(n) || n === 0 ? '' : money(value) }
 // 格式化百分比。
 function percent(value) { return (Number(value || 0) * 100).toFixed(2) + '%' }
 // 格式化数量。
@@ -938,6 +989,16 @@ onMounted(async () => {
     resetForm(); await loadOptions(); if (!isCreate.value) await loadDetail(); else recalcTotals()
   } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '加载订单页面失败') }
   finally { loading.value = false }
+})
+
+// 订单页被 keep-alive 缓存：从款式详情改完损耗率/工序返回时 onMounted 不再触发，
+// 这里强制重拉明细列单件成本并刷新主表预览，避免明细“预计成本”停留在选款式那一刻的旧单件。
+let firstActivate = true
+onActivated(() => {
+  if (firstActivate) { firstActivate = false; return }
+  const ids = items.value.map(item => item.styleId).filter(Boolean)
+  if (ids.length) ensureStyleUnitCost(ids, true)
+  if (items.value.some(item => item.styleId)) refreshCostPreview()
 })
 </script>
 

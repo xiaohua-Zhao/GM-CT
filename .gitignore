@@ -31,3 +31,6 @@ pnpm-debug.log*
 # System
 .DS_Store
 Thumbs.db
+
+# WeChat mini program local settings
+miniapp/project.private.config.json

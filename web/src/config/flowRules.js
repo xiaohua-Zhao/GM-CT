@@ -21,7 +21,7 @@ export const FLOWS = {
       { key: 'samples', btn: 'primary', only: [ORDER_STATUS.AUDITED], label: '制作样衣' },
       { key: 'plan', btn: 'primary', only: [ORDER_STATUS.SAMPLE_COMPLETED], label: '下发计划' },
       { key: 'close', btn: 'danger', only: [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT], label: '关闭订单' },
-      { key: 'delete', btn: 'danger', only: [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT], label: '删除' }
+      { key: 'delete', btn: 'danger', only: [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT, ORDER_STATUS.CLOSED], label: '删除' }
     ]
   },
 

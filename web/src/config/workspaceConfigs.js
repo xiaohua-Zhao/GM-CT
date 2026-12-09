@@ -207,7 +207,6 @@ const businessConfigs = [
       { prop: 'orderType', label: '订单类型', type: 'select', options: 'DICT:ORDER_TYPE', default: 1 },
       { prop: 'deptId', label: '归属部门', type: 'number' },
       { prop: 'salesmanId', label: '业务员', type: 'number' },
-      { prop: 'contractNo', label: '合同号', type: 'input' },
       { prop: 'orderDate', label: '下单日期', type: 'input', required: true },
       { prop: 'startDate', label: '开始日期', type: 'input' },
       { prop: 'deliveryDatePlan', label: '预计交付日期', type: 'input', required: true },
@@ -464,7 +463,6 @@ const columnOverrides = {
     { prop: 'category', label: '品类', width: 100 },
     { prop: 'season', label: '季节', width: 90 },
     { prop: 'quotePrice', label: '报价', width: 100, type: 'money' },
-    { prop: 'sampleFee', label: '样衣费', width: 100, type: 'money' },
     statusColumn,
     updatedColumn
   ],
@@ -504,7 +502,6 @@ const columnOverrides = {
     { prop: 'part', label: '使用部位', width: 105 },
     { prop: 'unit', label: '单位', width: 70 },
     { prop: 'unitConsume', label: '单耗', width: 90 },
-    { prop: 'lossRate', label: '损耗率', width: 90 },
     { prop: 'isMain', label: '主料', width: 80, type: 'yesNo' }
   ],
   attachments: [
@@ -562,11 +559,11 @@ const descriptionOverrides = {
   suppliers: '维护供应商合作品类、联系人和账期',
   banks: '维护单位及供应商的对公银行账户',
   commons: '维护面料、辅料、颜色和尺码等公共字典',
-  styles: '维护服装款式、报价和样衣费用',
+  styles: '维护服装款式、报价与成本损耗率',
   processes: '维护裁剪、缝制、整烫和包装等标准工序',
   materials: '维护面料、辅料和包装材料基础信息',
   'style-processes': '维护款式的工序顺序、工时和计件单价',
-  'style-materials': '维护款式各部位的材料单耗及损耗率',
+  'style-materials': '维护款式各部位的材料单耗（损耗率统一在款式详情设置）',
   attachments: '集中管理业务附件和版本信息'
 }
 

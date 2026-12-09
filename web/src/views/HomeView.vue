@@ -99,7 +99,7 @@ const stats = reactive([
   { key: 'pages', label: '系统页面', count: 0, api: '/ct/pages', path: '/organization', tab: 'pages', icon: markRaw(Document), note: '页面与访问路径' },
   { key: 'units', label: '合作单位', count: 0, api: '/sys/units', path: '/basic', tab: 'units', icon: markRaw(OfficeBuilding), note: '客户及合作单位' },
   { key: 'suppliers', label: '供应商', count: 0, api: '/sys/suppliers', path: '/basic', tab: 'suppliers', icon: markRaw(Goods), note: '物料供应合作伙伴' },
-  { key: 'styles', label: '款式档案', count: 0, api: '/sys/styles', path: '/basic', tab: 'styles', icon: markRaw(Postcard), note: '款式、报价与样衣费' },
+  { key: 'styles', label: '款式档案', count: 0, api: '/sys/styles', path: '/basic', tab: 'styles', icon: markRaw(Postcard), note: '款式、报价与成本' },
   { key: 'materials', label: '物料档案', count: 0, api: '/sys/materials', path: '/basic', tab: 'materials', icon: markRaw(Box), note: '面辅料及包装材料' }
 ])
 

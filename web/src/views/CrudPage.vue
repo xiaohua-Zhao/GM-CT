@@ -149,7 +149,7 @@ function formatMoney(value) {
 }
 const decimalInputFields = new Set([
   'unitPrice', 'safetyStock', 'stdPrice', 'taxRate', 'gramWeight', 'width',
-  'stdMinute', 'basePrice', 'quotePrice', 'sampleFee'
+  'stdMinute', 'basePrice', 'quotePrice'
 ])
 // 根据字段业务类型返回数字输入框精度。
 function inputPrecision(field) {
