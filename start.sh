@@ -2,6 +2,13 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# production_dispatch：Linux 生产服务器自动委托给部署脚本。
+MODE="${1:-auto}"
+if [[ "$MODE" == "--production" || "$(uname -s)" == "Linux" && "$MODE" != "--local" ]]; then
+  # 分支校验由部署脚本以 gmct 用户执行，避免 root 读取 gmct 仓库时触发 Git ownership 错误。
+  exec "$ROOT/deploy/gmct-server.sh" deploy
+fi
 JAVA_EXE='D:\DevelopSoftware\jdks\bin\java.exe'
 JAVA_HOME_WIN='D:\DevelopSoftware\jdks'
 MAVEN_CMD='D:\DevelopSoftware\maven\apache-maven-3.6.3\bin\mvn.cmd'
@@ -12,6 +19,15 @@ WIN_WEB="$(cygpath -w "$ROOT/web" 2>/dev/null || printf '%s' "$ROOT/web")"
 SERVER_LOG_DIR="$ROOT/server/logs"
 WEB_LOG_DIR="$ROOT/web/logs"
 SECRET_FILE="$ROOT/.jwt-secret.local"
+DEV_ENV_FILE="$ROOT/deploy/.env.dev.local"
+
+if [[ -f "$DEV_ENV_FILE" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  source "$DEV_ENV_FILE"
+  set +a
+fi
+export SPRING_PROFILES_ACTIVE="${SPRING_PROFILES_ACTIVE:-dev}"
 
 if [[ -z "${JWT_SECRET:-}" ]]; then
   if [[ ! -s "$SECRET_FILE" ]]; then

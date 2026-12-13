@@ -13,6 +13,7 @@ target/
 # Local secrets
 application-local.yml
 **/application-local.yml
+**/application-*-local.yml
 .jwt-secret.local
 .test-token.txt
 
@@ -34,3 +35,9 @@ Thumbs.db
 
 # WeChat mini program local settings
 miniapp/project.private.config.json
+
+# Deployment local secrets
+deploy/.env.*.local
+deploy/*.local.sql
+# Frontend local environment overrides
+web/.env.*.local
