@@ -637,6 +637,8 @@ export const workspaceDefinitions = {
     description: '统一维护结算、资金流水、收付款计划和发票',
     tabs: [
       { key: 'finance-settles', label: '结算管理', icon: 'Tickets' },
+      { key: 'finance-receivables', label: '应收管理', icon: 'CreditCard' },
+      { key: 'finance-payables', label: '应付管理', icon: 'Document' },
       { key: 'finance-flows', label: '资金流水', icon: 'CreditCard' },
       { key: 'finance-plans', label: '收付款计划', icon: 'Document' },
       { key: 'finance-invoices', label: '发票管理', icon: 'Files' }
@@ -646,6 +648,7 @@ export const workspaceDefinitions = {
     title: '计件工资',
     description: '统一维护每日报工录入、报工流水、工资单、发放批次和发放明细',
     tabs: [
+      { key: 'wage-my-report', label: '我的报工', icon: 'User' },
       { key: 'wage-report-entry', label: '每日报工录入', icon: 'SetUp' },
       { key: 'wage-reports', label: '报工流水', icon: 'List' },
       { key: 'wage-bills', label: '工资单', icon: 'Document' },

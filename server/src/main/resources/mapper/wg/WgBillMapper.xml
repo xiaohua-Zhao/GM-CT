@@ -14,6 +14,9 @@
         b.dept_id,
         b.bill_no,
         b.period,
+        b.bill_type,
+        b.order_id,
+        b.biz_key,
         b.staff_id,
         b.staff_category,
         b.wage_type,
@@ -58,6 +61,7 @@
         FROM ct_gm.t_wg_bill b
         WHERE b.staff_id = #{staffId}
           AND b.period = #{period}
+          AND b.bill_type = 1
           AND b.is_del = 0
         ORDER BY b.bill_id ASC
         LIMIT 1

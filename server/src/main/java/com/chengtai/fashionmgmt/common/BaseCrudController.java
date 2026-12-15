@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import java.util.Map;
+
 /**
  * 通用 CRUD Controller。
  * 所有接口均记录 Controller 级入参、出参和业务上下文日志，
@@ -44,10 +46,11 @@ public abstract class BaseCrudController<T extends BaseEntity> {
             @Parameter(description = "当前页码") @RequestParam(defaultValue = "1") long current,
             @Parameter(description = "每页条数") @RequestParam(defaultValue = "10") long size,
             @Parameter(description = "关键字") @RequestParam(required = false) String keyword,
-            @Parameter(description = "可选的业务阶段筛选") @RequestParam(required = false) Integer stage) {
-        log.info("[CONTROLLER][{}][PAGE][IN] class={} method={} current={} size={} keyword={} stage={}",
-                moduleName(), controllerClassName(), "page", current, size, keyword, stage);
-        IPage<T> result = pageData(current, size, keyword, stage);
+            @Parameter(description = "可选的业务阶段筛选") @RequestParam(required = false) Integer stage,
+            @RequestParam(required = false) Map<String, Object> filters) {
+        log.info("[CONTROLLER][{}][PAGE][IN] class={} method={} current={} size={} keyword={} stage={} filters={}",
+                moduleName(), controllerClassName(), "page", current, size, keyword, stage, filters);
+        IPage<T> result = pageData(current, size, keyword, stage, filters);
         log.info("[CONTROLLER][{}][PAGE][OUT] class={} method={} total={} pages={} result={}",
                 moduleName(), controllerClassName(), "page", result.getTotal(), result.getPages(), logJson.toJson(result));
         return Result.success(result);
@@ -58,6 +61,12 @@ public abstract class BaseCrudController<T extends BaseEntity> {
      */
     protected IPage<T> pageData(long current, long size, String keyword, Integer stage) {
         return service().page(current, size, keyword, keywordField());
+    }
+
+    /** 兼容带模块自定义筛选参数的子类分页查询。 */
+    protected IPage<T> pageData(long current, long size, String keyword, Integer stage,
+                                Map<String, Object> filters) {
+        return pageData(current, size, keyword, stage);
     }
 
     /**

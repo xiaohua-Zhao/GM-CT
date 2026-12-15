@@ -1,6 +1,11 @@
 package com.chengtai.fashionmgmt.module.fin.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.chengtai.fashionmgmt.module.auth.security.DataScopeFilter;
+import com.chengtai.fashionmgmt.module.fin.dto.FinFlowQuery;
+import com.chengtai.fashionmgmt.module.fin.dto.FinFlowSummary;
 import com.chengtai.fashionmgmt.module.fin.entity.FinFlow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -25,4 +30,26 @@ public interface FinFlowMapper extends BaseMapper<FinFlow> {
                                   @Param("claimFlowType") Integer claimFlowType,
                                   @Param("sourceType") Integer sourceType,
                                   @Param("sourceId") Long sourceId);
+
+    /** 应收应付账龄分页查询。 */
+    IPage<FinFlow> pageLedger(Page<FinFlow> page,
+                              @Param("query") FinFlowQuery query,
+                              @Param("scope") DataScopeFilter scope,
+                              @Param("auditedStatus") Integer auditedStatus,
+                              @Param("settledStatus") Integer settledStatus,
+                              @Param("withLedgerFields") boolean withLedgerFields);
+
+    /** 应收应付汇总查询。 */
+    FinFlowSummary summarizeLedger(@Param("query") FinFlowQuery query,
+                                   @Param("scope") DataScopeFilter scope,
+                                   @Param("auditedStatus") Integer auditedStatus,
+                                   @Param("settledStatus") Integer settledStatus,
+                                   @Param("withLedgerFields") boolean withLedgerFields);
+
+    /** 当前数据库是否已执行应收应付扩展字段迁移。 */
+    Integer countLedgerColumns();
+
+    /** 自动应收应付写入时，按数据库字段是否就绪选择是否写扩展列。 */
+    int insertLedgerFlow(@Param("flow") FinFlow flow,
+                         @Param("withLedgerFields") boolean withLedgerFields);
 }

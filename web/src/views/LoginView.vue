@@ -1,26 +1,28 @@
 <template>
   <div class="login-page">
-    <div class="login-background-line line-one"></div>
-    <div class="login-background-line line-two"></div>
-
     <section class="login-brand-panel">
       <div class="login-brand-inner">
-        <img :src="logoFull" alt="成泰服装管理系统" class="login-brand-logo" />
-        <p class="login-brand-slogan">简单 · 高效 · 让每一件衣服都可追溯</p>
-        <div class="login-feature-list">
-          <div class="login-feature"><span>01</span><div><strong>业务协同</strong><small>订单、生产、采购和财务数据统一管理</small></div></div>
-          <div class="login-feature"><span>02</span><div><strong>权限清晰</strong><small>部门、角色与页面授权实时同步</small></div></div>
-          <div class="login-feature"><span>03</span><div><strong>安全登录</strong><small>JWT 身份认证，登录状态自动校验</small></div></div>
-        </div>
+        <img :src="logoLight" alt="成泰服饰管理系统" class="login-brand-logo" />
+        <div class="login-brand-rule"></div>
+        <p class="login-brand-slogan">从接单到收款，<br /><em>一套系统管到底</em></p>
+        <p class="login-brand-sub">订单、生产、库存、财务自动衔接，进度和账目随时看得见。</p>
+        <p class="login-brand-cap">核心能力</p>
+        <ul class="login-feature-list">
+          <li class="login-feature"><strong>订单全流程</strong><small>评审、样衣、生产计划、发货、签收一单贯通</small></li>
+          <li class="login-feature"><strong>成本自动算</strong><small>用料、工序、人工、毛利自动汇总</small></li>
+          <li class="login-feature"><strong>生产实时看</strong><small>实时报工扫码，各工序进度实时更新</small></li>
+          <li class="login-feature"><strong>财务对得清</strong><small>采购、库存、应收应付、发票核销联动</small></li>
+        </ul>
       </div>
+      <p class="login-brand-foot">CHENGTAI APPAREL · SMART MANAGEMENT</p>
     </section>
 
     <section class="login-form-panel">
       <div class="login-card">
         <div class="login-card-heading">
-          <p class="login-eyebrow">WELCOME BACK</p>
-          <h1>登录系统</h1>
-          <p>请输入员工账号和密码进入成泰服装管理系统</p>
+          <span class="login-eyebrow">欢迎回来</span>
+          <h1>登录成泰服饰管理系统</h1>
+          <p>用一套系统，管好订单、生产、库存与财务</p>
         </div>
 
         <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @keyup.enter="submit">
@@ -47,10 +49,11 @@
         </el-form>
 
         <div class="login-footer">
-          <span>成泰服装管理系统</span>
-          <span>JWT 安全认证</span>
+          <span>成泰服饰管理系统</span>
+          <span>数据分级权限保护</span>
         </div>
       </div>
+      <p class="login-copyright">© 2026 成泰服饰 · 数字化经营管理平台</p>
     </section>
   </div>
 </template>
@@ -60,7 +63,7 @@ import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Lock, User } from '@element-plus/icons-vue'
-import logoFull from '../assets/chengtai-logo-full.png'
+import logoLight from '../assets/chengtai-logo-light.png'
 import { login } from '../api/auth'
 import { saveAuth } from '../utils/auth'
 import { loadOptions } from '../utils/options'

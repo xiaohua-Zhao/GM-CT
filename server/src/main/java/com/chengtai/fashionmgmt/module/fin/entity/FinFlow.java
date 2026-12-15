@@ -1,6 +1,7 @@
 package com.chengtai.fashionmgmt.module.fin.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.chengtai.fashionmgmt.common.LogicEntity;
@@ -20,6 +21,7 @@ public class FinFlow extends LogicEntity {
     private String flowNo; // 流水单号
     private String businessKey; // 幂等业务键
     private Integer flowType; // 流水类型
+    private Integer flowCategory; // 往来类别，按 flowType 区分字典
     private Integer partnerType; // 往来类型
     private Long partnerId; // 往来对象ID
     private String partnerName; // 往来对象名称
@@ -28,8 +30,10 @@ public class FinFlow extends LogicEntity {
     private String sourceNo; // 来源单号
     private String bizDate; // 业务日期
     private String dueDate; // 到期日期
-    private BigDecimal amount; // 发生金额
-    private BigDecimal settledAmount; // 已核销金额
+    private BigDecimal amount; // 发生金额（未税）
+    private BigDecimal taxRate; // 税率，存比率
+    private BigDecimal taxAmount; // 税额 = amount × taxRate
+    private BigDecimal settledAmount; // 已核销金额（实收实付，含税）
     private Integer settleStatus; // 结清状态
     private Long sourceFlowId; // 核销对象流水
     private Long finSettleId; // 结算单
@@ -38,6 +42,16 @@ public class FinFlow extends LogicEntity {
     private Integer payMethod; // 收付方式
     private String invoiceNo; // 发票号
     private Long operatorId; // 经办人
+    private Long salesmanId; // 业务员/采购员ID
+    private String salesmanName; // 业务员/采购员姓名快照
+    private BigDecimal invoicedAmount; // 已开票金额（价税合计），由发票回写
+    private Integer creditDays; // 账期天数快照，生成时从往来档案带出
     private Integer status; // 审核状态
     private String remark; // 备注
+
+    @TableField(exist = false)
+    private BigDecimal balance; // 未收/未付余额
+
+    @TableField(exist = false)
+    private Integer overdueDays; // 实时计算的逾期天数
 }

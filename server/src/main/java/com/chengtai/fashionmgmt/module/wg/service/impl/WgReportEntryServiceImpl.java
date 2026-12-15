@@ -1,5 +1,8 @@
 package com.chengtai.fashionmgmt.module.wg.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
@@ -15,14 +18,16 @@ import com.chengtai.fashionmgmt.module.sys.entity.SysStyleProcess;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysProcessMapper;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysStyleProcessMapper;
 import com.chengtai.fashionmgmt.module.sys.service.CodeGeneratorService;
+import com.chengtai.fashionmgmt.module.wg.dto.MyReportContext;
+import com.chengtai.fashionmgmt.module.wg.dto.MyReportSubmitRequest;
+import com.chengtai.fashionmgmt.module.wg.dto.WgReportActionRequest;
 import com.chengtai.fashionmgmt.module.wg.dto.WgReportBatchRequest;
 import com.chengtai.fashionmgmt.module.wg.dto.WgReportBatchResult;
 import com.chengtai.fashionmgmt.module.wg.dto.WgReportEntryContext;
 import com.chengtai.fashionmgmt.module.wg.dto.WgReportLine;
 import com.chengtai.fashionmgmt.module.wg.entity.PrReport;
-import com.chengtai.fashionmgmt.module.wg.entity.WgBill;
 import com.chengtai.fashionmgmt.module.wg.mapper.PrReportMapper;
-import com.chengtai.fashionmgmt.module.wg.mapper.WgBillMapper;
+import com.chengtai.fashionmgmt.module.wg.service.ReportScopeService;
 import com.chengtai.fashionmgmt.module.wg.service.WgReportEntryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,12 +38,18 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 每日报工录入服务。
@@ -60,7 +71,7 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
     private final PlTaskMapper taskMapper;
     private final PlPlanProcessMapper planProcessMapper;
     private final PrReportMapper reportMapper;
-    private final WgBillMapper billMapper;
+    private final ReportScopeService reportScopeService;
     private final OdOrderMapper orderMapper;
     private final SysStyleProcessMapper styleProcessMapper;
     private final SysProcessMapper processMapper;
@@ -361,7 +372,8 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
                 report.setQtyReject(approveQty);
                 report.setPrice(price);
                 report.setAmount(amount);
-                report.setStatus(BizEnums.PieceReportStatus.AUDITED.getCode());
+                // 保存即「待确认」：进度与工资都要等确认后才生效。
+                report.setStatus(BizEnums.PieceReportStatus.WAIT_AUDIT.getCode());
                 report.setRemark(StringUtils.hasText(line.getRemark()) ? line.getRemark() : request.getRemark());
                 report.setCreatedBy(createdBy);
                 reportMapper.insert(report);
@@ -384,43 +396,9 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
             }
         }
 
-        // 4. 回写计划工序累计量，并刷新计划的工序任务状态（齐套最小值）。
-        for (Slot slot : slots) {
-            BigDecimal kitDone = null;
-            for (PlPlanProcess process : slot.processes) {
-                BigDecimal newDone = zero(process.getQtyDone()).add(consumed.getOrDefault(process.getId(), BigDecimal.ZERO));
-                planProcessMapper.updateDone(process.getId(), newDone, processStatus(process, newDone));
-                kitDone = kitDone == null ? newDone : kitDone.min(newDone);
-            }
-            BigDecimal taskDone = kitDone == null ? BigDecimal.ZERO : kitDone;
-            if (slot.task != null) {
-                taskMapper.updateQtyDone(slot.task.getId(), taskDone, taskStatus(slot.task, taskDone));
-            }
-            for (WgReportBatchResult.Item item : items) {
-                if (item.getProdPlanId().equals(slot.plan.getId())) {
-                    item.setTaskQtyDone(taskDone);
-                    item.setTaskQtyPlan(zero(slot.plan.getProdQty()));
-                }
-            }
-        }
-
-        // 5. 计件工资：按「员工 + 工资月份」把本次报工累计到工资单，报工即产生工资单草稿。
-        Map<Long, BigDecimal[]> wages = new LinkedHashMap<>();
-        for (WgReportBatchResult.Item item : items) {
-            BigDecimal[] acc = wages.computeIfAbsent(item.getStaffId(),
-                    key -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
-            acc[0] = acc[0].add(zero(item.getQty()));
-            acc[1] = acc[1].add(zero(item.getAmount()));
-        }
-        for (Map.Entry<Long, BigDecimal[]> entry : wages.entrySet()) {
-            accumulateWageBill(entry.getKey(), workDate, entry.getValue()[0], entry.getValue()[1]);
-        }
-
-        // 6. 完工判定：计划下全部工序达到计划量即计划完工；订单下已建计划全部完工即订单完成。
-        for (Slot slot : slots) {
-            finishPlanIfCompleted(slot.plan);
-        }
-
+        // 4. 落库即止：本次报工状态为「待确认」。
+        //    不推进计划工序进度、不生成/累计工资单、不做完工判定——
+        //    进度由组长或生产部「确认」时推进（confirm），工资由「按订单生成工资单」时汇总。
         WgReportBatchResult result = new WgReportBatchResult();
         result.setReportNo(reportNo);
         result.setTotalQty(totalQty);
@@ -431,51 +409,373 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
         return result;
     }
 
-    /**
-     * 把本次计件量累计到「员工 + 工资月份」的工资单：
-     * 没有工资单就建一张草稿，已有则累加计件数量与计件工资并重算应发；
-     * 已发放（有实发金额或发放日期）的工资单不再叠加工资，避免覆盖已结算数据。
-     */
-    private void accumulateWageBill(Long staffId, LocalDate workDate, BigDecimal qty, BigDecimal amount) {
-        if (staffId == null) {
-            return;
+    // ===================== 工人自助报工 =====================
+
+    @Override
+    public MyReportContext myContext() {
+        ReportScopeService.Scope scope = reportScopeService.current();
+        MyReportContext context = new MyReportContext();
+        context.setStaffId(scope.staffId());
+        context.setStaffName(scope.staffName());
+        context.setStaffCode(scope.staffCode());
+        context.setDeptId(scope.deptId());
+        context.setDeptName(scope.deptName());
+        context.setRole(scope.role().name());
+        context.setCanAudit(scope.canAudit());
+        context.setRejectedCount(countByStatus(scope.staffId(), BizEnums.PieceReportStatus.REJECTED.getCode()));
+
+        List<MyReportContext.PlanOption> options = new ArrayList<>();
+        if (!scope.deptIds().isEmpty()) {
+            // 本组在产计划：已下达(2)与生产中(3) 两种状态；部门集合动态取自部门树，新增小组自动纳入。
+            List<PlProdPlan> plans = planMapper.selectList(new QueryWrapper<PlProdPlan>()
+                    .eq("is_del", 0)
+                    .in("dept_id", scope.deptIds())
+                    .in("status", 2, 3)
+                    .orderByAsc("created_at", "prod_plan_id"));
+            for (PlProdPlan plan : plans) {
+                List<PlPlanProcess> processes = loadProcesses(plan.getId());
+                if (processes.isEmpty()) {
+                    continue;
+                }
+                MyReportContext.PlanOption option = new MyReportContext.PlanOption();
+                option.setProdPlanId(plan.getId());
+                option.setProdPlanNo(plan.getProdPlanNo());
+                option.setOrderId(plan.getOrderId());
+                option.setProdQty(zero(plan.getProdQty()));
+                option.setProdProcess(plan.getProdProcess());
+                if (plan.getProdProcess() != null) {
+                    option.setStageName(stageName(plan.getProdProcess()));
+                }
+                OdOrder order = orderMapper.selectActiveById(plan.getOrderId());
+                if (order != null) {
+                    option.setOrderNo(order.getOrderNo());
+                    option.setOrderName(order.getOrderName());
+                }
+                Map<Long, BigDecimal> pending = pendingQty(processes);
+                List<MyReportContext.ProcessOption> processOptions = new ArrayList<>();
+                for (PlPlanProcess row : processes) {
+                    MyReportContext.ProcessOption processOption = new MyReportContext.ProcessOption();
+                    processOption.setPlanProcessId(row.getId());
+                    processOption.setProcessStage(row.getProcessStage());
+                    processOption.setProcessName(row.getProcessName());
+                    processOption.setQtyPlan(zero(row.getQtyPlan()));
+                    processOption.setQtyDone(zero(row.getQtyDone()));
+                    BigDecimal pendingQty = pending.getOrDefault(row.getId(), BigDecimal.ZERO);
+                    processOption.setQtyPending(pendingQty);
+                    processOption.setRemainQty(nonNegative(zero(row.getQtyPlan())
+                            .subtract(zero(row.getQtyDone())).subtract(pendingQty)));
+                    processOption.setPrice(zero(row.getPrice()));
+                    processOptions.add(processOption);
+                }
+                option.setProcesses(processOptions);
+                options.add(option);
+            }
         }
-        String period = workDate.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM"));
-        WgBill bill = billMapper.selectActiveByStaffPeriod(staffId, period);
-        BigDecimal piece = amount.setScale(2, RoundingMode.HALF_UP);
-        if (bill == null) {
-            WgBill created = new WgBill();
-            created.setBillNo(codeGeneratorService.generate("WAGE_BILL").getPreviewCode());
-            created.setPeriod(period);
-            created.setStaffId(staffId);
-            created.setQtyTotal(qty);
-            created.setAmountPiece(piece);
-            created.setAmountTime(BigDecimal.ZERO);
-            created.setAttendDays(BigDecimal.ZERO);
-            created.setBonus(BigDecimal.ZERO);
-            created.setDeduct(BigDecimal.ZERO);
-            created.setAmountPayable(piece);
-            created.setStatus(BizEnums.PieceReportStatus.WAIT_AUDIT.getCode());
-            created.setRemark("由每日报工自动汇总");
-            billMapper.insert(created);
-            log.info("[WG_BILL][AUTO][CREATE] staffId={} period={} qty={} piece={}",
-                    staffId, period, qty, piece);
-            return;
+        context.setPlans(options);
+        log.info("[WG_MY_CONTEXT] staffId={} role={} plans={}", scope.staffId(), scope.role(), options.size());
+        return context;
+    }
+
+    @Override
+    @Transactional
+    public PrReport mySubmit(MyReportSubmitRequest request) {
+        if (request == null || request.getProdPlanId() == null) {
+            throw new BusinessValidationException("请选择生产订单");
         }
-        if (zero(bill.getPaidAmount()).signum() > 0 || StringUtils.hasText(bill.getPayDate())) {
-            log.warn("[WG_BILL][AUTO][SKIP] 工资单已发放 staffId={} period={}", staffId, period);
-            return;
+        if (request.getPlanProcessId() == null) {
+            throw new BusinessValidationException("请选择工序");
         }
-        BigDecimal qtyTotal = zero(bill.getQtyTotal()).add(qty);
-        BigDecimal pieceTotal = zero(bill.getAmountPiece()).add(piece).setScale(2, RoundingMode.HALF_UP);
-        bill.setQtyTotal(qtyTotal);
-        bill.setAmountPiece(pieceTotal);
-        bill.setAmountPayable(pieceTotal.add(zero(bill.getAmountTime()))
-                .add(zero(bill.getBonus())).subtract(zero(bill.getDeduct()))
-                .setScale(2, RoundingMode.HALF_UP));
-        billMapper.updateById(bill);
-        log.info("[WG_BILL][AUTO][ACC] staffId={} period={} qtyTotal={} pieceTotal={}",
-                staffId, period, qtyTotal, pieceTotal);
+        BigDecimal qty = zero(request.getQty());
+        if (qty.signum() <= 0) {
+            throw new BusinessValidationException("本次件数必须大于 0");
+        }
+        BigDecimal reject = nonNegative(zero(request.getQtyReject()));
+        if (reject.compareTo(qty) > 0) {
+            throw new BusinessValidationException("不合格件数不能大于本次件数");
+        }
+        if (!StringUtils.hasText(request.getWorkDate())) {
+            throw new BusinessValidationException("请选择报工日期");
+        }
+        LocalDate workDate;
+        try {
+            workDate = LocalDate.parse(request.getWorkDate().trim());
+        } catch (DateTimeParseException e) {
+            throw new BusinessValidationException("报工日期格式应为 yyyy-MM-dd");
+        }
+        if (workDate.isAfter(LocalDate.now())) {
+            throw new BusinessValidationException("报工日期不能晚于今天");
+        }
+
+        ReportScopeService.Scope scope = reportScopeService.current();
+        PlProdPlan plan = planMapper.selectById(request.getProdPlanId());
+        if (plan == null) {
+            throw new BusinessValidationException("生产计划不存在或已删除");
+        }
+        if (!Integer.valueOf(2).equals(plan.getStatus()) && !Integer.valueOf(3).equals(plan.getStatus())) {
+            throw new BusinessValidationException("该生产计划当前不是「已下达/生产中」，不能报工");
+        }
+        if (!scope.deptIds().contains(plan.getDeptId())) {
+            throw new BusinessValidationException("该生产计划不属于你所在的组，无法报工");
+        }
+        PlPlanProcess process = planProcessMapper.selectById(request.getPlanProcessId());
+        if (process == null || !plan.getId().equals(process.getProdPlanId())) {
+            throw new BusinessValidationException("所选工序不属于该生产计划");
+        }
+        BigDecimal pendingQty = pendingQtyOf(process.getId());
+        BigDecimal remain = nonNegative(zero(process.getQtyPlan())
+                .subtract(zero(process.getQtyDone())).subtract(pendingQty));
+        if (qty.compareTo(remain) > 0) {
+            throw new BusinessValidationException("工序「" + process.getProcessName() + "」可报 "
+                    + plain(remain) + " 件，本次填写 " + plain(qty) + " 件，请调整");
+        }
+
+        int stage = process.getProcessStage() == null
+                ? (plan.getProdProcess() == null ? 2 : plan.getProdProcess())
+                : process.getProcessStage();
+        BigDecimal price = resolvePrice(plan.getOrderId(), stage, process, null);
+        BigDecimal amount = qty.subtract(reject).multiply(price).setScale(2, RoundingMode.HALF_UP);
+
+        PrReport report = new PrReport();
+        report.setDeptId(plan.getDeptId());
+        report.setReportNo(codeGeneratorService.generate("PIECE_REPORT").getPreviewCode());
+        report.setSeqNo(1);
+        report.setProdPlanId(plan.getId());
+        report.setPlanProcessId(process.getId());
+        report.setOrderId(plan.getOrderId());
+        report.setProcessStage(stage);
+        report.setLeaderId(leaderOfDept(plan.getDeptId()));
+        report.setStaffId(scope.staffId());
+        report.setWorkDate(workDate.toString());
+        report.setQty(qty);
+        report.setQtyReject(reject);
+        report.setPrice(price);
+        report.setAmount(amount);
+        // 保存即待确认：不推进 qty_done、不生成工资单。
+        report.setStatus(BizEnums.PieceReportStatus.WAIT_AUDIT.getCode());
+        report.setRemark(request.getRemark());
+        report.setCreatedBy(scope.staffId());
+        reportMapper.insert(report);
+        log.info("[WG_MY_SUBMIT] reportId={} staffId={} processId={} qty={} amount={}",
+                report.getId(), scope.staffId(), process.getId(), qty, amount);
+        return report;
+    }
+
+    @Override
+    public IPage<PrReport> myHistory(long current, long size, String dateFrom, String dateTo) {
+        ReportScopeService.Scope scope = reportScopeService.current();
+        QueryWrapper<PrReport> query = new QueryWrapper<PrReport>()
+                .eq("staff_id", scope.staffId())
+                .ge(StringUtils.hasText(dateFrom), "work_date", dateFrom)
+                .le(StringUtils.hasText(dateTo), "work_date", dateTo)
+                .orderByDesc("work_date", "report_id");
+        return reportMapper.selectPage(new Page<>(current, size), query);
+    }
+
+    // ===================== 确认 / 退回 / 撤销确认 =====================
+
+    @Override
+    @Transactional
+    public int confirm(WgReportActionRequest request) {
+        ReportScopeService.Scope scope = reportScopeService.current();
+        if (!scope.canAudit()) {
+            throw new BusinessValidationException("只有组长或生产部负责人可以确认报工");
+        }
+        List<PrReport> reports = loadForAction(request, BizEnums.PieceReportStatus.WAIT_AUDIT.getCode());
+        // 1. 按计划工序聚合本次要推进的件数，避免同一工序多条记录读到旧值。
+        Map<Long, BigDecimal> addByProcess = new LinkedHashMap<>();
+        Set<Long> planIds = new LinkedHashSet<>();
+        for (PrReport report : reports) {
+            if (report.getPlanProcessId() != null) {
+                addByProcess.merge(report.getPlanProcessId(), zero(report.getQty()), BigDecimal::add);
+            }
+            if (report.getProdPlanId() != null) {
+                planIds.add(report.getProdPlanId());
+            }
+        }
+        // 2. 推进计划工序完成量，并刷新工序状态。
+        for (Map.Entry<Long, BigDecimal> entry : addByProcess.entrySet()) {
+            PlPlanProcess process = planProcessMapper.selectById(entry.getKey());
+            if (process == null) {
+                continue;
+            }
+            BigDecimal newDone = zero(process.getQtyDone()).add(entry.getValue());
+            planProcessMapper.updateDone(process.getId(), newDone, processStatus(process, newDone));
+        }
+        // 3. 刷新计划的工序任务（齐套最小值）并做完工判定。
+        for (Long planId : planIds) {
+            PlProdPlan plan = planMapper.selectById(planId);
+            if (plan == null) {
+                continue;
+            }
+            List<PlPlanProcess> processes = loadProcesses(planId);
+            Integer stage = resolveStage(plan);
+            if (stage != null) {
+                PlTask task = taskMapper.selectByPlanStage(planId, stage);
+                if (task != null) {
+                    BigDecimal kitDone = kitDone(processes);
+                    taskMapper.updateQtyDone(task.getId(), kitDone, taskStatus(task, kitDone));
+                }
+            }
+            finishPlanIfCompleted(plan);
+        }
+        // 4. 置为已确认。
+        String now = now();
+        Long auditor = scope.staffId();
+        for (PrReport report : reports) {
+            PrReport update = new PrReport();
+            update.setId(report.getId());
+            update.setStatus(BizEnums.PieceReportStatus.AUDITED.getCode());
+            update.setAuditorId(auditor);
+            update.setAuditTime(now);
+            reportMapper.updateById(update);
+        }
+        log.info("[WG_REPORT][CONFIRM] auditor={} count={} processes={}", auditor, reports.size(), addByProcess.size());
+        return reports.size();
+    }
+
+    @Override
+    @Transactional
+    public int reject(WgReportActionRequest request) {
+        ReportScopeService.Scope scope = reportScopeService.current();
+        if (!scope.canAudit()) {
+            throw new BusinessValidationException("只有组长或生产部负责人可以退回报工");
+        }
+        if (!StringUtils.hasText(request.getReason())) {
+            throw new BusinessValidationException("退回必须填写原因，便于工人修改");
+        }
+        List<PrReport> reports = loadForAction(request, BizEnums.PieceReportStatus.WAIT_AUDIT.getCode());
+        String now = now();
+        for (PrReport report : reports) {
+            PrReport update = new PrReport();
+            update.setId(report.getId());
+            update.setStatus(BizEnums.PieceReportStatus.REJECTED.getCode());
+            update.setAuditorId(scope.staffId());
+            update.setAuditTime(now);
+            String origin = StringUtils.hasText(report.getRemark()) ? report.getRemark() + "；" : "";
+            update.setRemark(origin + "退回原因：" + request.getReason().trim());
+            reportMapper.updateById(update);
+        }
+        // 退回不动进度（本就没推进），余量随之释放。
+        log.info("[WG_REPORT][REJECT] auditor={} count={} reason={}",
+                scope.staffId(), reports.size(), request.getReason());
+        return reports.size();
+    }
+
+    @Override
+    @Transactional
+    public int revokeConfirm(WgReportActionRequest request) {
+        ReportScopeService.Scope scope = reportScopeService.current();
+        if (!scope.canAudit()) {
+            throw new BusinessValidationException("只有组长或生产部负责人可以撤销确认");
+        }
+        List<PrReport> reports = loadForAction(request, BizEnums.PieceReportStatus.AUDITED.getCode());
+        Set<Long> planIds = new LinkedHashSet<>();
+        for (PrReport report : reports) {
+            if (report.getPlanProcessId() != null) {
+                PlPlanProcess process = planProcessMapper.selectById(report.getPlanProcessId());
+                if (process != null) {
+                    BigDecimal newDone = nonNegative(zero(process.getQtyDone()).subtract(zero(report.getQty())));
+                    planProcessMapper.updateDone(process.getId(), newDone, processStatus(process, newDone));
+                }
+            }
+            if (report.getProdPlanId() != null) {
+                planIds.add(report.getProdPlanId());
+            }
+            PrReport update = new PrReport();
+            update.setId(report.getId());
+            update.setStatus(BizEnums.PieceReportStatus.WAIT_AUDIT.getCode());
+            update.setAuditorId(null);
+            update.setAuditTime(null);
+            reportMapper.updateById(update);
+        }
+        for (Long planId : planIds) {
+            PlProdPlan plan = planMapper.selectById(planId);
+            if (plan == null) {
+                continue;
+            }
+            Integer stage = resolveStage(plan);
+            if (stage != null) {
+                PlTask task = taskMapper.selectByPlanStage(planId, stage);
+                if (task != null) {
+                    BigDecimal kitDone = kitDone(loadProcesses(planId));
+                    taskMapper.updateQtyDone(task.getId(), kitDone, taskStatus(task, kitDone));
+                }
+            }
+        }
+        log.info("[WG_REPORT][REVOKE] auditor={} count={}", scope.staffId(), reports.size());
+        return reports.size();
+    }
+
+    /** 取出待操作的报工，校验状态与数据范围。 */
+    private List<PrReport> loadForAction(WgReportActionRequest request, int expectedStatus) {
+        if (request == null || request.getReportIds() == null || request.getReportIds().isEmpty()) {
+            throw new BusinessValidationException("请先勾选要操作的报工记录");
+        }
+        ReportScopeService.Scope scope = reportScopeService.current();
+        List<PrReport> reports = reportMapper.selectBatchIds(request.getReportIds());
+        if (reports.isEmpty()) {
+            throw new BusinessValidationException("勾选的报工记录不存在或已删除");
+        }
+        for (PrReport report : reports) {
+            if (!Integer.valueOf(expectedStatus).equals(report.getStatus())) {
+                throw new BusinessValidationException("报工「" + report.getReportNo() + "」当前状态不允许该操作，请刷新后重试");
+            }
+            if (!reportScopeService.inScope(scope, report.getDeptId())) {
+                throw new BusinessValidationException("无权操作其他组别的报工记录");
+            }
+        }
+        return reports;
+    }
+
+    /** 某工序待确认的占用件数。 */
+    private BigDecimal pendingQtyOf(Long planProcessId) {
+        if (planProcessId == null) {
+            return BigDecimal.ZERO;
+        }
+        List<PrReport> rows = reportMapper.selectList(new QueryWrapper<PrReport>()
+                .eq("plan_process_id", planProcessId)
+                .eq("status", BizEnums.PieceReportStatus.WAIT_AUDIT.getCode()));
+        BigDecimal sum = BigDecimal.ZERO;
+        for (PrReport row : rows) {
+            sum = sum.add(zero(row.getQty()));
+        }
+        return sum;
+    }
+
+    /** 一批工序各自的待确认占用件数。 */
+    private Map<Long, BigDecimal> pendingQty(Collection<PlPlanProcess> processes) {
+        Map<Long, BigDecimal> result = new HashMap<>();
+        if (processes == null || processes.isEmpty()) {
+            return result;
+        }
+        List<Long> ids = new ArrayList<>();
+        for (PlPlanProcess row : processes) {
+            ids.add(row.getId());
+        }
+        List<PrReport> rows = reportMapper.selectList(new QueryWrapper<PrReport>()
+                .in("plan_process_id", ids)
+                .eq("status", BizEnums.PieceReportStatus.WAIT_AUDIT.getCode()));
+        for (PrReport row : rows) {
+            if (row.getPlanProcessId() != null) {
+                result.merge(row.getPlanProcessId(), zero(row.getQty()), BigDecimal::add);
+            }
+        }
+        return result;
+    }
+
+    private int countByStatus(Long staffId, int status) {
+        Long count = reportMapper.selectCount(new QueryWrapper<PrReport>()
+                .eq("staff_id", staffId)
+                .eq("status", status));
+        return count == null ? 0 : count.intValue();
+    }
+
+    private Long leaderOfDept(Long deptId) {
+        return reportScopeService.leaderOfDept(deptId);
+    }
+
+    private String now() {
+        return LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
     }
 
     /**

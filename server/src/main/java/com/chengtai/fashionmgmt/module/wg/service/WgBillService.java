@@ -3,9 +3,15 @@ package com.chengtai.fashionmgmt.module.wg.service;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
+import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
+import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
 import com.chengtai.fashionmgmt.module.sys.service.CodeGeneratorService;
 import com.chengtai.fashionmgmt.module.wg.entity.WgBill;
+import com.chengtai.fashionmgmt.module.wg.entity.WgPaymentBatch;
+import com.chengtai.fashionmgmt.module.wg.entity.WgPaymentItem;
 import com.chengtai.fashionmgmt.module.wg.mapper.WgBillMapper;
+import com.chengtai.fashionmgmt.module.wg.mapper.WgPaymentBatchMapper;
+import com.chengtai.fashionmgmt.module.wg.mapper.WgPaymentItemMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,6 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -24,6 +35,9 @@ import java.util.Map;
 public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
 
     private final WgBillMapper billMapper;
+    private final WgPaymentBatchMapper batchMapper;
+    private final WgPaymentItemMapper itemMapper;
+    private final OdOrderMapper orderMapper;
     private final JdbcTemplate jdbcTemplate;
     private final CodeGeneratorService codeGeneratorService;
 
@@ -70,6 +84,8 @@ public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
                 bill = new WgBill();
                 bill.setBillNo(codeGeneratorService.generate("WAGE_BILL").getPreviewCode());
                 bill.setPeriod(period);
+                bill.setBillType(1);
+                bill.setBizKey("M|" + period + "|" + staffId);
                 bill.setStaffId(staffId);
                 bill.setDeptId(toLong(row.get("dept_id")));
                 bill.setQtyTotal(qty);
@@ -95,6 +111,164 @@ public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
         log.info("[WG_BILL][GENERATE] period={} deptId={} staffRows={} affected={}",
                 period, deptId, rows.size(), affected);
         return affected;
+    }
+
+    /**
+     * 按订单生成工资单——系统里唯一的工资累计点。
+     * <p>
+     * 只汇总「已确认(status=2)」的报工；按员工各生成一张「订单结算」工资单（草稿），
+     * 同时把涉及的报工置为「已结算(status=3)」，避免重复汇总。
+     * 同一订单重复生成会被唯一键 uk_bill_biz 与前置校验双重拦截。
+     *
+     * @param orderId 订单ID
+     * @param remark  备注
+     * @return 生成结果：工资单号、人数、总金额、件数
+     */
+    @Transactional
+    public Map<String, Object> generateByOrder(Long orderId, String remark) {
+        if (orderId == null) {
+            throw new BusinessValidationException("请选择要结算工资的订单");
+        }
+        OdOrder order = orderMapper.selectActiveById(orderId);
+        if (order == null) {
+            throw new BusinessValidationException("订单不存在或已删除");
+        }
+        if (!BizEnums.OrderStatus.PRODUCTION_COMPLETED.matches(order.getStatus())
+                && !BizEnums.OrderStatus.CLOSED.matches(order.getStatus())) {
+            throw new BusinessValidationException("订单尚未完工，完工后才能生成工资单");
+        }
+        Long existing = billMapper.selectCount(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<WgBill>()
+                .eq("order_id", orderId)
+                .eq("bill_type", 2));
+        if (existing != null && existing > 0) {
+            throw new BusinessValidationException("该订单已生成过工资单，如需重做请先作废原工资单");
+        }
+        // 数据源：该订单已确认(status=2)的计件报工，按员工归集件数与金额。
+        String sql = "SELECT staff_id, MAX(dept_id) AS dept_id, SUM(qty) AS qty_total, SUM(amount) AS amount_piece"
+                + " FROM ct_gm.t_pr_report"
+                + " WHERE is_del = 0 AND status = 2 AND order_id = ?"
+                + " GROUP BY staff_id";
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, orderId);
+        if (rows.isEmpty()) {
+            throw new BusinessValidationException("该订单没有已确认的报工，无法生成工资单");
+        }
+        String period = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"));
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        BigDecimal totalQty = BigDecimal.ZERO;
+        List<String> billNos = new ArrayList<>();
+        List<Long> staffIds = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Long staffId = toLong(row.get("staff_id"));
+            if (staffId == null) {
+                continue;
+            }
+            BigDecimal qty = toDecimal(row.get("qty_total"));
+            BigDecimal piece = toDecimal(row.get("amount_piece")).setScale(2, RoundingMode.HALF_UP);
+            WgBill bill = new WgBill();
+            bill.setBillNo(codeGeneratorService.generate("WAGE_BILL").getPreviewCode());
+            bill.setPeriod(period);
+            bill.setBillType(2);
+            bill.setOrderId(orderId);
+            bill.setBizKey("O|" + orderId + "|" + staffId);
+            bill.setStaffId(staffId);
+            bill.setDeptId(toLong(row.get("dept_id")));
+            bill.setQtyTotal(qty);
+            bill.setAmountPiece(piece);
+            bill.setAmountTime(BigDecimal.ZERO);
+            bill.setAttendDays(BigDecimal.ZERO);
+            bill.setBonus(BigDecimal.ZERO);
+            bill.setDeduct(BigDecimal.ZERO);
+            bill.setAmountPayable(piece);
+            bill.setWageType(1);
+            bill.setStaffCategory(1);
+            bill.setStatus(BizEnums.WageBillStatus.DRAFT.getCode());
+            bill.setRemark("按订单 " + order.getOrderNo() + " 结算生成"
+                    + (remark == null || remark.isBlank() ? "" : "：" + remark));
+            billMapper.insert(bill);
+            billNos.add(bill.getBillNo());
+            staffIds.add(staffId);
+            totalAmount = totalAmount.add(piece);
+            totalQty = totalQty.add(qty);
+        }
+        // 报工置「已结算」，防止再次被任何工资单汇总。
+        jdbcTemplate.update("UPDATE ct_gm.t_pr_report SET status = 3, updated_at = NOW()"
+                + " WHERE is_del = 0 AND status = 2 AND order_id = ?", orderId);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("orderId", orderId);
+        result.put("orderNo", order.getOrderNo());
+        result.put("billNos", billNos);
+        result.put("staffCount", staffIds.size());
+        result.put("qtyTotal", totalQty);
+        result.put("amountTotal", totalAmount.setScale(2, RoundingMode.HALF_UP));
+        log.info("[WG_BILL][BY_ORDER] orderId={} staff={} amount={}", orderId, staffIds.size(), totalAmount);
+        return result;
+    }
+
+    /**
+     * 把选中的工资单打包成发放批次，提交财务申请工资。
+     *
+     * @param billIds 工资单ID列表（必须是草稿状态）
+     * @return 发放批次号、人数、应发合计
+     */
+    @Transactional
+    public Map<String, Object> submitFinance(List<Long> billIds) {
+        if (billIds == null || billIds.isEmpty()) {
+            throw new BusinessValidationException("请先勾选要提交财务的工资单");
+        }
+        List<WgBill> bills = billMapper.selectBatchIds(billIds);
+        if (bills.isEmpty()) {
+            throw new BusinessValidationException("勾选的工资单不存在或已删除");
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        for (WgBill bill : bills) {
+            if (!BizEnums.WageBillStatus.DRAFT.matches(bill.getStatus())) {
+                throw new BusinessValidationException("工资单「" + bill.getBillNo() + "」不是草稿状态，不能重复提交");
+            }
+            total = total.add(toDecimal(bill.getAmountPayable()));
+        }
+        String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        WgPaymentBatch batch = new WgPaymentBatch();
+        batch.setBatchNo(codeGeneratorService.generate("WAGE_BATCH").getPreviewCode());
+        batch.setPeriod(bills.get(0).getPeriod());
+        batch.setDeptId(bills.get(0).getDeptId());
+        batch.setTotalAmount(total.setScale(2, RoundingMode.HALF_UP));
+        batch.setStaffCount(bills.size());
+        batch.setStatus(1);
+        batch.setPaymentMethod(1);
+        batch.setLaborSubmittedBy(currentUserId());
+        batch.setLaborSubmittedAt(now);
+        batch.setRemark("由工资单提交财务生成");
+        batchMapper.insert(batch);
+        for (WgBill bill : bills) {
+            WgPaymentItem item = new WgPaymentItem();
+            item.setPaymentBatchId(batch.getId());
+            item.setBillId(bill.getId());
+            item.setStaffId(bill.getStaffId());
+            item.setDeptId(bill.getDeptId());
+            item.setAmount(toDecimal(bill.getAmountPayable()));
+            item.setPaymentMethod(1);
+            item.setStatus(1);
+            itemMapper.insert(item);
+            bill.setPaymentBatchId(batch.getId());
+            bill.setSubmittedToFinanceBy(currentUserId());
+            bill.setSubmittedToFinanceAt(now);
+            bill.setStatus(BizEnums.WageBillStatus.WAIT_FINANCE.getCode());
+            billMapper.updateById(bill);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("batchId", batch.getId());
+        result.put("batchNo", batch.getBatchNo());
+        result.put("staffCount", bills.size());
+        result.put("totalAmount", batch.getTotalAmount());
+        log.info("[WG_BILL][SUBMIT_FINANCE] batchNo={} bills={} total={}",
+                batch.getBatchNo(), bills.size(), batch.getTotalAmount());
+        return result;
+    }
+
+    private Long currentUserId() {
+        com.chengtai.fashionmgmt.module.auth.context.LoginUserContext.LoginUser user =
+                com.chengtai.fashionmgmt.module.auth.context.LoginUserContext.get();
+        return user == null ? null : user.id();
     }
 
     private Long toLong(Object value) {

@@ -3,13 +3,18 @@ package com.chengtai.fashionmgmt.module.fin.service;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
+import com.chengtai.fashionmgmt.module.auth.security.DataScopeFilter;
 import com.chengtai.fashionmgmt.module.fin.dto.FinProgressResponse;
+import com.chengtai.fashionmgmt.module.fin.dto.FinFlowQuery;
+import com.chengtai.fashionmgmt.module.fin.dto.FinFlowSummary;
 import com.chengtai.fashionmgmt.module.fin.entity.FinFlow;
 import com.chengtai.fashionmgmt.module.fin.entity.FinPlan;
 import com.chengtai.fashionmgmt.module.fin.entity.FinSettle;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinFlowMapper;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinPlanMapper;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinSettleMapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,6 +34,52 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
     private final FinFlowMapper mapper;
     private final FinPlanMapper planMapper;
     private final FinSettleMapper settleMapper;
+
+    /** 应收应付账龄分页查询，数据范围由 DataScopeFilter 统一限制。 */
+    public IPage<FinFlow> pageLedger(FinFlowQuery query) {
+        FinFlowQuery normalized = normalize(query);
+        if (normalized.getStatus() == null) {
+            normalized.setStatus(BizEnums.FinFlowStatus.AUDITED.getCode());
+        }
+        DataScopeFilter scope = dataScopeService.filter(FinFlow.class, "f");
+        boolean withLedgerFields = ledgerFieldsAvailable();
+        log.info("[FIN][LEDGER][PAGE][IN] query={} scope={}", normalized, scope);
+        IPage<FinFlow> result = mapper.pageLedger(new Page<>(normalized.getCurrent(), normalized.getSize()),
+                normalized, scope, BizEnums.FinFlowStatus.AUDITED.getCode(),
+                BizEnums.FinFlowSettleStatus.SETTLED.getCode(), withLedgerFields);
+        log.info("[FIN][LEDGER][PAGE][OUT] total={} pages={}", result.getTotal(), result.getPages());
+        return result;
+    }
+
+    /** 应收应付汇总查询，过滤条件与分页接口保持一致。 */
+    public FinFlowSummary summarizeLedger(FinFlowQuery query) {
+        FinFlowQuery normalized = normalize(query);
+        if (normalized.getStatus() == null) {
+            normalized.setStatus(BizEnums.FinFlowStatus.AUDITED.getCode());
+        }
+        DataScopeFilter scope = dataScopeService.filter(FinFlow.class, "f");
+        boolean withLedgerFields = ledgerFieldsAvailable();
+        log.info("[FIN][LEDGER][SUMMARY][IN] query={} scope={}", normalized, scope);
+        FinFlowSummary result = mapper.summarizeLedger(normalized, scope,
+                BizEnums.FinFlowStatus.AUDITED.getCode(), BizEnums.FinFlowSettleStatus.SETTLED.getCode(),
+                withLedgerFields);
+        log.info("[FIN][LEDGER][SUMMARY][OUT] result={}", result);
+        return result;
+    }
+
+    private FinFlowQuery normalize(FinFlowQuery query) {
+        FinFlowQuery normalized = query == null ? new FinFlowQuery() : query;
+        if (normalized.getCurrent() < 1) normalized.setCurrent(1);
+        if (normalized.getSize() < 1) normalized.setSize(10);
+        if (normalized.getSize() > 200) normalized.setSize(200);
+        return normalized;
+    }
+
+    /** 每次查询前检查扩展列；数据库迁移完成后无需重启即可自动启用扩展字段。 */
+    private boolean ledgerFieldsAvailable() {
+        Integer count = mapper.countLedgerColumns();
+        return count != null && count >= 5;
+    }
 
     /** 审核收款/付款流水，并回写应收应付、收付款计划和结算单。 */
     @Transactional
@@ -52,7 +103,8 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         if (applyAmount.compareTo(unfinished) > 0) throw new BusinessValidationException("核销金额不能超过未结金额 " + unfinished);
 
         target.setSettledAmount(settled.add(applyAmount));
-        target.setSettleStatus(target.getSettledAmount().compareTo(target.getAmount()) >= 0 ? 2 : 1);
+        target.setSettleStatus(target.getSettledAmount().compareTo(target.getAmount()) >= 0
+                ? BizEnums.FinFlowSettleStatus.SETTLED.getCode() : BizEnums.FinFlowSettleStatus.PART.getCode());
         mapper.updateById(target);
 
         flow.setSettledAmount(applyAmount);

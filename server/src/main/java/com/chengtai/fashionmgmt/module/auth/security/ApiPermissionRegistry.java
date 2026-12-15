@@ -57,6 +57,8 @@ public class ApiPermissionRegistry {
         if (uri.startsWith("/api/qc")) return "/quality";
         if (uri.startsWith("/api/sh")) return "/shipping";
         if (uri.startsWith("/api/ms")) return "/misc";
+        if (uri.startsWith("/api/fin/receivables")) return "/finance?tab=finance-receivables";
+        if (uri.startsWith("/api/fin/payables")) return "/finance?tab=finance-payables";
         if (uri.startsWith("/api/fin/settles")) return "/finance?tab=finance-settles";
         if (uri.startsWith("/api/fin/flows")) return "/finance?tab=finance-flows";
         if (uri.startsWith("/api/fin/plans")) return "/finance?tab=finance-plans";

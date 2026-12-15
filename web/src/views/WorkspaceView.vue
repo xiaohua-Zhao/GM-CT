@@ -39,6 +39,7 @@ import {
 import CrudPanel from '../components/CrudPanel.vue'
 import CodeRulePanel from '../components/CodeRulePanel.vue'
 import WageReportEntryView from './WageReportEntryView.vue'
+import MyReportView from './MyReportView.vue'
 import PurchaseReceiptView from './PurchaseReceiptView.vue'
 import { getWorkspaceConfig, workspaceDefinitions } from '../config/workspaceConfigs'
 import { allowedWorkspaceTabs } from '../utils/permissions'
@@ -49,6 +50,7 @@ const props = defineProps({
 
 // 工作区内不以通用 CRUD 渲染的自定义页签。
 const customViews = {
+  'wage-my-report': MyReportView,
   'wage-report-entry': WageReportEntryView,
   'purchase-receipts': PurchaseReceiptView
 }

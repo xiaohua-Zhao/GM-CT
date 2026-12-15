@@ -377,6 +377,74 @@ export const operationsConfigs = [
     ]
   },
   {
+    "key": "finance-receivables",
+    "path": "/finance?tab=finance-receivables",
+    "title": "应收管理",
+    "api": "/fin/receivables",
+    "keywordField": "flow_no",
+    "description": "查看已审核应收、客户回款进度和逾期情况",
+    "summaryApi": "/fin/receivables/summary",
+    "hideAdd": true,
+    "hideEdit": true,
+    "hideOperation": true,
+    "emptyText": "暂无应收数据",
+    "filters": [
+      { "prop": "flowCategory", "label": "应收类别", "type": "select", "options": "DICT:FIN_AR_CATEGORY" },
+      { "prop": "overdueOnly", "label": "仅看逾期", "type": "switch" }
+    ],
+    "columns": [
+      { "prop": "flowNo", "label": "应收单号", "width": 140 },
+      { "prop": "partnerName", "label": "客户", "width": 150 },
+      { "prop": "flowCategory", "label": "应收类别", "width": 110, "type": "option", "options": "DICT:FIN_AR_CATEGORY" },
+      { "prop": "sourceNo", "label": "来源单号", "width": 140 },
+      { "prop": "bizDate", "label": "业务日期", "width": 110 },
+      { "prop": "dueDate", "label": "到期日", "width": 110 },
+      { "prop": "overdueDays", "label": "逾期天数", "width": 90 },
+      { "prop": "amount", "label": "应收金额", "width": 110, "type": "money" },
+      { "prop": "settledAmount", "label": "已收金额", "width": 110, "type": "money" },
+      { "prop": "balance", "label": "未收余额", "width": 110, "type": "money" },
+      { "prop": "settleStatus", "label": "结清状态", "width": 110, "type": "option", "options": "ENUM:FIN_FLOW_SETTLE_STATUS" },
+      { "prop": "salesmanName", "label": "业务员", "width": 100 },
+      { "prop": "remark", "label": "备注", "minWidth": 160 }
+    ],
+    "fields": []
+  },
+  {
+    "key": "finance-payables",
+    "path": "/finance?tab=finance-payables",
+    "title": "应付管理",
+    "api": "/fin/payables",
+    "keywordField": "flow_no",
+    "description": "查看已审核应付、供应商付款进度和逾期情况",
+    "summaryApi": "/fin/payables/summary",
+    "hideAdd": true,
+    "hideEdit": true,
+    "hideOperation": true,
+    "emptyText": "暂无应付数据",
+    "filters": [
+      { "prop": "flowCategory", "label": "应付类别", "type": "select", "options": "DICT:FIN_AP_CATEGORY" },
+      { "prop": "overdueOnly", "label": "仅看逾期", "type": "switch" }
+    ],
+    "columns": [
+      { "prop": "flowNo", "label": "应付单号", "width": 140 },
+      { "prop": "partnerName", "label": "供应商", "width": 150 },
+      { "prop": "flowCategory", "label": "应付类别", "width": 110, "type": "option", "options": "DICT:FIN_AP_CATEGORY" },
+      { "prop": "sourceNo", "label": "来源单号", "width": 140 },
+      { "prop": "bizDate", "label": "业务日期", "width": 110 },
+      { "prop": "dueDate", "label": "到期日", "width": 110 },
+      { "prop": "overdueDays", "label": "逾期天数", "width": 90 },
+      { "prop": "amount", "label": "应付金额", "width": 110, "type": "money" },
+      { "prop": "settledAmount", "label": "已付金额", "width": 110, "type": "money" },
+      { "prop": "balance", "label": "未付余额", "width": 110, "type": "money" },
+      { "prop": "settleStatus", "label": "结清状态", "width": 110, "type": "option", "options": "ENUM:FIN_FLOW_SETTLE_STATUS" },
+      { "prop": "invoiceNo", "label": "发票号", "width": 140 },
+      { "prop": "salesmanName", "label": "采购员", "width": 100 },
+      { "prop": "status", "label": "审核状态", "width": 110, "type": "option", "options": "ENUM:FIN_FLOW_STATUS" },
+      { "prop": "remark", "label": "备注", "minWidth": 160 }
+    ],
+    "fields": []
+  },
+  {
     "key": "wage-reports",
     "path": "/wage-reports",
     "title": "报工流水",
@@ -384,7 +452,16 @@ export const operationsConfigs = [
     "keywordField": "report_no",
     "autoCodeField": "reportNo",
     "codeBizType": "PIECE_REPORT",
-    "description": "维护员工工序报工、计件单价和计件工资",
+    "description": "工人报工流水：组长、生产部负责人在这里确认件数，确认后才推进进度并进入工资汇总",
+    "rowActionPermission": "approve",
+    "rowActions": [
+      { "key": "confirmReport", "text": "确认", "btn": "success", "visible": row => Number(row.status) === 1 },
+      { "key": "rejectReport", "text": "退回", "btn": "warning", "visible": row => Number(row.status) === 1 },
+      { "key": "revokeConfirmReport", "text": "撤销确认", "btn": "info", "visible": row => Number(row.status) === 2 }
+    ],
+    "toolbarActions": [{ "key": "batchConfirmReports", "text": "批量确认", "btn": "success", "plain": true }],
+    "selectable": true,
+    "filters": [{ "prop": "status", "label": "报工状态", "type": "select", "options": "ENUM:PIECE_REPORT_STATUS" }],
     "columns": [
       {
         "prop": "reportNo",
@@ -570,8 +647,13 @@ export const operationsConfigs = [
     "keywordField": "bill_no",
     "autoCodeField": "billNo",
     "codeBizType": "WAGE_BILL",
-    "description": "维护月度工资单、计件额和审批发放状态",
-    "toolbarActions": [{ "key": "generateWageBillsByMonth", "text": "按月上汇总", "btn": "warning", "plain": true }],
+    "description": "工资单：按订单结算生成后提交财务，计件工资只在这里累计",
+    "selectable": true,
+    "toolbarActions": [
+      { "key": "generateWageBillsByOrder", "text": "按订单生成工资单", "btn": "primary", "plain": true },
+      { "key": "submitWageBillsToFinance", "text": "提交财务", "btn": "success", "plain": true },
+      { "key": "generateWageBillsByMonth", "text": "按月上汇总", "btn": "warning", "plain": true }
+    ],
     "columns": [
       {
         "prop": "billNo",
@@ -581,7 +663,14 @@ export const operationsConfigs = [
       {
         "prop": "period",
         "label": "工资月份",
-        "width": 130
+        "width": 110
+      },
+      {
+        "prop": "orderId",
+        "label": "关联订单",
+        "width": 130,
+        "type": "lookup",
+        "lookup": "orders"
       },
       {
         "prop": "staffId",

@@ -9,8 +9,8 @@
     -->
     <!-- 用途：按幂等业务键取已生成的流水（唯一命中，等值匹配，不做模糊）。 -->
     <select id="findByBusinessKey" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
-        SELECT fin_flow_id AS id, dept_id, flow_no, business_key, flow_type, partner_type, partner_id,
-               partner_name, source_type, source_id, source_no, biz_date, due_date, amount,
+        SELECT fin_flow_id AS id, dept_id, flow_no, business_key, flow_type, partner_type,
+               partner_id, partner_name, source_type, source_id, source_no, biz_date, due_date, amount,
                settled_amount, settle_status, source_flow_id, fin_settle_id, fin_plan_id,
                account_id, pay_method, invoice_no, operator_id, status, remark,
                created_at, updated_at, created_by, is_del
@@ -23,8 +23,8 @@
 
     <!-- 用途：按订单/采购单来源查询应收或应付明细，排除逻辑删除和作废流水。 -->
     <select id="listClaimFlows" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
-        SELECT fin_flow_id AS id, dept_id, flow_no, business_key, flow_type, partner_type, partner_id,
-               partner_name, source_type, source_id, source_no, biz_date, due_date, amount,
+        SELECT fin_flow_id AS id, dept_id, flow_no, business_key, flow_type, partner_type,
+               partner_id, partner_name, source_type, source_id, source_no, biz_date, due_date, amount,
                settled_amount, settle_status, source_flow_id, fin_settle_id, fin_plan_id,
                account_id, pay_method, invoice_no, operator_id, status, remark,
                created_at, updated_at, created_by, is_del
@@ -42,9 +42,11 @@
         SELECT actual.fin_flow_id AS id, actual.dept_id, actual.flow_no, actual.business_key, actual.flow_type,
                actual.partner_type, actual.partner_id, actual.partner_name, actual.source_type,
                actual.source_id, actual.source_no, actual.biz_date, actual.due_date, actual.amount,
-               actual.settled_amount, actual.settle_status, actual.source_flow_id, actual.fin_settle_id,
+               actual.settled_amount, actual.settle_status,
+               actual.source_flow_id, actual.fin_settle_id,
                actual.fin_plan_id, actual.account_id, actual.pay_method, actual.invoice_no,
-               actual.operator_id, actual.status, actual.remark, actual.created_at, actual.updated_at,
+               actual.operator_id, actual.status, actual.remark,
+               actual.created_at, actual.updated_at,
                actual.created_by, actual.is_del
         FROM ct_gm.t_fin_flow actual
         INNER JOIN ct_gm.t_fin_flow claim ON claim.fin_flow_id = actual.source_flow_id
@@ -57,4 +59,180 @@
           AND claim.is_del = 0
         ORDER BY actual.biz_date DESC, actual.fin_flow_id DESC
     </select>
+
+    <!-- 应收应付列表统一查询列，金额保持现有财务流水口径，逾期天数实时计算。 -->
+    <sql id="LedgerColumns">
+        f.fin_flow_id AS id,
+        f.dept_id,
+        f.flow_no,
+        f.business_key,
+        f.flow_type,
+        <choose>
+            <when test="withLedgerFields">f.flow_category,</when>
+            <otherwise>NULL AS flow_category,</otherwise>
+        </choose>
+        f.partner_type,
+        f.partner_id,
+        f.partner_name,
+        f.source_type,
+        f.source_id,
+        f.source_no,
+        f.biz_date,
+        f.due_date,
+        f.amount,
+        <choose>
+            <when test="withLedgerFields">f.tax_rate, f.tax_amount,</when>
+            <otherwise>0 AS tax_rate, 0 AS tax_amount,</otherwise>
+        </choose>
+        f.settled_amount,
+        f.settle_status,
+        f.source_flow_id,
+        f.fin_settle_id,
+        f.fin_plan_id,
+        f.account_id,
+        f.pay_method,
+        f.invoice_no,
+        f.operator_id,
+        <choose>
+            <when test="withLedgerFields">f.salesman_id, f.salesman_name,</when>
+            <otherwise>NULL AS salesman_id, NULL AS salesman_name,</otherwise>
+        </choose>
+        f.status,
+        f.remark,
+        f.created_at,
+        f.updated_at,
+        f.created_by,
+        f.is_del,
+        GREATEST(f.amount - f.settled_amount, 0) AS balance,
+        CASE
+            WHEN f.settle_status != #{settledStatus}
+                 AND f.due_date IS NOT NULL
+                 AND f.due_date &lt; CURDATE()
+            THEN DATEDIFF(CURDATE(), f.due_date)
+            ELSE 0
+        END AS overdue_days
+    </sql>
+
+    <!-- 应收应付分页和汇总共用的过滤条件，scope 由 DataScopeService 生成。 -->
+    <sql id="LedgerWhere">
+        f.is_del = 0
+        <if test="query.flowType != null">
+            AND f.flow_type = #{query.flowType}
+        </if>
+        <if test="withLedgerFields and query.flowCategory != null">
+            AND f.flow_category = #{query.flowCategory}
+        </if>
+        <if test="query.settleStatus != null">
+            AND f.settle_status = #{query.settleStatus}
+        </if>
+        <choose>
+            <when test="query.status != null">
+                AND f.status = #{query.status}
+            </when>
+            <otherwise>
+                AND f.status = #{auditedStatus}
+            </otherwise>
+        </choose>
+        <if test="query.partnerId != null">
+            AND f.partner_id = #{query.partnerId}
+        </if>
+        <if test="query.partnerName != null and query.partnerName != ''">
+            AND f.partner_name LIKE CONCAT('%', #{query.partnerName}, '%')
+        </if>
+        <if test="withLedgerFields and query.salesmanId != null">
+            AND f.salesman_id = #{query.salesmanId}
+        </if>
+        <if test="query.dateFrom != null and query.dateFrom != ''">
+            AND f.biz_date &gt;= #{query.dateFrom}
+        </if>
+        <if test="query.dateTo != null and query.dateTo != ''">
+            AND f.biz_date &lt;= #{query.dateTo}
+        </if>
+        <if test="query.overdueOnly != null and query.overdueOnly">
+            AND f.settle_status != #{settledStatus}
+            AND f.due_date IS NOT NULL
+            AND f.due_date &lt; CURDATE()
+        </if>
+        <if test="query.keyword != null and query.keyword != ''">
+            AND (
+                f.flow_no LIKE CONCAT('%', #{query.keyword}, '%')
+                OR f.partner_name LIKE CONCAT('%', #{query.keyword}, '%')
+                OR f.source_no LIKE CONCAT('%', #{query.keyword}, '%')
+                OR f.invoice_no LIKE CONCAT('%', #{query.keyword}, '%')
+            )
+        </if>
+        <include refid="com.chengtai.fashionmgmt.common.DataScopeSql.Filter"/>
+    </sql>
+
+    <!-- 应收应付账龄分页，按业务日期倒序，由 MyBatis-Plus 分页插件处理总数。 -->
+    <select id="pageLedger" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
+        SELECT
+        <include refid="LedgerColumns"/>
+        FROM ct_gm.t_fin_flow f
+        <where>
+            <include refid="LedgerWhere"/>
+        </where>
+        ORDER BY f.biz_date DESC, f.fin_flow_id DESC
+    </select>
+
+    <!-- 应收应付汇总，只统计当前查询条件下的已审流水。 -->
+    <select id="summarizeLedger" resultType="com.chengtai.fashionmgmt.module.fin.dto.FinFlowSummary">
+        SELECT
+            COALESCE(SUM(f.amount), 0) AS amount_total,
+            COALESCE(SUM(f.settled_amount), 0) AS settled_total,
+            COALESCE(SUM(GREATEST(f.amount - f.settled_amount, 0)), 0) AS balance_total,
+            COALESCE(SUM(CASE
+                WHEN f.settle_status != #{settledStatus}
+                     AND f.due_date IS NOT NULL
+                     AND f.due_date &lt; CURDATE()
+                THEN GREATEST(f.amount - f.settled_amount, 0)
+                ELSE 0
+            END), 0) AS overdue_total,
+            COALESCE(SUM(CASE
+                WHEN f.settle_status != #{settledStatus}
+                     AND f.due_date IS NOT NULL
+                     AND f.due_date &lt; CURDATE()
+                THEN 1
+                ELSE 0
+            END), 0) AS overdue_count
+        FROM ct_gm.t_fin_flow f
+        <where>
+            <include refid="LedgerWhere"/>
+        </where>
+    </select>
+
+    <!-- 检查扩展字段是否已迁移，兼容数据库先于代码升级或代码先于数据库升级。 -->
+    <select id="countLedgerColumns" resultType="java.lang.Integer">
+        SELECT COUNT(*)
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = 'ct_gm'
+          AND TABLE_NAME = 't_fin_flow'
+          AND COLUMN_NAME IN ('flow_category','tax_rate','tax_amount','salesman_id','salesman_name')
+    </select>
+
+    <!-- 自动生成应收应付时写入流水；扩展列不存在时自动走旧字段。 -->
+    <insert id="insertLedgerFlow" useGeneratedKeys="true" keyProperty="flow.id">
+        INSERT INTO ct_gm.t_fin_flow (
+            dept_id, flow_no, business_key, flow_type,
+            <if test="withLedgerFields">flow_category,</if>
+            partner_type, partner_id, partner_name, source_type, source_id, source_no,
+            biz_date, due_date, amount,
+            <if test="withLedgerFields">tax_rate, tax_amount,</if>
+            settled_amount, settle_status, source_flow_id, fin_settle_id, fin_plan_id,
+            account_id, pay_method, invoice_no, operator_id,
+            <if test="withLedgerFields">salesman_id, salesman_name,</if>
+            invoiced_amount, credit_days, status, remark
+        ) VALUES (
+            #{flow.deptId}, #{flow.flowNo}, #{flow.businessKey}, #{flow.flowType},
+            <if test="withLedgerFields">#{flow.flowCategory},</if>
+            #{flow.partnerType}, #{flow.partnerId}, #{flow.partnerName}, #{flow.sourceType},
+            #{flow.sourceId}, #{flow.sourceNo}, #{flow.bizDate}, #{flow.dueDate}, #{flow.amount},
+            <if test="withLedgerFields">#{flow.taxRate}, #{flow.taxAmount},</if>
+            #{flow.settledAmount}, #{flow.settleStatus}, #{flow.sourceFlowId}, #{flow.finSettleId},
+            #{flow.finPlanId}, #{flow.accountId}, #{flow.payMethod}, #{flow.invoiceNo},
+            #{flow.operatorId},
+            <if test="withLedgerFields">#{flow.salesmanId}, #{flow.salesmanName},</if>
+            #{flow.invoicedAmount}, #{flow.creditDays}, #{flow.status}, #{flow.remark}
+        )
+    </insert>
 </mapper>

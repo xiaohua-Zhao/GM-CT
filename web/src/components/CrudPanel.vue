@@ -13,7 +13,7 @@
           :plain="btn.plain === true"
           @click="toolbarHandlers[btn.key] && toolbarHandlers[btn.key]()"
         >{{ btn.text }}</el-button>
-        <el-button v-if="canAction(PERMISSION_ACTION.ADD)" type="primary" @click="openCreate">
+        <el-button v-if="!config.hideAdd && canAction(PERMISSION_ACTION.ADD)" type="primary" @click="openCreate">
           <el-icon><Plus /></el-icon>
           {{ createButtonLabel }}
         </el-button>
@@ -28,6 +28,28 @@
         :placeholder="'搜索' + config.title"
         @keyup.enter="search"
       />
+      <template v-for="field in config.filters || []" :key="field.prop">
+        <el-select
+          v-if="field.type === 'select'"
+          v-model="filterValues[field.prop]"
+          class="ledger-filter"
+          clearable
+          :placeholder="field.label"
+        >
+          <el-option
+            v-for="option in resolveOptions(field)"
+            :key="option.value"
+            :label="option.label"
+            :value="option.value"
+          />
+        </el-select>
+        <el-switch
+          v-else-if="field.type === 'switch'"
+          v-model="filterValues[field.prop]"
+          :active-text="field.label"
+          class="ledger-switch"
+        />
+      </template>
       <el-button type="primary" plain @click="search">查询</el-button>
       <el-button @click="resetSearch">重置</el-button>
       <div class="table-toolbar-actions">
@@ -35,7 +57,46 @@
       </div>
     </div>
 
-    <el-table v-loading="loading" :data="rows" row-key="id" border empty-text="暂无数据，点击右上角新增" :row-class-name="rowClassName">
+    <div v-if="config.summaryApi" v-loading="summaryLoading" class="ledger-summary">
+      <div class="ledger-summary-item">
+        <span>合计</span>
+        <strong>{{ formatMoney(summary?.amountTotal) }}</strong>
+      </div>
+      <div class="ledger-summary-item">
+        <span>已收付</span>
+        <strong>{{ formatMoney(summary?.settledTotal) }}</strong>
+      </div>
+      <div class="ledger-summary-item">
+        <span>未收付</span>
+        <strong>{{ formatMoney(summary?.balanceTotal) }}</strong>
+      </div>
+      <div class="ledger-summary-item ledger-summary-overdue">
+        <span>逾期 {{ summary?.overdueCount || 0 }} 笔</span>
+        <strong>{{ formatMoney(summary?.overdueTotal) }}</strong>
+      </div>
+    </div>
+
+    <div v-if="isWageReportPanel" v-loading="wageSummaryLoading" class="ledger-summary">
+      <div class="ledger-summary-item">
+        <span>报工条数</span>
+        <strong>{{ wageSummary.count || 0 }}</strong>
+      </div>
+      <div class="ledger-summary-item">
+        <span>合计件数</span>
+        <strong>{{ numberText(wageSummary.qty) }}</strong>
+      </div>
+      <div class="ledger-summary-item">
+        <span>合计工资</span>
+        <strong>{{ formatMoney(wageSummary.amount) }}</strong>
+      </div>
+      <div class="ledger-summary-item ledger-summary-overdue">
+        <span>涉及小组 {{ (wageSummary.depts || []).length }} 个</span>
+        <strong>{{ (wageSummary.depts || []).map(d => d.deptName + ' ' + formatMoney(d.amount)).join(' · ') || '—' }}</strong>
+      </div>
+    </div>
+
+    <el-table v-loading="loading" :data="rows" row-key="id" border :empty-text="config.emptyText || '暂无数据，点击右上角新增'" :row-class-name="rowClassName" @selection-change="onRowSelectionChange">
+      <el-table-column v-if="config.selectable" type="selection" width="46" :selectable="rowSelectable" />
       <el-table-column
         v-for="column in config.columns"
         :key="column.prop"
@@ -74,7 +135,7 @@
         </template>
       </el-table-column>
 
-      <el-table-column label="操作" fixed="right" :width="operationWidth" align="center">
+      <el-table-column v-if="!config.hideOperation" label="操作" fixed="right" :width="operationWidth" align="center">
         <template #default="{ row }">
           <el-button
             v-for="action in rowActions(row)"
@@ -98,6 +159,27 @@
       @current-change="load"
       @size-change="search"
     />
+
+    <el-dialog v-model="orderBillVisible" title="按订单生成工资单" width="540px" destroy-on-close>
+      <el-alert type="info" :closable="false" show-icon class="order-bill-tip"
+                title="只汇总该订单下「已确认」的报工，每人生成一张工资单（草稿），生成后这些报工记为已结算，不会重复计算。" />
+      <el-form label-width="80px" style="margin-top: 12px">
+        <el-form-item label="订单" required>
+          <el-select v-model="orderBillForm.orderId" filterable placeholder="选择已完工的订单" style="width: 100%">
+            <el-option v-for="order in finishedOrders" :key="order.id"
+                       :label="(order.orderNo || '') + (order.orderName ? ' · ' + order.orderName : '')"
+                       :value="order.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="orderBillForm.remark" placeholder="选填" maxlength="100" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="orderBillVisible = false">取消</el-button>
+        <el-button type="primary" :loading="orderBillLoading" @click="doGenerateBillsByOrder">生成工资单</el-button>
+      </template>
+    </el-dialog>
   </section>
 
   <el-dialog
@@ -306,7 +388,10 @@ import { Plus } from '@element-plus/icons-vue'
 import { createOne, deleteOne, getPage, updateOne } from '../api/crud'
 import http from '../api/http'
 import { confirmPickBatch, getMaterialReqs, pickupTask, startTask, finishTask } from '../api/productionPlans'
-import { generateWageBills } from '../api/wageReports'
+import {
+  confirmReports, generateBillsByOrder, generateWageBills, getReportSummary,
+  rejectReports, revokeConfirmReports, submitBillsToFinance
+} from '../api/wageReports'
 import { copyStyles as copyStyleApi } from '../api/styles'
 import { resolveOptions, loadOptions, enumOptions, dictOptions } from '../utils/options'
 // 状态颜色统一由 flowRules 维护，页面不再各自维护状态色表。
@@ -320,7 +405,7 @@ import StaffRoleDialog from './StaffRoleDialog.vue'
 import BankAccountEditor from './BankAccountEditor.vue'
 import { hasPermission } from '../utils/auth'
 import { permissionResource } from '../utils/permissions'
-import { FIN_FLOW_STATUS, FIN_FLOW_TYPE, PERMISSION_ACTION } from '../constants/business'
+import { FIN_FLOW_STATUS, FIN_FLOW_TYPE, ORDER_STATUS, PERMISSION_ACTION } from '../constants/business'
 
 const props = defineProps({
   config: { type: Object, required: true }
@@ -341,6 +426,9 @@ const current = ref(1)
 const size = ref(10)
 const keyword = ref('')
 const loading = ref(false)
+const filterValues = reactive({})
+const summary = ref(null)
+const summaryLoading = ref(false)
 const saving = ref(false)
 const lookupLoading = ref(false)
 const dialogVisible = ref(false)
@@ -413,8 +501,154 @@ const createButtonLabel = computed(() => props.config.createLabel || '新增' + 
 const operationWidth = computed(() => props.config.operationWidth
   ?? (props.config.detailPath ? 165 : (isStageTaskPanel.value ? 400 : 135)))
 
+// ===== 报工流水确认 / 工资单按订单生成 =====
+const isWageReportPanel = computed(() => props.config.key === 'wage-reports')
+const isWageBillPanel = computed(() => props.config.key === 'wage-bills')
+const selectedRows = ref([])
+const wageSummary = reactive({ count: 0, qty: 0, amount: 0, depts: [] })
+const wageSummaryLoading = ref(false)
+const orderBillVisible = ref(false)
+const orderBillLoading = ref(false)
+const finishedOrders = ref([])
+const orderBillForm = reactive({ orderId: null, remark: '' })
+
+// 多选行：工资单只允许勾选草稿单，避免把已提交财务的单据重复打包。
+function rowSelectable(row) {
+  if (isWageBillPanel.value) return Number(row.status) === 1
+  return true
+}
+
+function onRowSelectionChange(rows) {
+  selectedRows.value = rows
+}
+
+// 报工流水汇总：按当前筛选和登录人数据范围统计条数、件数与工资。
+async function loadWageSummary() {
+  if (!isWageReportPanel.value) return
+  wageSummaryLoading.value = true
+  try {
+    const params = { ...filterValues }
+    if (keyword.value) params.keyword = keyword.value
+    const response = await getReportSummary(params)
+    if (response.data?.code === 0) Object.assign(wageSummary, response.data.data || {})
+  } catch {
+    // 汇总失败不阻断列表展示
+  } finally {
+    wageSummaryLoading.value = false
+  }
+}
+
+// 确认报工：组长或生产部负责人把「待确认」转为「已确认」，同时推进工序进度。
+async function confirmReport(row) {
+  await runReportAction(confirmReports, [row.id], '确认该条报工？确认后计入工序进度并进入工资汇总池。')
+}
+
+// 退回报工：必须填原因，退回后余量释放、工人可修改重报。
+async function rejectReport(row) {
+  let reason = ''
+  try {
+    const result = await ElMessageBox.prompt('请填写退回原因（工人会看到）', '退回报工', {
+      inputPlaceholder: '例如：件数与实际不符，请核对后重报',
+      inputValidator: value => (value && value.trim() ? true : '退回原因不能为空'),
+      confirmButtonText: '确认退回'
+    })
+    reason = String(result.value || '').trim()
+  } catch { return }
+  await runReportAction(rejectReports, [row.id], null, reason)
+}
+
+// 撤销确认：已确认且未结算的报工回退为待确认，同时回退进度。
+async function revokeConfirmReport(row) {
+  await runReportAction(revokeConfirmReports, [row.id], '撤销确认后该条报工回到「待确认」，进度同步回退。确定撤销？')
+}
+
+// 批量确认：勾选多条待确认报工一次确认。
+async function batchConfirmReports() {
+  const ids = selectedRows.value.filter(row => Number(row.status) === 1).map(row => row.id)
+  if (!ids.length) {
+    ElMessage.warning('请先勾选「待确认」的报工记录')
+    return
+  }
+  await runReportAction(confirmReports, ids, `确认选中的 ${ids.length} 条报工？`)
+}
+
+async function runReportAction(api, reportIds, confirmText, reason) {
+  if (confirmText) {
+    try {
+      await ElMessageBox.confirm(confirmText, '报工确认', { type: 'warning' })
+    } catch { return }
+  }
+  try {
+    const response = await api({ reportIds, reason: reason || null })
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '操作失败')
+    ElMessage.success(response.data?.message || '操作成功')
+    await load()
+    await loadWageSummary()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '操作失败')
+  }
+}
+
+// 打开「按订单生成工资单」对话框，只列已完工订单。
+async function openGenerateBillsByOrder() {
+  orderBillForm.orderId = null
+  orderBillForm.remark = ''
+  try {
+    const orders = await loadLookupData('orders')
+    finishedOrders.value = (orders || []).filter(order =>
+      [ORDER_STATUS.PRODUCTION_COMPLETED, ORDER_STATUS.CLOSED].includes(Number(order.status)))
+  } catch {
+    finishedOrders.value = []
+  }
+  orderBillVisible.value = true
+}
+
+async function doGenerateBillsByOrder() {
+  if (!orderBillForm.orderId) {
+    ElMessage.warning('请选择要结算的订单')
+    return
+  }
+  orderBillLoading.value = true
+  try {
+    const response = await generateBillsByOrder({ orderId: orderBillForm.orderId, remark: orderBillForm.remark })
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '生成失败')
+    const data = response.data.data || {}
+    ElMessage.success(`已生成 ${data.staffCount || 0} 张工资单，合计 ${formatMoney(data.amountTotal)} 元`)
+    orderBillVisible.value = false
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '生成工资单失败')
+  } finally {
+    orderBillLoading.value = false
+  }
+}
+
+// 把勾选的草稿工资单打包提交财务申请工资。
+async function submitSelectedBills() {
+  const ids = selectedRows.value.map(row => row.id)
+  if (!ids.length) {
+    ElMessage.warning('请先勾选要提交财务的工资单')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(`将选中的 ${ids.length} 张工资单打包提交财务申请发放？`, '提交财务', { type: 'warning' })
+  } catch { return }
+  try {
+    const response = await submitBillsToFinance({ billIds: ids })
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '提交失败')
+    const data = response.data.data || {}
+    ElMessage.success(`已提交财务：批次 ${data.batchNo || ''}，${data.staffCount || 0} 人，合计 ${formatMoney(data.totalAmount)} 元`)
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '提交财务失败')
+  }
+}
+
 // ===== 操作列：每条记录能做什么，由模块配置 + flowRules 决定，不再按模块 key 写分支 =====
 // 扩展模块时只需在配置里加 rowActions: [{ key, text, btn }] 并在下方 rowHandlers 注册处理函数。
+// rowActionPermission 为 approve 时，操作按钮改由审批权限控制（如报工的确认/退回）。
+const rowActionPermission = computed(() =>
+  props.config.rowActionPermission === 'approve' ? PERMISSION_ACTION.APPROVE : PERMISSION_ACTION.EDIT)
 function rowActions(row) {
   const list = []
   if (props.config.detailPath) list.push({ key: 'detail', text: '查看详情', btn: 'primary' })
@@ -423,7 +657,7 @@ function rowActions(row) {
   if (props.config.key === 'finance-flows' && canAction(PERMISSION_ACTION.APPROVE) && Number(row.status) === FIN_FLOW_STATUS.WAIT_AUDIT && [FIN_FLOW_TYPE.RECEIPT, FIN_FLOW_TYPE.PAYMENT].includes(Number(row.flowType))) {
     list.push({ key: 'confirmFinanceFlow', text: '确认核销', btn: 'success' })
   }
-  for (const action of (canAction(PERMISSION_ACTION.EDIT) ? props.config.rowActions || [] : [])) {
+  for (const action of (canAction(rowActionPermission.value) ? props.config.rowActions || [] : [])) {
     if (action.visible && !action.visible(row)) continue
     list.push({ key: action.key, text: typeof action.text === 'function' ? action.text(row) : action.text, btn: action.btn || 'primary' })
   }
@@ -443,6 +677,9 @@ const rowHandlers = {
   roles: openStaffRoles,
   resetPassword,
   confirmFinanceFlow: row => confirmFinanceFlow(row),
+  confirmReport: row => confirmReport(row),
+  rejectReport: row => rejectReport(row),
+  revokeConfirmReport: row => revokeConfirmReport(row),
   material: openMaterialPanel,
   pickup: row => changeTaskStatus(row, 'pickup'),
   start: row => changeTaskStatus(row, 'start'),
@@ -455,7 +692,10 @@ const rowHandlers = {
 
 // 顶部工具条按钮同样走配置：模块在配置里声明 toolbarActions，这里只登记处理函数。
 const toolbarHandlers = {
-  generateWageBillsByMonth
+  generateWageBillsByMonth,
+  batchConfirmReports,
+  generateWageBillsByOrder: openGenerateBillsByOrder,
+  submitWageBillsToFinance: submitSelectedBills
 }
 
 // 管理员为员工设置新的临时密码。
@@ -685,20 +925,56 @@ async function loadReferences() {
   lookupLoading.value = false
 }
 
-// 按当前分页和关键字加载模块列表数据。
+// 初始化模块自定义筛选条件，未配置筛选字段时保持空对象。
+function initFilterValues() {
+  Object.keys(filterValues).forEach(key => delete filterValues[key])
+  for (const field of props.config.filters || []) {
+    filterValues[field.prop] = field.type === 'switch' ? false : ''
+  }
+}
+
+// 组装分页和汇总共用的查询参数。
+function queryParams(withPaging = true) {
+  const params = {
+    keyword: keyword.value,
+    ...(props.config.fixedFilters || {}),
+    ...filterValues
+  }
+  if (withPaging) {
+    params.current = current.value
+    params.size = size.value
+  }
+  return params
+}
+
+// 加载应收应付汇总条，接口失败不阻断列表展示。
+async function loadSummary() {
+  if (!props.config.summaryApi) return
+  summaryLoading.value = true
+  try {
+    const response = await http.get(props.config.summaryApi, { params: queryParams(false) })
+    const payload = response.data
+    if (payload?.code !== 0) throw new Error(payload?.message || '汇总查询失败')
+    summary.value = payload?.data || null
+  } catch (error) {
+    summary.value = null
+    ElMessage.error(error?.response?.data?.message || error.message || '汇总查询失败')
+  } finally {
+    summaryLoading.value = false
+  }
+}
+
+// 按当前分页、关键字和筛选条件加载模块列表数据。
 async function load() {
   loading.value = true
   try {
-    const response = await getPage(props.config.api, {
-      current: current.value,
-      size: size.value,
-      keyword: keyword.value,
-      ...(props.config.fixedFilters || {})
-    })
+    const response = await getPage(props.config.api, queryParams(true))
     const payload = response.data
     if (payload?.code !== 0) throw new Error(payload?.message || '查询失败')
     rows.value = payload?.data?.records || []
     total.value = payload?.data?.total || 0
+    await loadSummary()
+    await loadWageSummary()
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || error.message || '查询失败')
   } finally {
@@ -715,6 +991,7 @@ function search() {
 function resetSearch() {
   keyword.value = ''
   current.value = 1
+  initFilterValues()
   load()
 }
 // 多选字段在库里以逗号分隔字符串存储，回填时拆成数组供 el-select multiple 使用。
@@ -999,6 +1276,44 @@ async function generateWageBillsByMonth() {
 }
 
 onMounted(async () => {
+  initFilterValues()
   await Promise.all([loadReferences(), load()])
 })
 </script>
+
+<style scoped>
+.ledger-filter {
+  width: 140px;
+}
+
+.ledger-switch {
+  margin-left: 4px;
+}
+
+.ledger-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  margin: 4px 0 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+}
+
+.ledger-summary-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--el-text-color-secondary);
+}
+
+.ledger-summary-item strong {
+  color: var(--el-text-color-primary);
+  font-size: 16px;
+}
+
+.ledger-summary-overdue strong {
+  color: var(--el-color-danger);
+}
+</style>

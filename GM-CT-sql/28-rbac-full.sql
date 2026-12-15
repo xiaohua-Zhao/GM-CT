@@ -28,6 +28,8 @@ VALUES
 ('base.style-material','款式用料','基础资料','/basic?tab=style-materials',1,NULL,0,'Grid',172,1,'款式BOM用料',NOW(),NOW(),0),
 ('base.attachment','附件管理','基础资料','/basic?tab=attachments',1,NULL,0,'Files',173,1,'通用附件台账',NOW(),NOW(),0),
 ('base.code-rule','编码规则','基础资料','/basic?tab=code-rules',1,NULL,0,'Tickets',174,1,'业务编码规则',NOW(),NOW(),0),
+('fin.receivable','应收管理','finance','/finance?tab=finance-receivables',1,NULL,0,'CreditCard',224,1,'应收账龄与收款进度',NOW(),NOW(),0),
+('fin.payable','应付管理','finance','/finance?tab=finance-payables',1,NULL,0,'Document',225,1,'应付账龄与付款进度',NOW(),NOW(),0),
 ('biz.order','订单管理','order','/orders',1,NULL,1,'Document',190,1,'货物订单主流程',NOW(),NOW(),0),
 ('biz.purchase','采购管理','purchase','/purchases',1,NULL,1,'Goods',260,1,'采购订单与付款计划',NOW(),NOW(),0),
 ('biz.purchase-receipt','采购入库','purchase','/purchases?tab=purchase-receipts',1,NULL,0,'Box',261,1,'采购到货、入库和应付生成',NOW(),NOW(),0),
@@ -99,6 +101,7 @@ FROM (
   UNION ALL SELECT 'QC','prod.packing',0 UNION ALL SELECT 'QC','prod.qc',1
 
   UNION ALL SELECT 'FIN','fin.settle',1 UNION ALL SELECT 'FIN','fin.flow',1
+  UNION ALL SELECT 'FIN','fin.receivable',0 UNION ALL SELECT 'FIN','fin.payable',0
   UNION ALL SELECT 'FIN','fin.plan',1 UNION ALL SELECT 'FIN','fin.invoice',1
   UNION ALL SELECT 'FIN','wage.bill',1 UNION ALL SELECT 'FIN','wage.batch',1
   UNION ALL SELECT 'FIN','wage.payment',1 UNION ALL SELECT 'FIN','biz.order',0
@@ -110,8 +113,10 @@ FROM (
   UNION ALL SELECT 'LABOR','wage.payment',1 UNION ALL SELECT 'LABOR','system.employee',0
 
   UNION ALL SELECT 'BANK_CASHIER','fin.flow',1 UNION ALL SELECT 'BANK_CASHIER','fin.plan',1
+  UNION ALL SELECT 'BANK_CASHIER','fin.receivable',0 UNION ALL SELECT 'BANK_CASHIER','fin.payable',0
   UNION ALL SELECT 'BANK_CASHIER','fin.settle',0 UNION ALL SELECT 'BANK_CASHIER','fin.invoice',0
   UNION ALL SELECT 'CASH_CASHIER','fin.flow',1 UNION ALL SELECT 'CASH_CASHIER','fin.plan',1
+  UNION ALL SELECT 'CASH_CASHIER','fin.receivable',0 UNION ALL SELECT 'CASH_CASHIER','fin.payable',0
   UNION ALL SELECT 'CASH_CASHIER','fin.settle',0 UNION ALL SELECT 'CASH_CASHIER','fin.invoice',0
 
   UNION ALL SELECT 'EQUIPMENT','dv.device',1 UNION ALL SELECT 'EQUIPMENT','dv.device-log',1

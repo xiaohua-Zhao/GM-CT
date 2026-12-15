@@ -81,7 +81,7 @@ router.beforeEach(to => {
 })
 
 router.afterEach(to => {
-  document.title = to.meta.title ? to.meta.title + ' · 成泰服装管理系统' : '成泰服装管理系统'
+  document.title = to.meta.title ? to.meta.title + ' · 成泰服饰管理系统' : '成泰服饰管理系统'
 })
 
 export default router

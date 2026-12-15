@@ -34,3 +34,4 @@ export const PROCESS_STAGE = Object.freeze({ CUTTING: 1, SEWING: 2, THREAD: 3, I
 export const PAYMENT_STATUS = Object.freeze({ UNPAID: 0, PARTIAL: 1, SETTLED: 2, OVERDUE: 3 })
 export const FIN_FLOW_TYPE = Object.freeze({ RECEIVABLE: 1, PAYABLE: 2, RECEIPT: 3, PAYMENT: 4, EXPENSE: 5, OTHER_INCOME: 6 })
 export const FIN_FLOW_STATUS = Object.freeze({ WAIT_AUDIT: 1, AUDITED: 2, VOID: 3 })
+export const FIN_FLOW_SETTLE_STATUS = Object.freeze({ UNSETTLED: 0, PART: 1, SETTLED: 2, OVERDUE: 3 })

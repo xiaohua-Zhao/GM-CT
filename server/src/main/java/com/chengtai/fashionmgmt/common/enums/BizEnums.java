@@ -559,6 +559,42 @@ public final class BizEnums {
         }
     }
 
+    /** 应收应付流水结清状态。 */
+    public enum FinFlowSettleStatus implements CodeEnum {
+        UNSETTLED(0, "未结"),
+        PART(1, "部分结清"),
+        SETTLED(2, "已结清"),
+        OVERDUE(3, "逾期");
+
+        private final int value;
+        private final String text;
+
+        FinFlowSettleStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
+
     /** 资金流水审核状态。 */
     public enum FinFlowStatus implements CodeEnum {
         WAIT_AUDIT(1, "待审"),
@@ -849,10 +885,10 @@ public final class BizEnums {
 
     /** 计件报工批次状态。 */
     public enum PieceReportStatus implements CodeEnum {
-        WAIT_AUDIT(1, "待审批"),
-        AUDITED(2, "已审批"),
+        WAIT_AUDIT(1, "待确认"),
+        AUDITED(2, "已确认"),
         SETTLED(3, "已结算"),
-        REJECTED(4, "驳回");
+        REJECTED(4, "已退回");
 
         private final int value;
         private final String text;

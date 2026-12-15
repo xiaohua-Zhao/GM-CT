@@ -1,5 +1,11 @@
 # 测试分支配置：本地开发或测试服务器
 spring:
+  # IDE 直接启动时不会执行 start.sh，这里显式加载被 Git 忽略的本地 dev 环境文件。
+  # [.properties] 让 Spring Boot 按 key=value 格式解析该文件；从项目根目录和 server 目录启动都可兼容。
+  config:
+    import:
+      - optional:file:./deploy/.env.dev.local[.properties]
+      - optional:file:../deploy/.env.dev.local[.properties]
   datasource:
     url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:ct_gm}?useUnicode=true&characterEncoding=utf-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: ${DB_USERNAME:root}

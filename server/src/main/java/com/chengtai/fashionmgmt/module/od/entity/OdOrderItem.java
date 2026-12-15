@@ -1,6 +1,7 @@
 package com.chengtai.fashionmgmt.module.od.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.chengtai.fashionmgmt.common.BaseEntity;
@@ -30,11 +31,17 @@ public class OdOrderItem extends BaseEntity {
     private BigDecimal amount; // 金额
     private BigDecimal taxRate; // 税率
     private String deliveryDatePlan; // 预计交付日期
+    @TableField("delivery_date_1")
     private String deliveryDate1; // 一交期日期
+    @TableField("delivery_qty_1")
     private BigDecimal deliveryQty1; // 一交期数量
+    @TableField("delivery_date_2")
     private String deliveryDate2; // 二交期日期
+    @TableField("delivery_qty_2")
     private BigDecimal deliveryQty2; // 二交期数量
+    @TableField("delivery_date_3")
     private String deliveryDate3; // 三交期日期
+    @TableField("delivery_qty_3")
     private BigDecimal deliveryQty3; // 三交期数量
     private BigDecimal qtyShipped; // 已发数量
     private String techDesc; // 工艺要求

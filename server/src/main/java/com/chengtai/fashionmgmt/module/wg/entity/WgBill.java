@@ -19,6 +19,9 @@ public class WgBill extends LogicEntity {
     private Long deptId; // 归属部门
     private String billNo; // 工资单号
     private String period; // 工资月份
+    private Integer billType; // 单据类型 1 月度结算 2 订单结算
+    private Long orderId; // 关联订单，billType=2 时必填
+    private String bizKey; // 业务唯一键：月度 M|yyyy-MM|staffId；订单 O|orderId|staffId
     private Long staffId; // 员工
     private Integer staffCategory; // 人员类别
     private Integer wageType; // 计薪方式

@@ -6,7 +6,7 @@
       <div class="topbar-brand">
         <img :src="logoIcon" alt="成泰" class="topbar-logo" />
         <div class="topbar-title">
-          <strong>成泰服装管理系统</strong>
+          <strong>成泰服饰管理系统</strong>
           <span>CHENGTAI GARMENT MANAGEMENT</span>
         </div>
       </div>
@@ -38,7 +38,7 @@
           </div>
         </nav>
         <div class="sidebar-footer">
-          <strong>成泰服装管理系统</strong>
+          <strong>成泰服饰管理系统</strong>
           <span>基础资料与组织权限</span>
         </div>
       </aside>

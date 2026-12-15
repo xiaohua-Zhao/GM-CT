@@ -264,6 +264,7 @@ CREATE TABLE `t_fin_flow` (
   `flow_no` varchar(30) NOT NULL COMMENT '流水单号 如 FF20261119001；应收应付与收付款各自独立单号',
   `business_key` varchar(100) DEFAULT NULL COMMENT '业务幂等键，防止同一业务重复入账',
   `flow_type` tinyint(4) NOT NULL DEFAULT '1' COMMENT '流水类型 1 应收 2 应付 3 收款 4 付款 5 费用支出 6 其他收入；1/3/6 为进，2/4/5 为出。生成时点：应收=发货签收或销售出库时、应付=采购入库验收时/委外回货时/工资单审批通过时，系统生成的直接 status=2 已审',
+  `flow_category` tinyint(4) NOT NULL DEFAULT '0' COMMENT '往来类别 应收:1货款 2加工费 3其他收入；应付:1面料 2辅料 3委外加工 4工资 5费用 6其他',
   `partner_type` tinyint(4) NOT NULL DEFAULT '1' COMMENT '往来对象类型 1 客户单位 2 供应商 3 员工 4 其他',
   `partner_id` bigint(20) NOT NULL COMMENT '往来对象ID 按 partner_type 指向 t_sys_unit / t_sys_supplier / t_ct_staff',
   `partner_name` varchar(80) DEFAULT NULL COMMENT '往来对象名称 快照，便于对账与打印',
@@ -272,7 +273,9 @@ CREATE TABLE `t_fin_flow` (
   `source_no` varchar(30) DEFAULT NULL COMMENT '来源单号 冗余单号，列表直接显示不联查',
   `biz_date` date NOT NULL COMMENT '业务发生日 应收应付取单据日期，收付款取实际收付日',
   `due_date` date DEFAULT NULL COMMENT '到期日 应收应付必填，用于逾期提醒与账龄',
-  `amount` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '发生金额 应收应付为应收应付额，收付款为实收实付额',
+  `amount` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '发生金额 应收应付为未税应收应付额，收付款为实收实付额',
+  `tax_rate` decimal(5,4) NOT NULL DEFAULT '0.0000' COMMENT '税率 0.13=13%，按未税金额计算税额',
+  `tax_amount` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '税额，不含税金额=amount，价税合计=amount+tax_amount',
   `settled_amount` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '已核销金额 由收付款行累计回写，禁手填',
   `settle_status` tinyint(4) NOT NULL DEFAULT '0' COMMENT '结清状态 0 未结 1 部分结清 2 已结清 3 逾期；应收应付专用',
   `source_flow_id` bigint(20) DEFAULT NULL COMMENT '核销对象ID 收付款行指向被核销的应收/应付行；一笔收付款可拆多行分别核销',
@@ -282,6 +285,8 @@ CREATE TABLE `t_fin_flow` (
   `pay_method` tinyint(4) NOT NULL DEFAULT '1' COMMENT '收付方式 1 银行转账 2 现金 3 微信/支付宝 4 承兑 5 其他',
   `invoice_no` varchar(40) DEFAULT NULL COMMENT '发票号 冗余票号，正式发票信息在 t_fin_invoice',
   `operator_id` bigint(20) DEFAULT NULL COMMENT '经办人 关联 t_ct_staff，谁去收的钱/付的钱',
+  `salesman_id` bigint(20) DEFAULT NULL COMMENT '业务员/采购员 关联 t_ct_staff',
+  `salesman_name` varchar(40) DEFAULT NULL COMMENT '业务员/采购员姓名快照',
   `status` tinyint(4) NOT NULL DEFAULT '1' COMMENT '审核状态 1 待审 2 已审 3 作废；已审才参与账龄与合计',
   `remark` varchar(200) DEFAULT NULL COMMENT '备注 定金、差额、折扣说明',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间 审计字段，全表统一',
@@ -296,7 +301,11 @@ CREATE TABLE `t_fin_flow` (
   KEY `idx_partner` (`partner_type`,`partner_id`),
   KEY `idx_source` (`source_type`,`source_id`),
   KEY `idx_settle_flow` (`fin_settle_id`,`flow_type`),
-  KEY `idx_kill` (`source_flow_id`)
+  KEY `idx_kill` (`source_flow_id`),
+  KEY `idx_fin_flow_ledger` (`flow_type`,`status`,`biz_date`),
+  KEY `idx_fin_flow_due` (`flow_type`,`status`,`settle_status`,`due_date`),
+  KEY `idx_fin_flow_category` (`flow_type`,`flow_category`,`status`),
+  KEY `idx_fin_flow_salesman` (`salesman_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='财务流水表（应收/应付/收付款）';
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
