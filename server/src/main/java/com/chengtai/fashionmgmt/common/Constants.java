@@ -35,6 +35,8 @@ public final class Constants {
     /** 内置角色编码。 */
     public static final class RoleCode {
         public static final String ADMIN = "ADMIN";
+        public static final String BOSS = "BOSS";
+        public static final String FINANCE_MANAGER = "FIN_MANAGER";
 
         private RoleCode() {
         }
@@ -54,6 +56,7 @@ public final class Constants {
     /** 通用业务类型/附件类型。 */
     public static final class BizType {
         public static final String SAMPLE = "sample";
+        public static final String REIMBURSE = "reimburse";
 
         private BizType() {
         }
@@ -62,6 +65,7 @@ public final class Constants {
     /** 附件分类名称。 */
     public static final class AttachmentCategory {
         public static final String SAMPLE = "样衣附件";
+        public static final String REIMBURSE = "报销发票/账单";
 
         private AttachmentCategory() {
         }
@@ -73,6 +77,14 @@ public final class Constants {
         public static final String EMPTY_TEXT = "";
 
         private DefaultValue() {
+        }
+    }
+
+    /** 资金流水来源类型，和 t_fin_flow.source_type 保持一致。 */
+    public static final class FlowSourceType {
+        public static final int REIMBURSE = 8;
+
+        private FlowSourceType() {
         }
     }
 

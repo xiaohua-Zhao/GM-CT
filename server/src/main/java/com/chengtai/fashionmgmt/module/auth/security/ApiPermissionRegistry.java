@@ -16,7 +16,7 @@ public class ApiPermissionRegistry {
     );
     private static final Set<String> APPROVE_SUFFIXES = Set.of(
             "audit", "review", "approve", "confirm", "release", "reject", "close",
-            "pickup", "finish", "sign", "settle", "cancel", "void"
+            "pickup", "finish", "sign", "settle", "cancel", "void", "reimburse"
     );
 
     /** 返回接口所需权限；免权限接口返回 null，未知接口返回显式拒绝资源。 */
@@ -57,6 +57,7 @@ public class ApiPermissionRegistry {
         if (uri.startsWith("/api/qc")) return "/quality";
         if (uri.startsWith("/api/sh")) return "/shipping";
         if (uri.startsWith("/api/ms")) return "/misc";
+        if (uri.startsWith("/api/fin/reimbursements")) return "/finance?tab=finance-reimbursements";
         if (uri.startsWith("/api/fin/receivables")) return "/finance?tab=finance-receivables";
         if (uri.startsWith("/api/fin/payables")) return "/finance?tab=finance-payables";
         if (uri.startsWith("/api/fin/settles")) return "/finance?tab=finance-settles";

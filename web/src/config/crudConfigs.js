@@ -33,6 +33,7 @@ export const crudConfigs = [
       { prop: 'staffCode', label: '工号', width: 110 }, { prop: 'staffName', label: '姓名', width: 110 },
       { prop: 'loginName', label: '登录名', width: 120 }, { prop: 'gender', label: '性别', width: 80, type: 'option', options: 'DICT:GENDER' },
       { prop: 'phone', label: '电话', width: 140 }, { prop: 'deptId', label: '部门ID', width: 90 },
+      { prop: 'supervisorId', label: '上级审核人ID', width: 110 },
       { prop: 'post', label: '岗位', width: 120 }, ...commonColumns
     ],
     fields: [
@@ -42,6 +43,7 @@ export const crudConfigs = [
       { prop: 'gender', label: '性别', type: 'select', options: 'DICT:GENDER' },
       { prop: 'phone', label: '电话', type: 'input' },
       { prop: 'deptId', label: '部门ID', type: 'number' },
+      { prop: 'supervisorId', label: '上级审核人', type: 'number', lookup: 'staffs' },
       { prop: 'post', label: '岗位', type: 'input' },
       { prop: 'status', label: '状态', type: 'select', options: 'ENUM:STAFF_STATUS', default: 1 },
       { prop: 'hireDate', label: '入职日期', type: 'input' },

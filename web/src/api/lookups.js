@@ -44,6 +44,7 @@ export const idLookupMap = {
   parentId: 'depts',
   salesDeptId: 'depts',
   leaderStaffId: 'staffs',
+  supervisorId: 'staffs',
   staffId: 'staffs',
   uploaderId: 'staffs',
   salesmanId: 'staffs',

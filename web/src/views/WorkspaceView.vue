@@ -41,6 +41,7 @@ import CodeRulePanel from '../components/CodeRulePanel.vue'
 import WageReportEntryView from './WageReportEntryView.vue'
 import MyReportView from './MyReportView.vue'
 import PurchaseReceiptView from './PurchaseReceiptView.vue'
+import ReimbursementView from './ReimbursementView.vue'
 import { getWorkspaceConfig, workspaceDefinitions } from '../config/workspaceConfigs'
 import { allowedWorkspaceTabs } from '../utils/permissions'
 
@@ -52,7 +53,8 @@ const props = defineProps({
 const customViews = {
   'wage-my-report': MyReportView,
   'wage-report-entry': WageReportEntryView,
-  'purchase-receipts': PurchaseReceiptView
+  'purchase-receipts': PurchaseReceiptView,
+  'finance-reimbursements': ReimbursementView
 }
 
 const route = useRoute()

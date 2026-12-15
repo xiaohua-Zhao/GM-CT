@@ -1,0 +1,85 @@
+package com.chengtai.fashionmgmt.module.fin.entity;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.chengtai.fashionmgmt.common.LogicEntity;
+import com.chengtai.fashionmgmt.module.sys.entity.SysAttach;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
+/** 报账单实体，对应表 ct_gm.t_fin_reimburse。 */
+@Data
+@EqualsAndHashCode(callSuper = true)
+@TableName("ct_gm.t_fin_reimburse")
+public class FinReimburse extends LogicEntity {
+    @TableId(value = "reimburse_id", type = IdType.AUTO)
+    private Long id;
+
+    private Long deptId;
+    private String reimburseNo;
+    private Integer reimburseType;
+    private BigDecimal amount;
+    private String fillDate;
+    private String item;
+    private String reason;
+    private Long applicantId;
+    private String applicantName;
+    private Long supervisorId;
+    private String supervisorName;
+    private Integer status;
+    private Integer rejectStage;
+    private String rejectReason;
+    private Long rejectBy;
+    private String rejectTime;
+    private String submitTime;
+    private String supervisorAuditTime;
+    private Long financeReviewerId;
+    private String financeReviewerName;
+    private String financeAuditTime;
+    private Long reimbursedBy;
+    private String reimbursedAt;
+    private Integer payMethod;
+    private Long accountId;
+    private Long paymentFlowId;
+    private Integer attachCount;
+    private String remark;
+
+    @TableField(exist = false)
+    private List<FinReimburseRelation> relations = new ArrayList<>();
+
+    @TableField(exist = false)
+    private List<SysAttach> attachments = new ArrayList<>();
+
+    @TableField(exist = false)
+    private List<FinReimburseLog> logs = new ArrayList<>();
+
+    @TableField(exist = false)
+    private String relationSummary;
+
+    @TableField(exist = false)
+    private Boolean canEdit;
+
+    @TableField(exist = false)
+    private Boolean canDelete;
+
+    @TableField(exist = false)
+    private Boolean canSubmit;
+
+    @TableField(exist = false)
+    private Boolean canApprove;
+
+    @TableField(exist = false)
+    private Boolean canReject;
+
+    @TableField(exist = false)
+    private Boolean canReimburse;
+
+    @TableField(exist = false)
+    private Boolean canViewAttachments;
+}

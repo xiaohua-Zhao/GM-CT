@@ -29,6 +29,7 @@ public class CodeTargetRegistry {
             Map.entry("MAT_REQUISITION", new Target("ct_gm.t_pl_material_req", "req_no")),
             Map.entry("FIN_SETTLE", new Target("ct_gm.t_fin_settle", "settle_no")),
             Map.entry("FIN_FLOW", new Target("ct_gm.t_fin_flow", "flow_no")),
+            Map.entry("FIN_REIMBURSE", new Target("ct_gm.t_fin_reimburse", "reimburse_no")),
             Map.entry("PIECE_REPORT", new Target("ct_gm.t_pr_report", "report_no")),
             Map.entry("WAGE_BILL", new Target("ct_gm.t_wg_bill", "bill_no")),
             Map.entry("WAGE_BATCH", new Target("ct_gm.t_wg_payment_batch", "batch_no")),

@@ -20,6 +20,7 @@ public class CtStaff extends BaseEntity {
     private Long deptId; // 部门ID
     private String staffCode; // 工号
     private String staffName; // 姓名
+    private Long supervisorId; // 默认上级审核人
     private String loginName; // 登录名
     @JsonIgnore
     private String passwordHash; // BCrypt 密码密文，禁止接口返回

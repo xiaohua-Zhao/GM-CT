@@ -30,6 +30,7 @@ VALUES
 ('base.code-rule','编码规则','基础资料','/basic?tab=code-rules',1,NULL,0,'Tickets',174,1,'业务编码规则',NOW(),NOW(),0),
 ('fin.receivable','应收管理','finance','/finance?tab=finance-receivables',1,NULL,0,'CreditCard',224,1,'应收账龄与收款进度',NOW(),NOW(),0),
 ('fin.payable','应付管理','finance','/finance?tab=finance-payables',1,NULL,0,'Document',225,1,'应付账龄与付款进度',NOW(),NOW(),0),
+('fin.reimbursement','报账管理','finance','/finance?tab=finance-reimbursements',1,NULL,0,'Tickets',226,1,'报账申请、上级审核、财务终审和付款流水',NOW(),NOW(),0),
 ('biz.order','订单管理','order','/orders',1,NULL,1,'Document',190,1,'货物订单主流程',NOW(),NOW(),0),
 ('biz.purchase','采购管理','purchase','/purchases',1,NULL,1,'Goods',260,1,'采购订单与付款计划',NOW(),NOW(),0),
 ('biz.purchase-receipt','采购入库','purchase','/purchases?tab=purchase-receipts',1,NULL,0,'Box',261,1,'采购到货、入库和应付生成',NOW(),NOW(),0),

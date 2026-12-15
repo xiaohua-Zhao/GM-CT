@@ -129,6 +129,7 @@ CREATE TABLE `t_ct_role` (
 CREATE TABLE `t_ct_staff` (
   `staff_id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
   `dept_id` bigint(20) DEFAULT NULL COMMENT '主部门 关联 t_ct_dept；主部门冗余，列表按部门筛人不用连关系表',
+  `supervisor_id` bigint(20) DEFAULT NULL COMMENT '默认上级审核人 关联 t_ct_staff',
   `staff_code` varchar(20) NOT NULL COMMENT '工号 扫码报工、工牌都用它',
   `staff_name` varchar(30) NOT NULL COMMENT '姓名',
   `login_name` varchar(50) DEFAULT NULL COMMENT '登录名 手机号或工号；无账号时为空',
@@ -149,6 +150,7 @@ CREATE TABLE `t_ct_staff` (
   UNIQUE KEY `uk_staff_code` (`staff_code`),
   UNIQUE KEY `uk_login_name` (`login_name`),
   KEY `idx_dept_id` (`dept_id`),
+  KEY `idx_staff_supervisor` (`supervisor_id`),
   KEY `idx_created_by` (`created_by`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='人员表';
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -268,7 +270,7 @@ CREATE TABLE `t_fin_flow` (
   `partner_type` tinyint(4) NOT NULL DEFAULT '1' COMMENT '往来对象类型 1 客户单位 2 供应商 3 员工 4 其他',
   `partner_id` bigint(20) NOT NULL COMMENT '往来对象ID 按 partner_type 指向 t_sys_unit / t_sys_supplier / t_ct_staff',
   `partner_name` varchar(80) DEFAULT NULL COMMENT '往来对象名称 快照，便于对账与打印',
-  `source_type` tinyint(4) NOT NULL DEFAULT '1' COMMENT '来源单据类型 1 销售订单 2 采购单 3 其他订单 4 委外单 5 工资单 6 手工新增 7 受托加工单',
+  `source_type` tinyint(4) NOT NULL DEFAULT '1' COMMENT '来源单据类型 1 销售订单 2 采购单 3 其他订单 4 委外单 5 工资单 6 手工新增 7 受托加工单 8 报账单',
   `source_id` bigint(20) DEFAULT NULL COMMENT '来源单据ID 按 source_type 指向对应主键',
   `source_no` varchar(30) DEFAULT NULL COMMENT '来源单号 冗余单号，列表直接显示不联查',
   `biz_date` date NOT NULL COMMENT '业务发生日 应收应付取单据日期，收付款取实际收付日',
@@ -307,6 +309,81 @@ CREATE TABLE `t_fin_flow` (
   KEY `idx_fin_flow_category` (`flow_type`,`flow_category`,`status`),
   KEY `idx_fin_flow_salesman` (`salesman_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='财务流水表（应收/应付/收付款）';
+
+CREATE TABLE `t_fin_reimburse` (
+  `reimburse_id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '报账单主键',
+  `dept_id` bigint(20) DEFAULT NULL COMMENT '归属部门',
+  `reimburse_no` varchar(30) NOT NULL COMMENT '报账单号',
+  `reimburse_type` tinyint(4) NOT NULL DEFAULT '1' COMMENT '报销类型，取 DICT:REIMBURSE_TYPE',
+  `amount` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '报销金额',
+  `fill_date` date NOT NULL COMMENT '填写日期',
+  `item` varchar(200) NOT NULL COMMENT '报销事项',
+  `reason` varchar(1000) NOT NULL COMMENT '报销事由',
+  `applicant_id` bigint(20) NOT NULL COMMENT '报账人，关联 t_ct_staff',
+  `applicant_name` varchar(40) NOT NULL COMMENT '报账人姓名快照',
+  `supervisor_id` bigint(20) NOT NULL COMMENT '上级审核人',
+  `supervisor_name` varchar(40) NOT NULL COMMENT '上级审核人姓名快照',
+  `status` tinyint(4) NOT NULL DEFAULT '10' COMMENT '10初始 20待上级审核 25已驳回 30待财务审核 40审核通过 50已报销',
+  `reject_stage` tinyint(4) DEFAULT NULL COMMENT '驳回阶段 1上级 2财务',
+  `reject_reason` varchar(500) DEFAULT NULL COMMENT '驳回原因',
+  `reject_by` bigint(20) DEFAULT NULL COMMENT '驳回人',
+  `reject_time` datetime DEFAULT NULL COMMENT '驳回时间',
+  `submit_time` datetime DEFAULT NULL COMMENT '递交时间',
+  `supervisor_audit_time` datetime DEFAULT NULL COMMENT '上级审核时间',
+  `finance_reviewer_id` bigint(20) DEFAULT NULL COMMENT '财务审核人',
+  `finance_reviewer_name` varchar(40) DEFAULT NULL COMMENT '财务审核人姓名快照',
+  `finance_audit_time` datetime DEFAULT NULL COMMENT '财务审核时间',
+  `reimbursed_by` bigint(20) DEFAULT NULL COMMENT '报销确认人',
+  `reimbursed_at` datetime DEFAULT NULL COMMENT '报销确认时间',
+  `pay_method` tinyint(4) DEFAULT '5' COMMENT '付款方式',
+  `account_id` bigint(20) DEFAULT NULL COMMENT '付款账户',
+  `payment_flow_id` bigint(20) DEFAULT NULL COMMENT '生成的付款流水ID',
+  `attach_count` int(11) NOT NULL DEFAULT '0' COMMENT '附件数量',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `created_by` bigint(20) DEFAULT NULL,
+  `is_del` tinyint(4) NOT NULL DEFAULT '0',
+  PRIMARY KEY (`reimburse_id`),
+  UNIQUE KEY `uk_reimburse_no` (`reimburse_no`),
+  KEY `idx_reimburse_applicant` (`applicant_id`),
+  KEY `idx_reimburse_supervisor` (`supervisor_id`),
+  KEY `idx_reimburse_status` (`status`),
+  KEY `idx_reimburse_finance` (`finance_reviewer_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='报账单表';
+
+CREATE TABLE `t_fin_reimburse_relation` (
+  `relation_id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `reimburse_id` bigint(20) NOT NULL,
+  `related_type` tinyint(4) NOT NULL COMMENT '1订单 2采购单 3其他订单',
+  `related_id` bigint(20) NOT NULL,
+  `related_no` varchar(40) DEFAULT NULL,
+  `related_name` varchar(100) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `created_by` bigint(20) DEFAULT NULL,
+  `is_del` tinyint(4) NOT NULL DEFAULT '0',
+  PRIMARY KEY (`relation_id`),
+  KEY `idx_reimburse_relation` (`reimburse_id`),
+  KEY `idx_reimburse_related` (`related_type`,`related_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='报账关联单据表';
+
+CREATE TABLE `t_fin_reimburse_log` (
+  `log_id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `reimburse_id` bigint(20) NOT NULL,
+  `action_code` varchar(30) NOT NULL,
+  `from_status` tinyint(4) DEFAULT NULL,
+  `to_status` tinyint(4) DEFAULT NULL,
+  `operator_id` bigint(20) DEFAULT NULL,
+  `operator_name` varchar(40) DEFAULT NULL,
+  `operator_role` varchar(20) DEFAULT NULL,
+  `opinion` varchar(500) DEFAULT NULL,
+  `acted_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`log_id`),
+  KEY `idx_reimburse_log` (`reimburse_id`,`acted_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='报账审批历史表';
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;

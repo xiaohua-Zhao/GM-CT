@@ -362,6 +362,7 @@ const columnOverrides = {
     { prop: 'gender', label: '性别', width: 75, type: 'option', options: 'DICT:GENDER' },
     { prop: 'phone', label: '电话', width: 130 },
     { prop: 'deptId', label: '所属部门', width: 130, type: 'lookup', lookup: 'depts' },
+    { prop: 'supervisorId', label: '上级审核人', width: 130, type: 'lookup', lookup: 'staffs' },
     { prop: 'post', label: '岗位', width: 120 },
     { prop: 'roleNames', label: '关联角色', minWidth: 160, type: 'compute', compute: 'staffRoleNames' },
     statusColumn
@@ -569,7 +570,7 @@ const descriptionOverrides = {
 
 const lookupKeys = {
   depts: ['depts', 'staffs', 'staffDepts'],
-  staffs: ['depts', 'roles', 'staffRoles'],
+  staffs: ['depts', 'staffs', 'roles', 'staffRoles'],
   roles: ['pages', 'permissions', 'staffRoles'],
   pages: ['pages'],
   'staff-depts': ['staffs', 'depts'],
@@ -634,11 +635,12 @@ export const workspaceDefinitions = {
   },
   finance: {
     title: '财务管理',
-    description: '统一维护结算、资金流水、收付款计划和发票',
+    description: '统一维护报账、应收应付、资金流水、收付款计划和发票',
     tabs: [
       { key: 'finance-settles', label: '结算管理', icon: 'Tickets' },
       { key: 'finance-receivables', label: '应收管理', icon: 'CreditCard' },
       { key: 'finance-payables', label: '应付管理', icon: 'Document' },
+      { key: 'finance-reimbursements', label: '报账管理', icon: 'Tickets' },
       { key: 'finance-flows', label: '资金流水', icon: 'CreditCard' },
       { key: 'finance-plans', label: '收付款计划', icon: 'Document' },
       { key: 'finance-invoices', label: '发票管理', icon: 'Files' }

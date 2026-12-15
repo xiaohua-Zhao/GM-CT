@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.fin.mapper.FinReimburseMapper">
+    <sql id="ReimburseColumns">
+        r.reimburse_id AS id,
+        r.dept_id,
+        r.reimburse_no,
+        r.reimburse_type,
+        r.amount,
+        r.fill_date,
+        r.item,
+        r.reason,
+        r.applicant_id,
+        r.applicant_name,
+        r.supervisor_id,
+        r.supervisor_name,
+        r.status,
+        r.reject_stage,
+        r.reject_reason,
+        r.reject_by,
+        r.reject_time,
+        r.submit_time,
+        r.supervisor_audit_time,
+        r.finance_reviewer_id,
+        r.finance_reviewer_name,
+        r.finance_audit_time,
+        r.reimbursed_by,
+        r.reimbursed_at,
+        r.pay_method,
+        r.account_id,
+        r.payment_flow_id,
+        r.attach_count,
+        r.remark,
+        r.created_at,
+        r.updated_at,
+        r.created_by,
+        r.is_del
+    </sql>
+
+    <!-- 报账分页：普通员工只看自己提交的和被指定审核的，财务主管可看待财务审核及以后数据。 -->
+    <select id="pageReimbursements" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinReimburse">
+        SELECT
+        <include refid="ReimburseColumns"/>
+        FROM ct_gm.t_fin_reimburse r
+        WHERE r.is_del = 0
+        <choose>
+            <when test="allData">
+                AND 1 = 1
+            </when>
+            <otherwise>
+                AND (
+                    r.applicant_id = #{userId}
+                    OR r.supervisor_id = #{userId}
+                    OR r.finance_reviewer_id = #{userId}
+                    <if test="financeManager">
+                        OR r.status IN (30, 40, 50)
+                    </if>
+                )
+            </otherwise>
+        </choose>
+        <if test="query.status != null">
+            AND r.status = #{query.status}
+        </if>
+        <if test="query.reimburseType != null">
+            AND r.reimburse_type = #{query.reimburseType}
+        </if>
+        <if test="query.dateFrom != null and query.dateFrom != ''">
+            AND r.fill_date &gt;= #{query.dateFrom}
+        </if>
+        <if test="query.dateTo != null and query.dateTo != ''">
+            AND r.fill_date &lt;= #{query.dateTo}
+        </if>
+        <if test="query.keyword != null and query.keyword != ''">
+            AND (
+                r.reimburse_no LIKE CONCAT('%', #{query.keyword}, '%')
+                OR r.item LIKE CONCAT('%', #{query.keyword}, '%')
+                OR r.reason LIKE CONCAT('%', #{query.keyword}, '%')
+                OR r.applicant_name LIKE CONCAT('%', #{query.keyword}, '%')
+                OR r.supervisor_name LIKE CONCAT('%', #{query.keyword}, '%')
+            )
+        </if>
+        ORDER BY r.created_at DESC, r.reimburse_id DESC
+    </select>
+
+    <!-- 关联单据弹框：按类型查询订单、采购单或其他订单，支持单号/名称模糊查询。 -->
+    <select id="listRelationOptions" resultType="com.chengtai.fashionmgmt.module.fin.dto.FinReimburseRelationOption">
+        <choose>
+            <when test="relatedType == 1">
+                SELECT o.order_id AS id, 1 AS related_type, o.order_no AS code,
+                       COALESCE(u.unit_name, o.order_no) AS name,
+                       CONCAT('订单 · ', COALESCE(u.unit_name, '未关联客户')) AS extra
+                FROM ct_gm.t_od_order o
+                LEFT JOIN ct_gm.t_sys_unit u ON u.unit_id = o.unit_id AND u.is_del = 0
+                WHERE o.is_del = 0
+                <if test="keyword != null and keyword != ''">
+                    AND (o.order_no LIKE CONCAT('%', #{keyword}, '%')
+                         OR u.unit_name LIKE CONCAT('%', #{keyword}, '%'))
+                </if>
+                ORDER BY o.created_at DESC
+                LIMIT 100
+            </when>
+            <when test="relatedType == 2">
+                SELECT p.po_id AS id, 2 AS related_type, p.po_no AS code,
+                       COALESCE(s.sup_name, p.po_no) AS name,
+                       CONCAT('采购单 · ', COALESCE(s.sup_name, '未关联供应商')) AS extra
+                FROM ct_gm.t_pu_order p
+                LEFT JOIN ct_gm.t_sys_supplier s ON s.supplier_id = p.supplier_id AND s.is_del = 0
+                WHERE p.is_del = 0
+                <if test="keyword != null and keyword != ''">
+                    AND (p.po_no LIKE CONCAT('%', #{keyword}, '%')
+                         OR s.sup_name LIKE CONCAT('%', #{keyword}, '%'))
+                </if>
+                ORDER BY p.created_at DESC
+                LIMIT 100
+            </when>
+            <otherwise>
+                SELECT m.ms_order_id AS id, 3 AS related_type, m.misc_no AS code, m.title AS name,
+                       CONCAT('其他订单 · ', COALESCE(m.title, '')) AS extra
+                FROM ct_gm.t_ms_order m
+                WHERE m.is_del = 0
+                <if test="keyword != null and keyword != ''">
+                    AND (m.misc_no LIKE CONCAT('%', #{keyword}, '%')
+                         OR m.title LIKE CONCAT('%', #{keyword}, '%'))
+                </if>
+                ORDER BY m.created_at DESC
+                LIMIT 100
+            </otherwise>
+        </choose>
+    </select>
+
+    <!-- 保存关联关系前按主键读取真实单据快照，禁止前端伪造单号。 -->
+    <select id="findRelationOption" resultType="com.chengtai.fashionmgmt.module.fin.dto.FinReimburseRelationOption">
+        <choose>
+            <when test="relatedType == 1">
+                SELECT o.order_id AS id, 1 AS related_type, o.order_no AS code,
+                       COALESCE(u.unit_name, o.order_no) AS name
+                FROM ct_gm.t_od_order o
+                LEFT JOIN ct_gm.t_sys_unit u ON u.unit_id = o.unit_id AND u.is_del = 0
+                WHERE o.order_id = #{id} AND o.is_del = 0
+                LIMIT 1
+            </when>
+            <when test="relatedType == 2">
+                SELECT p.po_id AS id, 2 AS related_type, p.po_no AS code,
+                       COALESCE(s.sup_name, p.po_no) AS name
+                FROM ct_gm.t_pu_order p
+                LEFT JOIN ct_gm.t_sys_supplier s ON s.supplier_id = p.supplier_id AND s.is_del = 0
+                WHERE p.po_id = #{id} AND p.is_del = 0
+                LIMIT 1
+            </when>
+            <otherwise>
+                SELECT m.ms_order_id AS id, 3 AS related_type, m.misc_no AS code, m.title AS name
+                FROM ct_gm.t_ms_order m
+                WHERE m.ms_order_id = #{id} AND m.is_del = 0
+                LIMIT 1
+            </otherwise>
+        </choose>
+    </select>
+</mapper>

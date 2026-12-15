@@ -1,0 +1,720 @@
+<template>
+  <section class="content-panel reimbursement-panel">
+    <div class="panel-heading">
+      <div>
+        <h3>报账管理</h3>
+        <p>提交报账申请，上级审核后由财务主管终审，确认报销后自动生成付款流水。</p>
+      </div>
+      <div class="panel-heading-actions">
+        <el-button type="primary" @click="openCreate">新增报账单</el-button>
+      </div>
+    </div>
+
+    <div class="table-toolbar">
+      <el-input v-model="query.keyword" class="search-input" clearable placeholder="搜索报账单号、事项、事由、报账人" @keyup.enter="search" />
+      <el-select v-model="query.status" clearable placeholder="状态" style="width: 140px">
+        <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
+      </el-select>
+      <el-select v-model="query.reimburseType" clearable placeholder="报销类型" style="width: 150px">
+        <el-option v-for="item in typeOptions" :key="item.value" :label="item.label" :value="item.value" />
+      </el-select>
+      <el-button type="primary" plain @click="search">查询</el-button>
+      <el-button @click="resetSearch">重置</el-button>
+      <div class="table-toolbar-actions"><span class="record-count">共 {{ total }} 条</span></div>
+    </div>
+
+    <el-table v-loading="loading" :data="rows" row-key="id" border stripe empty-text="暂无报账数据">
+      <el-table-column prop="reimburseNo" label="报账单号" width="145" />
+      <el-table-column label="报销类型" width="115">
+        <template #default="{ row }">{{ typeLabel(row.reimburseType) }}</template>
+      </el-table-column>
+      <el-table-column prop="item" label="报销事项" min-width="170" show-overflow-tooltip />
+      <el-table-column prop="applicantName" label="报账人" width="95" />
+      <el-table-column label="金额" width="110" align="right">
+        <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
+      </el-table-column>
+      <el-table-column prop="fillDate" label="填写日期" width="115" />
+      <el-table-column prop="supervisorName" label="上级审核人" width="105" />
+      <el-table-column prop="relationSummary" label="关联单据" min-width="150" show-overflow-tooltip />
+      <el-table-column label="附件" width="70" align="center">
+        <template #default="{ row }">{{ row.attachCount || 0 }}</template>
+      </el-table-column>
+      <el-table-column label="状态" width="125">
+        <template #default="{ row }">
+          <el-tag :type="statusTagType(row.status)" effect="light">{{ statusLabel(row.status) }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" fixed="right" width="480" align="center">
+        <template #default="{ row }">
+          <div class="reimbursement-actions">
+            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button v-if="row.canEdit" link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button v-if="row.canDelete" link type="danger" @click="removeRow(row)">删除</el-button>
+            <el-button v-if="row.canSubmit" link type="success" @click="submitRow(row)">
+              {{ row.status === 10 ? '递交审核' : '重新递交' }}
+            </el-button>
+            <el-button v-if="row.canApprove" link type="success" @click="approveRow(row)">
+              {{ row.status === 20 ? '通过审核' : '通过' }}
+            </el-button>
+            <el-button v-if="row.canReject" link type="danger" @click="openReject(row)">驳回</el-button>
+            <el-button v-if="row.canReimburse" link type="primary" @click="openReimburse(row)">确认已报销</el-button>
+            <el-button v-if="row.canViewAttachments" link type="primary" @click="openAttachments(row)">附件</el-button>
+          </div>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <el-pagination v-model:current-page="current" v-model:page-size="size" class="pager" background
+      layout="total, sizes, prev, pager, next, jumper" :page-sizes="[10, 20, 50, 100]" :total="total"
+      @current-change="load" @size-change="search" />
+
+    <el-dialog v-model="formVisible" :title="editingId ? '编辑报账单' : '新增报账单'" width="820px" top="5vh" destroy-on-close>
+      <p class="form-hint">带 * 的字段为必填项，递交审核前必须至少上传一张发票或账单附件。</p>
+      <el-form :model="form" label-width="95px">
+        <el-row :gutter="18">
+          <el-col :span="12">
+            <el-form-item label="报销类型" required>
+              <el-select v-model="form.reimburseType" placeholder="请选择报销类型" style="width: 100%">
+                <el-option v-for="item in typeOptions" :key="item.value" :label="item.label" :value="item.value" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="报销金额" required>
+              <el-input-number v-model="form.amount" :min="0.01" :precision="2" controls-position="right" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="填写日期" required>
+              <el-date-picker v-model="form.fillDate" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="报账人">
+              <el-input v-model="form.applicantName" disabled />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="上级审核人" required>
+              <el-select v-model="form.supervisorId" filterable placeholder="请选择上级审核人" style="width: 100%"
+                :disabled="editingId !== null && editingStatus === 25">
+                <el-option v-for="item in staffs" :key="item.id" :label="staffLabel(item)" :value="item.id" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="报销事项" required>
+              <el-input v-model="form.item" maxlength="200" placeholder="例如：上海出差住宿费" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-form-item label="报销事由" required>
+          <el-input v-model="form.reason" type="textarea" :rows="3" maxlength="1000" show-word-limit placeholder="说明本次报销的详细事由" />
+        </el-form-item>
+        <el-form-item label="关联单据">
+          <div class="relation-box">
+            <el-tag v-for="(item, index) in form.relations" :key="relationKey(item)" closable @close="removeRelation(index)">
+              {{ relationTypeLabel(item.relatedType) }}：{{ item.relatedNo }} {{ item.relatedName }}
+            </el-tag>
+            <el-button type="primary" plain @click="openRelationDialog">选择关联单据</el-button>
+          </div>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="form.remark" type="textarea" :rows="2" maxlength="500" show-word-limit />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="formVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="saveForm">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="relationDialogVisible" title="选择关联单据" width="860px" top="7vh" destroy-on-close>
+      <div class="relation-toolbar">
+        <el-radio-group v-model="relationType" @change="queryRelationOptions">
+          <el-radio-button v-for="item in relationTypeOptions" :key="item.value" :value="item.value">{{ item.label }}</el-radio-button>
+        </el-radio-group>
+        <el-input v-model="relationKeyword" clearable placeholder="按单号或名称查询" style="width: 240px" @keyup.enter="queryRelationOptions" />
+        <el-button type="primary" plain @click="queryRelationOptions">查询</el-button>
+      </div>
+      <el-table v-loading="relationLoading" :data="relationOptions" border height="420" empty-text="暂无关联单据">
+        <el-table-column width="52" align="center">
+          <template #default="{ row }">
+            <el-checkbox :model-value="isRelationSelected(row)" @change="value => toggleRelation(row, value)" />
+          </template>
+        </el-table-column>
+        <el-table-column prop="code" label="单号" width="160" />
+        <el-table-column prop="name" label="名称" min-width="180" />
+        <el-table-column prop="extra" label="说明" min-width="180" />
+      </el-table>
+      <template #footer>
+        <span class="relation-count">已选择 {{ relationDraft.length }} 张单据</span>
+        <el-button @click="relationDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="confirmRelations">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="attachmentDialogVisible" title="报账附件" width="900px" top="6vh" destroy-on-close>
+      <div v-if="attachmentRow && attachmentRow.canEdit" class="attachment-toolbar">
+        <input ref="attachmentInputRef" type="file" multiple style="display: none" @change="onAttachmentFilesChange" />
+        <el-button type="primary" plain @click="attachmentInputRef?.click()">新增附件</el-button>
+        <span v-if="attachmentFiles.length">已选择 {{ attachmentFiles.length }} 个文件</span>
+        <el-button type="primary" :loading="uploading" :disabled="!attachmentFiles.length" @click="uploadSelectedAttachments">上传附件</el-button>
+      </div>
+      <div v-else-if="attachmentRow" class="form-hint">当前报账单仅可查看附件。</div>
+      <el-table :data="attachments" border stripe empty-text="暂无附件" height="430">
+        <el-table-column prop="fileName" label="文件名" min-width="240" />
+        <el-table-column label="大小" width="110">
+          <template #default="{ row }">{{ formatFileSize(row.fileSize) }}</template>
+        </el-table-column>
+        <el-table-column prop="uploadTime" label="上传时间" width="170" />
+        <el-table-column label="操作" width="150">
+          <template #default="{ row }">
+            <a v-if="row.fileUrl" :href="row.fileUrl" target="_blank">查看</a>
+            <el-button v-if="attachmentRow?.canEdit" link type="danger" @click="removeAttachment(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <template #footer><el-button @click="attachmentDialogVisible = false">关闭</el-button></template>
+    </el-dialog>
+
+    <el-dialog v-model="detailVisible" title="报账单详情" width="940px" top="5vh" destroy-on-close>
+      <div v-loading="detailLoading">
+        <el-descriptions v-if="detail" :column="2" border>
+          <el-descriptions-item label="报账单号">{{ detail.reimburseNo }}</el-descriptions-item>
+          <el-descriptions-item label="状态"><el-tag :type="statusTagType(detail.status)">{{ statusLabel(detail.status) }}</el-tag></el-descriptions-item>
+          <el-descriptions-item label="报销类型">{{ typeLabel(detail.reimburseType) }}</el-descriptions-item>
+          <el-descriptions-item label="金额">{{ formatMoney(detail.amount) }}</el-descriptions-item>
+          <el-descriptions-item label="填写日期">{{ detail.fillDate }}</el-descriptions-item>
+          <el-descriptions-item label="报账人">{{ detail.applicantName }}</el-descriptions-item>
+          <el-descriptions-item label="上级审核人">{{ detail.supervisorName }}</el-descriptions-item>
+          <el-descriptions-item label="财务审核人">{{ detail.financeReviewerName || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="报销事项" :span="2">{{ detail.item }}</el-descriptions-item>
+          <el-descriptions-item label="报销事由" :span="2">{{ detail.reason }}</el-descriptions-item>
+          <el-descriptions-item label="关联单据" :span="2">{{ detail.relationSummary || '—' }}</el-descriptions-item>
+          <el-descriptions-item v-if="detail.rejectReason" label="驳回原因" :span="2">{{ detail.rejectReason }}</el-descriptions-item>
+          <el-descriptions-item label="备注" :span="2">{{ detail.remark || '—' }}</el-descriptions-item>
+        </el-descriptions>
+        <h4 class="detail-section-title">审批记录</h4>
+        <el-table :data="detail?.logs || []" border size="small" empty-text="暂无审批记录">
+          <el-table-column label="时间" width="170"><template #default="{ row }">{{ row.actedAt }}</template></el-table-column>
+          <el-table-column label="操作人" width="120"><template #default="{ row }">{{ row.operatorName }}</template></el-table-column>
+          <el-table-column label="动作" width="130"><template #default="{ row }">{{ actionLabel(row.actionCode) }}</template></el-table-column>
+          <el-table-column prop="opinion" label="说明" min-width="260" />
+        </el-table>
+        <h4 class="detail-section-title">附件</h4>
+        <el-table :data="detail?.attachments || []" border size="small" empty-text="暂无附件">
+          <el-table-column prop="fileName" label="文件名" min-width="260" />
+          <el-table-column label="操作" width="100"><template #default="{ row }"><a v-if="row.fileUrl" :href="row.fileUrl" target="_blank">查看</a></template></el-table-column>
+        </el-table>
+      </div>
+    </el-dialog>
+
+    <el-dialog v-model="rejectVisible" title="驳回报账单" width="520px" destroy-on-close>
+      <el-form label-position="top">
+        <el-form-item label="驳回原因" required>
+          <el-input v-model="rejectReason" type="textarea" :rows="4" maxlength="500" show-word-limit placeholder="请填写具体驳回原因" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="rejectVisible = false">取消</el-button>
+        <el-button type="danger" :loading="actionLoading" @click="confirmReject">确认驳回</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="reimburseVisible" title="确认已报销并生成付款流水" width="560px" destroy-on-close>
+      <el-form label-width="90px">
+        <el-form-item label="报销日期">
+          <el-date-picker v-model="paymentForm.reimbursedAt" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="付款方式">
+          <el-select v-model="paymentForm.payMethod" style="width: 100%">
+            <el-option v-for="item in payMethodOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="付款账户">
+          <el-select v-model="paymentForm.accountId" clearable filterable placeholder="可选，选择付款账户" style="width: 100%">
+            <el-option v-for="item in banks" :key="item.id" :label="bankLabel(item)" :value="item.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="paymentForm.remark" type="textarea" :rows="2" maxlength="200" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="reimburseVisible = false">取消</el-button>
+        <el-button type="primary" :loading="actionLoading" @click="confirmReimburse">确认已报销</el-button>
+      </template>
+    </el-dialog>
+  </section>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { uploadAttachment } from '../api/system'
+import { loadLookupData } from '../api/lookups'
+import { enumOptions, dictOptions } from '../utils/options'
+import {
+  getReimbursements, getReimbursementInit, getReimbursementDetail, createReimbursement,
+  updateReimbursement, deleteReimbursement, submitReimbursement, approveReimbursement,
+  rejectReimbursement, confirmReimbursement, getReimbursementAttachments,
+  saveReimbursementAttachments, deleteReimbursementAttachment, getReimbursementRelationOptions,
+  getReimbursementSupervisorOptions
+} from '../api/reimbursements'
+
+const loading = ref(false)
+const saving = ref(false)
+const actionLoading = ref(false)
+const uploading = ref(false)
+const rows = ref([])
+const total = ref(0)
+const current = ref(1)
+const size = ref(10)
+const query = reactive({ keyword: '', status: null, reimburseType: null })
+const staffs = ref([])
+const banks = ref([])
+const statusOptions = computed(() => enumOptions('REIMBURSE_STATUS'))
+const typeOptions = computed(() => dictOptions('REIMBURSE_TYPE'))
+const payMethodOptions = computed(() => dictOptions('PAY_METHOD'))
+const relationTypeOptions = [
+  { value: 1, label: '订单' }, { value: 2, label: '采购单' }, { value: 3, label: '其他订单' }
+]
+const formVisible = ref(false)
+const editingId = ref(null)
+const editingStatus = ref(10)
+const form = reactive({ reimburseType: null, amount: null, fillDate: '', applicantName: '', supervisorId: null, item: '', reason: '', remark: '', relations: [] })
+const relationDialogVisible = ref(false)
+const relationType = ref(1)
+const relationKeyword = ref('')
+const relationOptions = ref([])
+const relationDraft = ref([])
+const relationLoading = ref(false)
+const attachmentDialogVisible = ref(false)
+const attachmentRow = ref(null)
+const attachments = ref([])
+const attachmentFiles = ref([])
+const attachmentInputRef = ref(null)
+const detailVisible = ref(false)
+const detail = ref(null)
+const detailLoading = ref(false)
+const rejectVisible = ref(false)
+const rejectRow = ref(null)
+const rejectReason = ref('')
+const reimburseVisible = ref(false)
+const reimburseRow = ref(null)
+const paymentForm = reactive({ reimbursedAt: '', payMethod: 5, accountId: null, remark: '' })
+
+function localDate() {
+  const date = new Date()
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function formatMoney(value) {
+  return value === null || value === undefined ? '—' : '¥' + Number(value).toFixed(2)
+}
+
+function formatFileSize(value) {
+  const size = Number(value || 0)
+  if (size < 1024) return size + ' B'
+  if (size < 1024 * 1024) return (size / 1024).toFixed(1) + ' KB'
+  return (size / 1024 / 1024).toFixed(1) + ' MB'
+}
+
+function statusLabel(value) {
+  return statusOptions.value.find(item => String(item.value) === String(value))?.label || value || '—'
+}
+
+function typeLabel(value) {
+  return typeOptions.value.find(item => String(item.value) === String(value))?.label || value || '—'
+}
+
+function statusTagType(value) {
+  return { 10: 'info', 20: 'warning', 25: 'danger', 30: 'warning', 40: 'success', 50: 'success' }[Number(value)] || 'info'
+}
+
+function staffLabel(item) {
+  return item?.staffName + (item?.staffCode ? '（' + item.staffCode + '）' : '')
+}
+
+function bankLabel(item) {
+  return (item?.accountName || '') + (item?.accountNo ? ' · ' + String(item.accountNo).slice(-4) : '')
+}
+
+function relationTypeLabel(value) {
+  return relationTypeOptions.find(item => item.value === Number(value))?.label || '单据'
+}
+
+function actionLabel(code) {
+  return {
+    CREATE: '创建', EDIT: '编辑', SUBMIT: '递交审核', SUPERVISOR_APPROVE: '上级审核通过',
+    FINANCE_APPROVE: '财务终审通过', REJECT: '驳回', REIMBURSE: '确认已报销',
+    UPLOAD: '上传附件', DELETE: '删除'
+  }[code] || code
+}
+
+function relationKey(item) {
+  return `${item.relatedType}:${item.relatedId}`
+}
+
+async function load() {
+  loading.value = true
+  try {
+    const response = await getReimbursements({
+      current: current.value, size: size.value, keyword: query.keyword || undefined,
+      status: query.status || undefined, reimburseType: query.reimburseType || undefined
+    })
+    const payload = response.data
+    if (payload?.code !== 0) throw new Error(payload?.message || '报账单查询失败')
+    rows.value = payload?.data?.records || []
+    total.value = payload?.data?.total || 0
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '报账单查询失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+function search() {
+  current.value = 1
+  load()
+}
+
+function resetSearch() {
+  query.keyword = ''
+  query.status = null
+  query.reimburseType = null
+  current.value = 1
+  load()
+}
+
+async function openCreate() {
+  try {
+    const response = await getReimbursementInit()
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '初始化失败')
+    const init = response.data.data || {}
+    editingId.value = null
+    editingStatus.value = 10
+    Object.assign(form, {
+      reimburseType: null, amount: null, fillDate: localDate(), applicantName: init.applicantName || '',
+      supervisorId: init.supervisorId || null, item: '', reason: '', remark: '', relations: []
+    })
+    formVisible.value = true
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '初始化失败')
+  }
+}
+
+async function openEdit(row) {
+  try {
+    const response = await getReimbursementDetail(row.id)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '报账详情加载失败')
+    const data = response.data.data
+    editingId.value = row.id
+    editingStatus.value = data.status
+    Object.assign(form, {
+      reimburseType: data.reimburseType, amount: Number(data.amount), fillDate: data.fillDate,
+      applicantName: data.applicantName, supervisorId: data.supervisorId, item: data.item,
+      reason: data.reason, remark: data.remark || '', relations: (data.relations || []).map(item => ({ ...item }))
+    })
+    formVisible.value = true
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '报账详情加载失败')
+  }
+}
+
+function validateForm() {
+  if (!form.reimburseType) return '请选择报销类型'
+  if (!form.amount || Number(form.amount) <= 0) return '报销金额必须大于0'
+  if (!form.fillDate) return '请选择填写日期'
+  if (!form.supervisorId) return '请选择上级审核人'
+  if (!form.item?.trim()) return '请填写报销事项'
+  if (!form.reason?.trim()) return '请填写报销事由'
+  return ''
+}
+
+async function saveForm() {
+  const errorText = validateForm()
+  if (errorText) return ElMessage.warning(errorText)
+  saving.value = true
+  try {
+    const payload = {
+      reimburseType: form.reimburseType, amount: form.amount, fillDate: form.fillDate,
+      item: form.item, reason: form.reason, supervisorId: form.supervisorId, remark: form.remark,
+      relations: form.relations.map(item => ({ relatedType: item.relatedType, relatedId: item.relatedId }))
+    }
+    const response = editingId.value ? await updateReimbursement(editingId.value, payload) : await createReimbursement(payload)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '保存失败')
+    ElMessage.success(editingId.value ? '报账单已修改' : '报账单已创建')
+    formVisible.value = false
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '保存失败')
+  } finally {
+    saving.value = false
+  }
+}
+
+async function submitRow(row) {
+  try {
+    await ElMessageBox.confirm('确认递交该报账单给上级审核吗？', '递交审核', { type: 'warning' })
+    const response = await submitReimbursement(row.id)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '递交失败')
+    ElMessage.success('报账单已递交审核')
+    await load()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.message || error.message || '递交失败')
+  }
+}
+
+async function approveRow(row) {
+  try {
+    const text = row.status === 20 ? '确认上级审核通过吗？通过后将进入财务主管终审。' : '确认财务终审通过吗？'
+    await ElMessageBox.confirm(text, '审核通过', { type: 'warning' })
+    const response = await approveReimbursement(row.id)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '审核失败')
+    ElMessage.success('审核通过')
+    await load()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.message || error.message || '审核失败')
+  }
+}
+
+function openReject(row) {
+  rejectRow.value = row
+  rejectReason.value = ''
+  rejectVisible.value = true
+}
+
+async function confirmReject() {
+  if (!rejectReason.value.trim()) return ElMessage.warning('请填写驳回原因')
+  actionLoading.value = true
+  try {
+    const response = await rejectReimbursement(rejectRow.value.id, { reason: rejectReason.value.trim() })
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '驳回失败')
+    ElMessage.success('报账单已驳回')
+    rejectVisible.value = false
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '驳回失败')
+  } finally {
+    actionLoading.value = false
+  }
+}
+
+async function removeRow(row) {
+  try {
+    await ElMessageBox.confirm('确认删除该报账单吗？删除后附件一并逻辑删除。', '删除报账单', { type: 'warning' })
+    const response = await deleteReimbursement(row.id)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '删除失败')
+    ElMessage.success('报账单已删除')
+    await load()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.message || error.message || '删除失败')
+  }
+}
+
+function openReimburse(row) {
+  reimburseRow.value = row
+  Object.assign(paymentForm, { reimbursedAt: localDate(), payMethod: 5, accountId: null, remark: '' })
+  reimburseVisible.value = true
+}
+
+async function confirmReimburse() {
+  actionLoading.value = true
+  try {
+    const response = await confirmReimbursement(reimburseRow.value.id, { ...paymentForm })
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '确认报销失败')
+    ElMessage.success('已确认报销并生成付款流水')
+    reimburseVisible.value = false
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '确认报销失败')
+  } finally {
+    actionLoading.value = false
+  }
+}
+
+async function openRelationDialog() {
+  relationDraft.value = form.relations.map(item => ({ ...item }))
+  relationType.value = 1
+  relationKeyword.value = ''
+  relationDialogVisible.value = true
+  await queryRelationOptions()
+}
+
+async function queryRelationOptions() {
+  relationLoading.value = true
+  try {
+    const response = await getReimbursementRelationOptions({ relatedType: relationType.value, keyword: relationKeyword.value || undefined })
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '关联单据查询失败')
+    relationOptions.value = response.data.data || []
+  } catch (error) {
+    relationOptions.value = []
+    ElMessage.error(error?.response?.data?.message || error.message || '关联单据查询失败')
+  } finally {
+    relationLoading.value = false
+  }
+}
+
+function isRelationSelected(row) {
+  const key = relationKey(row)
+  return relationDraft.value.some(item => relationKey(item) === key)
+}
+
+function toggleRelation(row, checked) {
+  const key = relationKey(row)
+  if (checked) {
+    if (!isRelationSelected(row)) relationDraft.value.push({ ...row, relatedType: relationType.value })
+  } else {
+    relationDraft.value = relationDraft.value.filter(item => relationKey(item) !== key)
+  }
+}
+
+function removeRelation(index) {
+  form.relations = form.relations.filter((_, i) => i !== index)
+}
+
+function confirmRelations() {
+  form.relations = relationDraft.value.map(item => ({
+    relatedType: item.relatedType ?? relationType.value,
+    relatedId: item.id ?? item.relatedId,
+    relatedNo: item.code ?? item.relatedNo,
+    relatedName: item.name ?? item.relatedName
+  }))
+  relationDialogVisible.value = false
+}
+
+async function openAttachments(row) {
+  attachmentRow.value = row
+  attachmentFiles.value = []
+  try {
+    const response = await getReimbursementAttachments(row.id)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '附件加载失败')
+    attachments.value = response.data.data || []
+    attachmentDialogVisible.value = true
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '附件加载失败')
+  }
+}
+
+function onAttachmentFilesChange(event) {
+  attachmentFiles.value = Array.from(event.target.files || [])
+}
+
+async function uploadSelectedAttachments() {
+  if (!attachmentFiles.value.length) return ElMessage.warning('请选择附件文件')
+  uploading.value = true
+  try {
+    const requests = []
+    for (const file of attachmentFiles.value) {
+      const response = await uploadAttachment(file)
+      if (response.data?.code !== 0) throw new Error(response.data?.message || '附件上传失败')
+      const data = response.data.data
+      requests.push({ fileName: data.originalName, fileSize: data.size, mimeType: data.contentType, fileUrl: data.url })
+    }
+    const result = await saveReimbursementAttachments(attachmentRow.value.id, requests)
+    if (result.data?.code !== 0) throw new Error(result.data?.message || '附件保存失败')
+    attachments.value = result.data.data || []
+    attachmentFiles.value = []
+    if (attachmentInputRef.value) attachmentInputRef.value.value = ''
+    ElMessage.success('附件上传成功')
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '附件上传失败')
+  } finally {
+    uploading.value = false
+  }
+}
+
+async function removeAttachment(row) {
+  try {
+    await ElMessageBox.confirm('确认删除该附件吗？', '删除附件', { type: 'warning' })
+    const response = await deleteReimbursementAttachment(attachmentRow.value.id, row.id)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '删除附件失败')
+    const refreshed = await getReimbursementAttachments(attachmentRow.value.id)
+    attachments.value = refreshed.data?.data || []
+    ElMessage.success('附件已删除')
+    await load()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.message || error.message || '删除附件失败')
+  }
+}
+
+async function openDetail(row) {
+  detailVisible.value = true
+  detailLoading.value = true
+  detail.value = null
+  try {
+    const response = await getReimbursementDetail(row.id)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '详情加载失败')
+    detail.value = response.data.data
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '详情加载失败')
+  } finally {
+    detailLoading.value = false
+  }
+}
+
+onMounted(async () => {
+  try {
+    const response = await getReimbursementSupervisorOptions()
+    if (response.data?.code === 0) staffs.value = response.data.data || []
+  } catch (error) {
+    ElMessage.warning('上级审核人列表加载失败')
+  }
+  try {
+    banks.value = await loadLookupData('banks')
+  } catch (error) {
+    // 普通员工可能没有银行账户页面权限，报销付款账户由财务人员选择。
+  }
+  await load()
+})
+</script>
+
+<style scoped>
+.reimbursement-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 6px;
+}
+
+.relation-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.relation-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.attachment-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.relation-count {
+  float: left;
+  color: var(--el-text-color-secondary);
+  line-height: 32px;
+}
+
+.detail-section-title {
+  margin: 18px 0 10px;
+  color: var(--ct-navy);
+  font-size: 14px;
+}
+</style>

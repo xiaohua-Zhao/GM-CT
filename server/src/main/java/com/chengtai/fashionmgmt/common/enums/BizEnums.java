@@ -1882,4 +1882,111 @@ public final class BizEnums {
             return text;
         }
     }
+
+    /** 报账单状态。 */
+    public enum ReimburseStatus implements CodeEnum {
+        INITIAL(10, "初始"),
+        WAIT_SUPERVISOR(20, "待上级审核"),
+        REJECTED(25, "已驳回"),
+        WAIT_FINANCE(30, "待财务审核"),
+        APPROVED(40, "审核通过"),
+        REIMBURSED(50, "已报销");
+
+        private final int value;
+        private final String text;
+
+        ReimburseStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
+
+    /** 报账驳回阶段。 */
+    public enum ReimburseRejectStage implements CodeEnum {
+        SUPERVISOR(1, "上级审核"),
+        FINANCE(2, "财务审核");
+
+        private final int value;
+        private final String text;
+
+        ReimburseRejectStage(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
+
+    /** 报账关联单据类型。 */
+    public enum ReimburseRelatedType implements CodeEnum {
+        ORDER(1, "订单"),
+        PURCHASE(2, "采购单"),
+        OTHER_ORDER(3, "其他订单");
+
+        private final int value;
+        private final String text;
+
+        ReimburseRelatedType(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
 }
