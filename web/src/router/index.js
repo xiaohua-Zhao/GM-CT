@@ -14,6 +14,7 @@ import StyleDetailView from '../views/StyleDetailView.vue'
 import PurchaseReceiptView from '../views/PurchaseReceiptView.vue'
 import QualityView from '../views/QualityView.vue'
 import ShippingView from '../views/ShippingView.vue'
+import ReimbursementView from '../views/ReimbursementView.vue'
 import { crudConfigs } from '../config/crudConfigs'
 import { workspacePathForKey } from '../config/workspaceConfigs'
 import { isAuthenticated } from '../utils/auth'
@@ -39,6 +40,10 @@ const routes = [
   { path: '/quality', name: 'quality', component: QualityView, meta: { title: '质检管理' } },
   { path: '/shipping', name: 'shipping', component: ShippingView, meta: { title: '成品发货' } },
   { path: '/production', name: 'production', component: ProductionPlanView, meta: { title: '生产计划' } },
+  { path: '/production/cut-packages', name: 'cut-packages', component: () => import('../views/CutPackageView.vue'), meta: { title: '裁片包' } },
+  { path: '/print/cut-package-labels', name: 'cut-package-labels', component: () => import('../views/CutPackageLabelView.vue'), meta: { public: true, title: '裁片包标签打印' } },
+  // 裁片包二维码落地点：微信扫标签直接打开，未登录先跳登录再回到本页。
+  { path: '/m/pkg/:code', name: 'pkg-scan', component: () => import('../views/PkgScanView.vue'), meta: { public: true, title: '裁片包' } },
   { path: '/production/cutting', name: 'production-cutting', component: ModuleView, props: { workspace: 'production', configKey: 'cutting-tasks' }, meta: { title: '裁剪任务' } },
   { path: '/production/sewing', name: 'production-sewing', component: ModuleView, props: { workspace: 'production', configKey: 'sewing-tasks' }, meta: { title: '缝制任务' } },
   { path: '/production/trimming', name: 'production-trimming', component: ModuleView, props: { workspace: 'production', configKey: 'trimming-tasks' }, meta: { title: '剪线任务' } },
@@ -48,6 +53,7 @@ const routes = [
   { path: '/production/tasks', name: 'production-tasks', component: ModuleView, props: { workspace: 'production', configKey: 'prod-tasks' }, meta: { title: '全部工序任务' } },
   { path: '/misc', name: 'misc', component: WorkspaceView, props: { workspace: 'misc' }, meta: { title: '其他订单管理' } },
   { path: '/finance', name: 'finance', component: WorkspaceView, props: { workspace: 'finance' }, meta: { title: '财务管理' } },
+  { path: '/finance-reimbursements', name: 'finance-reimbursements', component: ReimbursementView, meta: { title: '报账管理' } },
   { path: '/wage', name: 'wage', component: WorkspaceView, props: { workspace: 'wage' }, meta: { title: '计件工资' } },
   { path: '/warehouse', name: 'warehouse', component: WorkspaceView, props: { workspace: 'warehouse' }, meta: { title: '仓库管理' } },
   { path: '/equipment', name: 'equipment', component: WorkspaceView, props: { workspace: 'equipment' }, meta: { title: '设备管理' } },
@@ -58,6 +64,8 @@ const routes = [
   { path: '/organization', name: 'organization', component: WorkspaceView, props: { workspace: 'organization' }, meta: { title: '员工与组织' } },
   { path: '/base', redirect: '/basic' },
   { path: '/sys', redirect: '/organization' },
+  // 计价二维码测试页：免登录，便于手机直接扫码访问。
+  { path: '/test/quote-qr', name: 'test-quote-qr', component: () => import('../views/QuoteQrView.vue'), meta: { public: true, title: '计价二维码' } },
   ...legacyRoutes,
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]

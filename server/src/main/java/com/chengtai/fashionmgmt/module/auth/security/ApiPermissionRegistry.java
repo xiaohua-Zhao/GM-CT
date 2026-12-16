@@ -52,6 +52,9 @@ public class ApiPermissionRegistry {
         if (uri.startsWith("/api/sm/samples") || uri.startsWith("/api/samples") || uri.startsWith("/api/sm/sample-")) return "/samples";
         if (uri.startsWith("/api/pu/receipts")) return "/purchases?tab=purchase-receipts";
         if (uri.startsWith("/api/pu")) return "/purchases";
+        if (uri.startsWith("/api/pl/cut-packages")) return "/production/cut-packages";
+        // 裁剪报工已并入「我的报工」页面，权限口径与工人自助报工保持一致
+        if (uri.startsWith("/api/pl/cut/")) return "/wage?tab=wage-reports";
         if (uri.startsWith("/api/pl/tasks")) return "/production/tasks";
         if (uri.startsWith("/api/pl")) return "/production";
         if (uri.startsWith("/api/qc")) return "/quality";

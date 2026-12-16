@@ -693,6 +693,12 @@ export const workspaceDefinitions = {
   }
 }
 
+// 行二维码展示字段：模块在这里声明后，列表操作列出现「二维码」，扫码即可查看该行数据。
+// 未声明的模块不显示按钮；字段数量建议控制在 6 个以内，避免二维码过密。
+const qrFieldsConfigs = {
+  styles: ['styleCode', 'styleName', 'category', 'season', 'quotePrice']
+}
+
 // 按工作区标识和业务模块键读取页面配置。
 export function getWorkspaceConfig(workspace, key) {
   const base = configMap[key]
@@ -704,6 +710,7 @@ export function getWorkspaceConfig(workspace, key) {
     columns: columnOverrides[key] || base.columns,
     fields: (base.fields || []).map(field => fieldOptionOverrides[field.prop] ? { ...field, ...fieldOptionOverrides[field.prop] } : field),
     ...(autoCodeConfigs[key] || {}),
+    ...(qrFieldsConfigs[key] ? { qrFields: qrFieldsConfigs[key] } : {}),
     lookupKeys: lookupKeys[key] || []
   }
 }

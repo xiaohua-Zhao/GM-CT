@@ -378,6 +378,12 @@
     :staff-roles="lookupRecords('staffRoles')"
     @saved="afterRelationSaved"
   />
+  <RowQrDialog
+    v-model="qrVisible"
+    :title="qrTitle"
+    :rows="qrRows"
+    :payload="qrPayload"
+  />
 </template>
 
 <script setup>
@@ -403,6 +409,7 @@ import RolePermissionDialog from './RolePermissionDialog.vue'
 import FinPlanRelationDialog from './FinPlanRelationDialog.vue'
 import StaffRoleDialog from './StaffRoleDialog.vue'
 import BankAccountEditor from './BankAccountEditor.vue'
+import RowQrDialog from './RowQrDialog.vue'
 import { hasPermission } from '../utils/auth'
 import { permissionResource } from '../utils/permissions'
 import { FIN_FLOW_STATUS, FIN_FLOW_TYPE, ORDER_STATUS, PERMISSION_ACTION } from '../constants/business'
@@ -653,6 +660,10 @@ function rowActions(row) {
   const list = []
   if (props.config.detailPath) list.push({ key: 'detail', text: '查看详情', btn: 'primary' })
   if (!props.config.hideEdit && canAction(PERMISSION_ACTION.EDIT)) list.push({ key: 'edit', text: '编辑', btn: 'primary' })
+  // 声明了 qrFields 的模块，每行都能把本行数据生成二维码。
+  if (Array.isArray(props.config.qrFields) && props.config.qrFields.length && canAction(PERMISSION_ACTION.VIEW)) {
+    list.push({ key: 'qr', text: props.config.qrButtonText || '二维码', btn: 'primary' })
+  }
   if (props.config.key === 'staffs' && canAction(PERMISSION_ACTION.EDIT)) list.push({ key: 'resetPassword', text: '重置密码', btn: 'warning' })
   if (props.config.key === 'finance-flows' && canAction(PERMISSION_ACTION.APPROVE) && Number(row.status) === FIN_FLOW_STATUS.WAIT_AUDIT && [FIN_FLOW_TYPE.RECEIPT, FIN_FLOW_TYPE.PAYMENT].includes(Number(row.flowType))) {
     list.push({ key: 'confirmFinanceFlow', text: '确认核销', btn: 'success' })
@@ -673,6 +684,7 @@ function rowActions(row) {
 const rowHandlers = {
   detail: openDetail,
   edit: openEdit,
+  qr: row => openRowQr(row),
   permission: openRolePermission,
   roles: openStaffRoles,
   resetPassword,
@@ -714,6 +726,67 @@ async function resetPassword(row) {
       ElMessage.error(error?.response?.data?.message || error?.message || '重置密码失败')
     }
   }
+}
+
+// ===== 行二维码：把当前行数据编码进二维码，手机扫码即可查看 =====
+// 模块在配置里声明 qrFields（字段名数组，或 [{ prop, label }]）后，操作列出现「二维码」按钮。
+const qrVisible = ref(false)
+const qrRow = ref(null)
+const qrTitle = computed(() => props.config.qrTitle || props.config.title || '二维码')
+
+// 未配置 qrFields 时取表格前 6 个非计算列兜底，避免二维码内容过长。
+const qrFields = computed(() => {
+  const configured = props.config.qrFields
+  if (Array.isArray(configured) && configured.length) {
+    return configured.map(item => typeof item === 'string'
+      ? { prop: item, label: (props.config.columns || []).find(column => column.prop === item)?.label || item }
+      : item)
+  }
+  return (props.config.columns || [])
+    .filter(column => column.prop && column.type !== 'compute')
+    .slice(0, 6)
+    .map(column => ({ prop: column.prop, label: column.label }))
+})
+
+// 单字段取值：枚举转中文、金额保留两位、日期格式化、关联字典取显示名。
+function qrValueOf(prop, row) {
+  if (!row) return ''
+  const column = (props.config.columns || []).find(item => item.prop === prop)
+  const raw = row[prop]
+  if (raw === null || raw === undefined || raw === '') return ''
+  if (!column) return String(raw)
+  if (column.type === 'option') return optionLabel(column, raw)
+  if (column.type === 'money') return Number(raw).toFixed(2)
+  if (column.type === 'datetime') return formatDateTime(raw)
+  if (lookupKeyForColumn(column, row)) return cellLookupLabel(column, row)
+  return String(raw)
+}
+
+const qrRows = computed(() => {
+  if (!qrRow.value) return []
+  return qrFields.value.map(field => ({ label: field.label, value: qrValueOf(field.prop, qrRow.value) }))
+})
+
+function qrTimeText() {
+  const d = new Date()
+  const pad = value => String(value).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+// 二维码内容：标题 + 字段行 + 生成时间，纯文本，任何手机相机都能直接读出。
+const qrPayload = computed(() => {
+  if (!qrRow.value) return ''
+  const lines = [qrTitle.value]
+  for (const item of qrRows.value) {
+    if (item.value !== '') lines.push(`${item.label}：${item.value}`)
+  }
+  lines.push(`生成时间：${qrTimeText()}`)
+  return lines.join('\n')
+})
+
+function openRowQr(row) {
+  qrRow.value = row
+  qrVisible.value = true
 }
 
 // 打开财务计划与应收/应付多对多关联弹框。

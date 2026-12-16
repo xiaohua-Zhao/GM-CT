@@ -126,6 +126,7 @@ const allMenuGroups = [
       { label: '样衣管理', path: '/samples', icon: Tickets },
       { label: '质检管理', path: '/quality', icon: Tickets },
       { label: '生产计划', path: '/production', icon: Document, exact: true },
+      { label: '裁片包', path: '/production/cut-packages', icon: Collection },
       { label: '裁剪任务', path: '/production/cutting', icon: SetUp },
       { label: '缝制任务', path: '/production/sewing', icon: SetUp },
       { label: '剪线任务', path: '/production/trimming', icon: SetUp },
@@ -138,6 +139,7 @@ const allMenuGroups = [
     label: '财务与仓储',
     items: [
       { label: '财务管理', path: '/finance', icon: Tickets },
+      { label: '报账管理', path: '/finance-reimbursements', icon: Tickets },
       { label: '计件工资', path: '/wage', icon: Tickets },
       { label: '仓库管理', path: '/warehouse', icon: Goods },
       { label: '设备管理', path: '/equipment', icon: SetUp }
@@ -165,9 +167,18 @@ const menuGroups = computed(() => {
 })
 
 // 判断菜单路径是否与当前路由匹配，用于高亮导航。
-const isActive = item => item.exact
-  ? route.path === item.path
-  : route.path === item.path || (item.path !== '/' && route.path.startsWith(item.path))
+// 按路径分段匹配：/finance 只匹配自身，不会误点亮 /finance-reimbursements；
+// 多个菜单同时命中时只点亮路径最长（最具体）的那一项。
+const activeMenuPath = computed(() => {
+  const matched = allMenuGroups
+    .flatMap(group => group.items)
+    .filter(item => item.exact
+      ? route.path === item.path
+      : route.path === item.path || (item.path !== '/' && route.path.startsWith(item.path + '/')))
+    .map(item => item.path)
+  return matched.sort((a, b) => b.length - a.length)[0] || ''
+})
+const isActive = item => item.path === activeMenuPath.value
 // 把当前路由加入全局页签；已存在时只更新最近访问地址，不重复创建。
 function syncPageTab(pageRoute) {
   if (!pageRoute || pageRoute.meta?.public) return

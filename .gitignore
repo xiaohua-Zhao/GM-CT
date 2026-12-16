@@ -38,6 +38,11 @@ miniapp/project.private.config.json
 
 # Deployment local secrets
 deploy/.env.*.local
-deploy/*.local.sql
+deploy/*.sql
+# Non-code documents and database scripts must stay outside this repository
+*.md
+*.sql
+docs/
+GM-CT-sql/
 # Frontend local environment overrides
 web/.env.*.local

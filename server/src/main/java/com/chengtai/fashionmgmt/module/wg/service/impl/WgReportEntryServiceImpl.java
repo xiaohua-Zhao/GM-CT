@@ -1,6 +1,7 @@
 package com.chengtai.fashionmgmt.module.wg.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
@@ -8,9 +9,11 @@ import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
+import com.chengtai.fashionmgmt.module.pl.entity.PlCutPackage;
 import com.chengtai.fashionmgmt.module.pl.entity.PlPlanProcess;
 import com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan;
 import com.chengtai.fashionmgmt.module.pl.entity.PlTask;
+import com.chengtai.fashionmgmt.module.pl.mapper.PlCutPackageMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlPlanProcessMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlProdPlanMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlTaskMapper;
@@ -76,6 +79,7 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
     private final SysStyleProcessMapper styleProcessMapper;
     private final SysProcessMapper processMapper;
     private final CodeGeneratorService codeGeneratorService;
+    private final PlCutPackageMapper cutPackageMapper;
 
     @Override
     public WgReportEntryContext buildContext(Long deptId) {
@@ -654,11 +658,30 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
             String origin = StringUtils.hasText(report.getRemark()) ? report.getRemark() + "；" : "";
             update.setRemark(origin + "退回原因：" + request.getReason().trim());
             reportMapper.updateById(update);
+            voidPackages(report.getId());
         }
         // 退回不动进度（本就没推进），余量随之释放。
         log.info("[WG_REPORT][REJECT] auditor={} count={} reason={}",
                 scope.staffId(), reports.size(), request.getReason());
         return reports.size();
+    }
+
+    /**
+     * 报工被退回时，连带作废还没被领走的裁片包。
+     * 已经领用或完工的包保留原状，由组长线下核对，避免把已经流转的实物记录抹掉。
+     */
+    private void voidPackages(Long reportId) {
+        if (reportId == null) {
+            return;
+        }
+        int affected = cutPackageMapper.update(null, new UpdateWrapper<PlCutPackage>()
+                .eq("report_id", reportId)
+                .eq("status", 1)
+                .set("status", 4)
+                .set("remark", "报工被退回，包作废"));
+        if (affected > 0) {
+            log.info("[CUT_PACKAGE][VOID] reportId={} count={}", reportId, affected);
+        }
     }
 
     @Override

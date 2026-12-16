@@ -113,10 +113,8 @@
         </el-form-item>
         <el-form-item label="关联单据">
           <div class="relation-box">
-            <el-tag v-for="(item, index) in form.relations" :key="relationKey(item)" closable @close="removeRelation(index)">
-              {{ relationTypeLabel(item.relatedType) }}：{{ item.relatedNo }} {{ item.relatedName }}
-            </el-tag>
-            <el-button type="primary" plain @click="openRelationDialog">选择关联单据</el-button>
+            <el-input :model-value="relationDisplay" disabled placeholder="请选择关联单据" />
+            <el-button type="primary" plain @click="openRelationDialog">选择单据</el-button>
           </div>
         </el-form-item>
         <el-form-item label="备注">
@@ -348,6 +346,11 @@ function relationTypeLabel(value) {
   return relationTypeOptions.find(item => item.value === Number(value))?.label || '单据'
 }
 
+// 关联单据文本框展示：已选单据按“类型：单号 名称”拼接。
+const relationDisplay = computed(() => form.relations
+  .map(item => `${relationTypeLabel(item.relatedType)}：${item.relatedNo || ''}${item.relatedName ? ' ' + item.relatedName : ''}`.trim())
+  .join('；'))
+
 function actionLabel(code) {
   return {
     CREATE: '创建', EDIT: '编辑', SUBMIT: '递交审核', SUPERVISOR_APPROVE: '上级审核通过',
@@ -356,8 +359,9 @@ function actionLabel(code) {
   }[code] || code
 }
 
+// 候选项用 id、已保存关系用 relatedId，统一取两者的主键值，避免 key 都是 undefined 导致全选。
 function relationKey(item) {
-  return `${item.relatedType}:${item.relatedId}`
+  return `${item.relatedType ?? relationType.value}:${item.relatedId ?? item.id}`
 }
 
 async function load() {
@@ -574,10 +578,6 @@ function toggleRelation(row, checked) {
   }
 }
 
-function removeRelation(index) {
-  form.relations = form.relations.filter((_, i) => i !== index)
-}
-
 function confirmRelations() {
   form.relations = relationDraft.value.map(item => ({
     relatedType: item.relatedType ?? relationType.value,
@@ -685,10 +685,13 @@ onMounted(async () => {
 
 .relation-box {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   width: 100%;
+}
+
+.relation-box :deep(.el-input) {
+  flex: 1;
 }
 
 .relation-toolbar {
