@@ -3,22 +3,48 @@ package com.chengtai.fashionmgmt.module.fin.service;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
+import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.auth.security.DataScopeFilter;
+import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
+import com.chengtai.fashionmgmt.module.fin.dto.FinAdjustRequest;
+import com.chengtai.fashionmgmt.module.fin.dto.FinFlowDetailResponse;
+import com.chengtai.fashionmgmt.module.fin.dto.FinInvoiceRequest;
+import com.chengtai.fashionmgmt.module.fin.dto.FinLedgerCreateRequest;
 import com.chengtai.fashionmgmt.module.fin.dto.FinProgressResponse;
 import com.chengtai.fashionmgmt.module.fin.dto.FinFlowQuery;
 import com.chengtai.fashionmgmt.module.fin.dto.FinFlowSummary;
+import com.chengtai.fashionmgmt.module.fin.dto.FinQuickRecordRequest;
+import com.chengtai.fashionmgmt.module.fin.dto.FinSettleActionRequest;
+import com.chengtai.fashionmgmt.module.fin.dto.FinSourceOption;
 import com.chengtai.fashionmgmt.module.fin.entity.FinFlow;
+import com.chengtai.fashionmgmt.module.fin.entity.FinInvoice;
 import com.chengtai.fashionmgmt.module.fin.entity.FinPlan;
 import com.chengtai.fashionmgmt.module.fin.entity.FinSettle;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinFlowMapper;
+import com.chengtai.fashionmgmt.module.fin.mapper.FinInvoiceMapper;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinPlanMapper;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinSettleMapper;
+import com.chengtai.fashionmgmt.module.fin.mapper.FinSourceMapper;
+import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
+import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
+import com.chengtai.fashionmgmt.module.pu.entity.PuOrder;
+import com.chengtai.fashionmgmt.module.pu.mapper.PuOrderMapper;
+import com.chengtai.fashionmgmt.module.sys.entity.SysBank;
+import com.chengtai.fashionmgmt.module.sys.entity.SysSupplier;
+import com.chengtai.fashionmgmt.module.sys.entity.SysUnit;
+import com.chengtai.fashionmgmt.module.sys.mapper.SysBankMapper;
+import com.chengtai.fashionmgmt.module.sys.mapper.SysSupplierMapper;
+import com.chengtai.fashionmgmt.module.sys.mapper.SysUnitMapper;
+import com.chengtai.fashionmgmt.module.sys.service.CodeGeneratorService;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -34,6 +60,32 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
     private final FinFlowMapper mapper;
     private final FinPlanMapper planMapper;
     private final FinSettleMapper settleMapper;
+    private final FinInvoiceMapper invoiceMapper;
+    private final CtStaffMapper staffMapper;
+    private final OdOrderMapper orderMapper;
+    private final PuOrderMapper purchaseOrderMapper;
+    private final SysUnitMapper unitMapper;
+    private final SysSupplierMapper supplierMapper;
+    private final SysBankMapper bankMapper;
+    private final FinSourceMapper sourceMapper;
+    private final CodeGeneratorService codeGeneratorService;
+
+    /**
+     * 新增应收/应付时选择关联单据：应收查订单、应付查采购单。
+     * 关键字同时模糊匹配往来对象编码、往来对象名称、单据号；返回结果带 ledgerNo 标识是否已生成过应收/应付。
+     */
+    public IPage<FinSourceOption> pageLedgerSources(int flowType, String keyword, long current, long size) {
+        long pageNo = current <= 0 ? 1 : current;
+        long pageSize = size <= 0 ? 10 : Math.min(size, 100);
+        String kw = StringUtils.hasText(keyword) ? keyword.trim() : null;
+        log.info("[FIN][SOURCE][PAGE][IN] flowType={} keyword={} current={} size={}", flowType, kw, pageNo, pageSize);
+        Page<FinSourceOption> page = new Page<>(pageNo, pageSize);
+        IPage<FinSourceOption> result = flowType == BizEnums.FinFlowType.PAYABLE.getCode()
+                ? sourceMapper.pagePurchaseSources(page, kw)
+                : sourceMapper.pageOrderSources(page, kw);
+        log.info("[FIN][SOURCE][PAGE][OUT] flowType={} keyword={} total={}", flowType, kw, result.getTotal());
+        return result;
+    }
 
     /** 应收应付账龄分页查询，数据范围由 DataScopeFilter 统一限制。 */
     public IPage<FinFlow> pageLedger(FinFlowQuery query) {
@@ -78,7 +130,7 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
     /** 每次查询前检查扩展列；数据库迁移完成后无需重启即可自动启用扩展字段。 */
     private boolean ledgerFieldsAvailable() {
         Integer count = mapper.countLedgerColumns();
-        return count != null && count >= 5;
+        return count != null && count >= 9;
     }
 
     /** 审核收款/付款流水，并回写应收应付、收付款计划和结算单。 */
@@ -98,12 +150,13 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         BigDecimal applyAmount = flow.getSettledAmount() == null || flow.getSettledAmount().signum() <= 0
                 ? flow.getAmount() : flow.getSettledAmount();
         if (applyAmount == null || applyAmount.signum() <= 0) throw new BusinessValidationException("核销金额必须大于0");
-        BigDecimal settled = target.getSettledAmount() == null ? BigDecimal.ZERO : target.getSettledAmount();
-        BigDecimal unfinished = target.getAmount().subtract(settled);
+        BigDecimal settled = money(target.getSettledAmount());
+        BigDecimal total = taxInclusive(target);
+        BigDecimal unfinished = total.subtract(settled);
         if (applyAmount.compareTo(unfinished) > 0) throw new BusinessValidationException("核销金额不能超过未结金额 " + unfinished);
 
         target.setSettledAmount(settled.add(applyAmount));
-        target.setSettleStatus(target.getSettledAmount().compareTo(target.getAmount()) >= 0
+        target.setSettleStatus(target.getSettledAmount().compareTo(total) >= 0
                 ? BizEnums.FinFlowSettleStatus.SETTLED.getCode() : BizEnums.FinFlowSettleStatus.PART.getCode());
         mapper.updateById(target);
 
@@ -124,15 +177,553 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         if (target.getFinSettleId() != null) {
             FinSettle settle = settleMapper.selectById(target.getFinSettleId());
             if (settle != null) {
-                settle.setPaidAmount((settle.getPaidAmount() == null ? BigDecimal.ZERO : settle.getPaidAmount()).add(applyAmount));
-                settle.setStatus(settle.getPaidAmount().compareTo(settle.getSettleAmount()) >= 0
-                        ? BizEnums.FinSettleStatus.CONFIRMED.getCode() : BizEnums.FinSettleStatus.WAIT_CONFIRM.getCode());
+                BigDecimal paid = money(settle.getPaidAmount()).add(applyAmount);
+                settle.setPaidAmount(paid);
+                settle.setStatus(paid.compareTo(money(settle.getSettleAmount())) >= 0
+                        ? BizEnums.FinSettleStatus.SETTLED.getCode() : BizEnums.FinSettleStatus.PART_PAID.getCode());
                 settleMapper.updateById(settle);
             }
         }
         log.info("[FIN][CONFIRM] flowId={} flowNo={} targetFlowId={} applyAmount={}",
                 flowId, flow.getFlowNo(), target.getFlowNo(), applyAmount);
         return mapper.selectById(flowId);
+    }
+
+    /** 应收收款核销：在应收行上登记收款，生成已审收款流水并回写核销。 */
+    @Transactional
+    public FinFlow recordReceipt(Long receivableId, FinSettleActionRequest request) {
+        log.info("[FIN][RECEIPT][IN] receivableId={} request={}", receivableId, request);
+        FinFlow target = requireLedger(receivableId, BizEnums.FinFlowType.RECEIVABLE, "应收");
+        FinFlow flow = recordSettle(target, request, BizEnums.FinFlowType.RECEIPT);
+        log.info("[FIN][RECEIPT][OUT] receivableId={} flowNo={} amount={} settled={} settleStatus={}",
+                receivableId, flow.getFlowNo(), flow.getAmount(), target.getSettledAmount(), target.getSettleStatus());
+        return flow;
+    }
+
+    /** 应付付款核销：在应付行上登记付款，生成已审付款流水并回写核销。 */
+    @Transactional
+    public FinFlow recordPayment(Long payableId, FinSettleActionRequest request) {
+        log.info("[FIN][PAYMENT][IN] payableId={} request={}", payableId, request);
+        FinFlow target = requireLedger(payableId, BizEnums.FinFlowType.PAYABLE, "应付");
+        FinFlow flow = recordSettle(target, request, BizEnums.FinFlowType.PAYMENT);
+        log.info("[FIN][PAYMENT][OUT] payableId={} flowNo={} amount={} settled={} settleStatus={}",
+                payableId, flow.getFlowNo(), flow.getAmount(), target.getSettledAmount(), target.getSettleStatus());
+        return flow;
+    }
+
+    /**
+     * 收付款核销核心逻辑：生成收付款流水并回写应收/应付、收付款计划、结算单。
+     * 核销口径为价税合计（amount + taxAmount），超出未结余额不拦截，超出部分在备注标明。
+     */
+    private FinFlow recordSettle(FinFlow target, FinSettleActionRequest request, BizEnums.FinFlowType actualType) {
+        if (request == null || request.getAmount() == null || request.getAmount().signum() <= 0) {
+            throw new BusinessValidationException("收付款金额必须大于0");
+        }
+        if (!BizEnums.FinFlowStatus.AUDITED.matches(target.getStatus())) {
+            throw new BusinessValidationException("只有已审核的应收/应付可以登记收付款");
+        }
+        BigDecimal amount = request.getAmount().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total = taxInclusive(target);
+        BigDecimal settled = money(target.getSettledAmount());
+        BigDecimal unfinished = total.subtract(settled).max(BigDecimal.ZERO);
+        String bizDate = StringUtils.hasText(request.getBizDate()) ? request.getBizDate().trim() : LocalDate.now().toString();
+        int payMethod = request.getPayMethod() == null ? 1 : request.getPayMethod();
+
+        FinFlow actual = new FinFlow();
+        actual.setDeptId(target.getDeptId());
+        actual.setFlowNo(codeGeneratorService.generate("FIN_FLOW").getPreviewCode());
+        actual.setBusinessKey("SETTLE:" + actualType.getCode() + ":" + target.getId() + ":" + actual.getFlowNo());
+        actual.setFlowType(actualType.getCode());
+        actual.setFlowCategory(0);
+        actual.setPartnerType(target.getPartnerType());
+        actual.setPartnerId(target.getPartnerId());
+        actual.setPartnerName(target.getPartnerName());
+        actual.setSourceType(target.getSourceType());
+        actual.setSourceId(target.getSourceId());
+        actual.setSourceNo(target.getSourceNo());
+        actual.setBizDate(bizDate);
+        actual.setDueDate(bizDate);
+        actual.setAmount(amount);
+        actual.setTaxRate(BigDecimal.ZERO);
+        actual.setTaxAmount(BigDecimal.ZERO);
+        actual.setSettledAmount(amount);
+        actual.setSettleStatus(BizEnums.FinFlowSettleStatus.SETTLED.getCode());
+        actual.setSourceFlowId(target.getId());
+        actual.setFinSettleId(target.getFinSettleId());
+        actual.setFinPlanId(request.getFinPlanId());
+        actual.setAccountId(request.getAccountId());
+        actual.setPayMethod(payMethod);
+        actual.setOperatorId(currentUserId());
+        actual.setSalesmanId(target.getSalesmanId());
+        actual.setSalesmanName(target.getSalesmanName());
+        actual.setInvoicedAmount(BigDecimal.ZERO);
+        actual.setStatus(BizEnums.FinFlowStatus.AUDITED.getCode());
+        String baseRemark = BizEnums.FinFlowType.RECEIPT.equals(actualType) ? "应收收款核销" : "应付付款核销";
+        String remark = StringUtils.hasText(request.getRemark()) ? baseRemark + "：" + request.getRemark().trim() : baseRemark;
+        if (amount.compareTo(unfinished) > 0) {
+            remark = remark + "；超出未结余额 " + unfinished.stripTrailingZeros().toPlainString()
+                    + "，超出部分记为" + (BizEnums.FinFlowType.RECEIPT.equals(actualType) ? "预收款" : "预付款");
+        }
+        actual.setRemark(truncate(remark, 200));
+        Integer columns = mapper.countLedgerColumns();
+        mapper.insertLedgerFlow(actual, columns != null && columns >= 9);
+        FinFlow saved = mapper.findByBusinessKey(actual.getBusinessKey());
+        if (saved == null) saved = actual;
+
+        BigDecimal newSettled = settled.add(amount);
+        target.setSettledAmount(newSettled);
+        target.setSettleStatus(newSettled.compareTo(total) >= 0
+                ? BizEnums.FinFlowSettleStatus.SETTLED.getCode() : BizEnums.FinFlowSettleStatus.PART.getCode());
+        mapper.updateById(target);
+
+        if (request.getFinPlanId() != null) {
+            FinPlan plan = planMapper.selectById(request.getFinPlanId());
+            if (plan != null) {
+                plan.setPaidAmount(money(plan.getPaidAmount()).add(amount));
+                plan.setPaidDate(bizDate);
+                plan.setStatus(plan.getPaidAmount().compareTo(money(plan.getPlanAmount())) >= 0
+                        ? BizEnums.FinPlanStatus.SETTLED.getCode() : BizEnums.FinPlanStatus.PART.getCode());
+                planMapper.updateById(plan);
+            }
+        }
+        if (target.getFinSettleId() != null) {
+            FinSettle settle = settleMapper.selectById(target.getFinSettleId());
+            if (settle != null) {
+                BigDecimal paid = money(settle.getPaidAmount()).add(amount);
+                settle.setPaidAmount(paid);
+                settle.setStatus(paid.compareTo(money(settle.getSettleAmount())) >= 0
+                        ? BizEnums.FinSettleStatus.SETTLED.getCode() : BizEnums.FinSettleStatus.PART_PAID.getCode());
+                settleMapper.updateById(settle);
+            }
+        }
+        log.info("[FIN][SETTLE][OUT] type={} targetId={} flowNo={} amount={} settled={} settleStatus={}",
+                actualType.getLabel(), target.getId(), saved.getFlowNo(), amount, newSettled, target.getSettleStatus());
+        return saved.getId() == null ? saved : mapper.selectById(saved.getId());
+    }
+
+    /**
+     * 应收应付金额调整：按价税合计差额调整，未税金额与税额按原税率反算，保持总额精确。
+     */
+    @Transactional
+    public FinFlow adjust(Long flowId, FinAdjustRequest request) {
+        log.info("[FIN][ADJUST][IN] flowId={} request={}", flowId, request);
+        FinFlow flow = requireLedger(flowId, null, "应收应付");
+        if (!BizEnums.FinFlowStatus.AUDITED.matches(flow.getStatus())) {
+            throw new BusinessValidationException("只有已审核的应收应付可以调整金额");
+        }
+        if (request == null || request.getAdjustAmount() == null || request.getAdjustAmount().signum() == 0) {
+            throw new BusinessValidationException("调整金额不能为0");
+        }
+        BigDecimal oldTotal = taxInclusive(flow);
+        BigDecimal newTotal = oldTotal.add(request.getAdjustAmount()).setScale(2, RoundingMode.HALF_UP);
+        if (newTotal.signum() <= 0) throw new BusinessValidationException("调整后金额必须大于0");
+        BigDecimal rate = flow.getTaxRate() == null ? BigDecimal.ZERO : flow.getTaxRate();
+        BigDecimal newAmount = rate.signum() > 0
+                ? newTotal.divide(BigDecimal.ONE.add(rate), 2, RoundingMode.HALF_UP)
+                : newTotal;
+        BigDecimal newTax = newTotal.subtract(newAmount);
+        flow.setAmount(newAmount);
+        flow.setTaxAmount(newTax);
+        BigDecimal settled = money(flow.getSettledAmount());
+        flow.setSettleStatus(settled.compareTo(newTotal) >= 0
+                ? BizEnums.FinFlowSettleStatus.SETTLED.getCode()
+                : (settled.signum() > 0 ? BizEnums.FinFlowSettleStatus.PART.getCode() : BizEnums.FinFlowSettleStatus.UNSETTLED.getCode()));
+        String reason = request.getReason() == null ? "" : request.getReason().trim();
+        String note = "调整" + (request.getAdjustAmount().signum() > 0 ? "+" : "")
+                + request.getAdjustAmount().stripTrailingZeros().toPlainString()
+                + (StringUtils.hasText(reason) ? "：" + reason : "");
+        flow.setRemark(truncate((flow.getRemark() == null || flow.getRemark().isEmpty() ? "" : flow.getRemark() + "；") + note, 200));
+        mapper.updateById(flow);
+        log.info("[FIN][ADJUST][OUT] flowId={} oldTotal={} newTotal={} amount={} tax={} settleStatus={}",
+                flowId, oldTotal, newTotal, newAmount, newTax, flow.getSettleStatus());
+        return mapper.selectById(flowId);
+    }
+
+    /**
+     * 应收应付开票：登记发票并回写已开票金额（价税合计），发票号重复直接拦截。
+     */
+    @Transactional
+    public FinFlow issueInvoice(Long flowId, FinInvoiceRequest request) {
+        log.info("[FIN][INVOICE][IN] flowId={} request={}", flowId, request);
+        FinFlow flow = requireLedger(flowId, null, "应收应付");
+        boolean receivable = BizEnums.FinFlowType.RECEIVABLE.matches(flow.getFlowType());
+        boolean payable = BizEnums.FinFlowType.PAYABLE.matches(flow.getFlowType());
+        if (!receivable && !payable) throw new BusinessValidationException("只有应收或应付可以开票");
+        if (request == null || !StringUtils.hasText(request.getInvoiceNo())) {
+            throw new BusinessValidationException("请填写发票号码");
+        }
+        String invoiceNo = request.getInvoiceNo().trim();
+        Integer exists = invoiceMapper.countByInvoiceNo(invoiceNo, null);
+        if (exists != null && exists > 0) throw new BusinessValidationException("发票号码已存在：" + invoiceNo);
+
+        BigDecimal total = taxInclusive(flow);
+        BigDecimal invoiced = money(flow.getInvoicedAmount());
+        BigDecimal remain = total.subtract(invoiced).max(BigDecimal.ZERO);
+        BigDecimal amount = request.getAmount() == null ? remain : request.getAmount().setScale(2, RoundingMode.HALF_UP);
+        if (amount.signum() <= 0) throw new BusinessValidationException("开票金额必须大于0");
+        BigDecimal rate = flow.getTaxRate() == null ? BigDecimal.ZERO : flow.getTaxRate();
+        BigDecimal netAmount = rate.signum() > 0 ? amount.divide(BigDecimal.ONE.add(rate), 2, RoundingMode.HALF_UP) : amount;
+        BigDecimal tax = amount.subtract(netAmount);
+        String invoiceDate = StringUtils.hasText(request.getInvoiceDate())
+                ? request.getInvoiceDate().trim() : LocalDate.now().toString();
+
+        FinInvoice invoice = new FinInvoice();
+        invoice.setDeptId(flow.getDeptId());
+        invoice.setInvoiceNo(invoiceNo);
+        invoice.setInvoiceType(receivable ? 1 : 2);
+        invoice.setInvoiceKind(request.getInvoiceKind() == null ? 1 : request.getInvoiceKind());
+        invoice.setInvoiceTitle(flow.getPartnerName() == null ? "未知往来单位" : flow.getPartnerName());
+        invoice.setPartnerType(flow.getPartnerType());
+        invoice.setPartnerId(flow.getPartnerId());
+        invoice.setPartnerName(flow.getPartnerName());
+        if (receivable) {
+            invoice.setOrderId(flow.getSourceId());
+            invoice.setOrderNo(flow.getSourceNo());
+        } else {
+            invoice.setPoId(flow.getSourceId());
+            invoice.setPoNo(flow.getSourceNo());
+        }
+        invoice.setFinSettleId(flow.getFinSettleId());
+        invoice.setFinFlowId(flow.getId());
+        invoice.setAmount(netAmount);
+        invoice.setTaxRate(rate);
+        invoice.setTaxAmount(tax);
+        invoice.setTotalAmount(amount);
+        invoice.setInvoiceDate(invoiceDate);
+        invoice.setStatus(BizEnums.FinInvoiceStatus.ISSUED.getCode());
+        invoice.setRemark(request.getRemark());
+        invoiceMapper.insertBusiness(invoice, currentUserId());
+
+        flow.setInvoicedAmount(invoiced.add(amount));
+        flow.setInvoiceNo(invoiceNo);
+        mapper.updateById(flow);
+        log.info("[FIN][INVOICE][OUT] flowId={} invoiceNo={} totalAmount={} netAmount={} tax={} invoicedAmount={}",
+                flowId, invoiceNo, amount, netAmount, tax, flow.getInvoicedAmount());
+        return mapper.selectById(flowId);
+    }
+
+    /** 应收应付明细：本单信息 + 收付款核销记录 + 发票记录。 */
+    public FinFlowDetailResponse detail(Long flowId) {
+        log.info("[FIN][DETAIL][IN] flowId={}", flowId);
+        FinFlow flow = flowId == null ? null : mapper.selectById(flowId);
+        if (flow == null) throw new BusinessValidationException("应收应付流水不存在");
+        // selectById 不带 SQL 计算列，这里补齐含税合计与含税余额供前端明细展示
+        BigDecimal total = taxInclusive(flow);
+        flow.setTaxInclusive(total);
+        flow.setBalance(total.subtract(money(flow.getSettledAmount())).max(BigDecimal.ZERO));
+        FinFlowDetailResponse response = new FinFlowDetailResponse();
+        response.setFlow(flow);
+        response.setReceipts(mapper.listActualFlowsBySourceFlowId(flowId));
+        response.setInvoices(invoiceMapper.selectList(new QueryWrapper<FinInvoice>()
+                .eq("fin_flow_id", flowId).eq("is_del", 0).orderByDesc("fin_invoice_id")));
+        log.info("[FIN][DETAIL][OUT] flowId={} receipts={} invoices={}",
+                flowId, response.getReceipts().size(), response.getInvoices().size());
+        return response;
+    }
+
+    /**
+     * 收付款流水快捷登记：收款/付款/费用/其他收入。
+     * 传了 sourceFlowId 的收款/付款会走核销逻辑，否则作为未关联的独立流水。
+     */
+    @Transactional
+    public FinFlow quickRecord(FinQuickRecordRequest request) {
+        log.info("[FIN][QUICK][IN] request={}", request);
+        if (request == null || request.getFlowType() == null) throw new BusinessValidationException("请选择流水类型");
+        int flowType = request.getFlowType();
+        if (flowType != BizEnums.FinFlowType.RECEIPT.getCode()
+                && flowType != BizEnums.FinFlowType.PAYMENT.getCode()
+                && flowType != BizEnums.FinFlowType.EXPENSE.getCode()
+                && flowType != BizEnums.FinFlowType.OTHER_INCOME.getCode()) {
+            throw new BusinessValidationException("只能快捷登记收款、付款、费用支出或其他收入");
+        }
+        if (request.getAmount() == null || request.getAmount().signum() <= 0) {
+            throw new BusinessValidationException("金额必须大于0");
+        }
+        if (request.getSourceFlowId() != null) {
+            if (flowType != BizEnums.FinFlowType.RECEIPT.getCode() && flowType != BizEnums.FinFlowType.PAYMENT.getCode()) {
+                throw new BusinessValidationException("只有收款或付款可以核销应收应付");
+            }
+            boolean receipt = flowType == BizEnums.FinFlowType.RECEIPT.getCode();
+            FinFlow target = requireLedger(request.getSourceFlowId(),
+                    receipt ? BizEnums.FinFlowType.RECEIVABLE : BizEnums.FinFlowType.PAYABLE,
+                    receipt ? "应收" : "应付");
+            FinSettleActionRequest settle = new FinSettleActionRequest();
+            settle.setAmount(request.getAmount());
+            settle.setBizDate(request.getBizDate());
+            settle.setAccountId(request.getAccountId());
+            settle.setPayMethod(request.getPayMethod());
+            settle.setRemark(request.getRemark());
+            FinFlow flow = recordSettle(target, settle,
+                    receipt ? BizEnums.FinFlowType.RECEIPT : BizEnums.FinFlowType.PAYMENT);
+            log.info("[FIN][QUICK][OUT] flowNo={} flowType={} sourceFlowId={} amount={}",
+                    flow.getFlowNo(), flowType, request.getSourceFlowId(), flow.getAmount());
+            return flow;
+        }
+        String bizDate = StringUtils.hasText(request.getBizDate()) ? request.getBizDate().trim() : LocalDate.now().toString();
+        FinFlow flow = new FinFlow();
+        flow.setDeptId(currentDeptId());
+        flow.setFlowNo(codeGeneratorService.generate("FIN_FLOW").getPreviewCode());
+        flow.setBusinessKey("QUICK:" + flowType + ":" + flow.getFlowNo());
+        flow.setFlowType(flowType);
+        flow.setFlowCategory(0);
+        flow.setPartnerType(request.getPartnerType() == null ? 4 : request.getPartnerType());
+        // t_fin_flow.partner_id 为 NOT NULL，费用等无具体往来对象时用 0 占位
+        flow.setPartnerId(request.getPartnerId() == null ? 0L : request.getPartnerId());
+        flow.setPartnerName(request.getPartnerName());
+        flow.setSourceType(6); // 手工新增
+        flow.setBizDate(bizDate);
+        flow.setDueDate(bizDate);
+        flow.setAmount(request.getAmount().setScale(2, RoundingMode.HALF_UP));
+        flow.setTaxRate(BigDecimal.ZERO);
+        flow.setTaxAmount(BigDecimal.ZERO);
+        flow.setSettledAmount(BigDecimal.ZERO);
+        flow.setSettleStatus(BizEnums.FinFlowSettleStatus.UNSETTLED.getCode());
+        flow.setAccountId(request.getAccountId());
+        flow.setPayMethod(request.getPayMethod() == null ? 1 : request.getPayMethod());
+        flow.setOperatorId(currentUserId());
+        flow.setInvoicedAmount(BigDecimal.ZERO);
+        flow.setStatus(BizEnums.FinFlowStatus.AUDITED.getCode());
+        flow.setRemark(truncate(request.getRemark(), 200));
+        Integer columns = mapper.countLedgerColumns();
+        mapper.insertLedgerFlow(flow, columns != null && columns >= 9);
+        FinFlow saved = mapper.findByBusinessKey(flow.getBusinessKey());
+        if (saved == null) saved = flow;
+        log.info("[FIN][QUICK][OUT] flowNo={} flowType={} amount={}", saved.getFlowNo(), flowType, saved.getAmount());
+        return saved.getId() == null ? saved : mapper.selectById(saved.getId());
+    }
+
+    /**
+     * 手工新增应收/应付：应收必须关联订单，应付必须关联采购单。
+     * 往来对象、联系人、联系方式、银行账户、金额、税率、业务员、账期均从关联单据及往来档案带出；
+     * 同一订单/采购单只允许一条有效应收/应付，重复新增直接拦截。
+     */
+    @Transactional
+    public FinFlow createLedger(BizEnums.FinFlowType ledgerType, FinLedgerCreateRequest request) {
+        log.info("[FIN][LEDGER][CREATE][IN] type={} request={}", ledgerType, request);
+        if (ledgerType == null || (!BizEnums.FinFlowType.RECEIVABLE.equals(ledgerType)
+                && !BizEnums.FinFlowType.PAYABLE.equals(ledgerType))) {
+            throw new BusinessValidationException("只能新增应收或应付");
+        }
+        boolean receivable = BizEnums.FinFlowType.RECEIVABLE.equals(ledgerType);
+        if (request == null || request.getSourceId() == null) {
+            throw new BusinessValidationException(receivable ? "请选择关联订单" : "请选择关联采购单");
+        }
+
+        // 关联单据与往来档案
+        Long partnerId;
+        String partnerName;
+        String sourceNo;
+        int sourceType;
+        int defaultCategory;
+        BigDecimal defaultAmount;
+        BigDecimal defaultTaxRate;
+        Long salesmanId;
+        Integer archiveCreditDays;
+        String archiveContact;
+        String archivePhone;
+        if (receivable) {
+            OdOrder order = orderMapper.selectOne(new QueryWrapper<OdOrder>()
+                    .eq("order_id", request.getSourceId()).eq("is_del", 0).last("LIMIT 1"));
+            if (order == null) throw new BusinessValidationException("关联订单不存在或已删除");
+            SysUnit unit = order.getUnitId() == null ? null : unitMapper.selectOne(new QueryWrapper<SysUnit>()
+                    .eq("unit_id", order.getUnitId()).eq("is_del", 0).last("LIMIT 1"));
+            if (unit == null) throw new BusinessValidationException("订单未关联有效的客户档案");
+            partnerId = unit.getId();
+            partnerName = unit.getUnitName();
+            sourceNo = order.getOrderNo();
+            sourceType = 1; // 销售订单
+            defaultCategory = Integer.valueOf(2).equals(order.getOrderType()) ? 2 : 1;
+            defaultAmount = order.getAmountTotal();
+            defaultTaxRate = order.getTaxRate();
+            salesmanId = order.getSalesmanId();
+            archiveCreditDays = unit.getCreditDays();
+            archiveContact = unit.getContact();
+            archivePhone = unit.getPhone();
+        } else {
+            PuOrder po = purchaseOrderMapper.selectOne(new QueryWrapper<PuOrder>()
+                    .eq("po_id", request.getSourceId()).eq("is_del", 0).last("LIMIT 1"));
+            if (po == null) throw new BusinessValidationException("关联采购单不存在或已删除");
+            SysSupplier supplier = po.getSupplierId() == null ? null : supplierMapper.selectOne(new QueryWrapper<SysSupplier>()
+                    .eq("supplier_id", po.getSupplierId()).eq("is_del", 0).last("LIMIT 1"));
+            if (supplier == null) throw new BusinessValidationException("采购单未关联有效的供应商档案");
+            partnerId = supplier.getId();
+            partnerName = supplier.getSupName();
+            sourceNo = po.getPoNo();
+            sourceType = 2; // 采购单
+            defaultCategory = payableCategory(po.getPoType());
+            defaultAmount = po.getAmount();
+            defaultTaxRate = po.getTaxRate();
+            salesmanId = po.getBuyerId();
+            archiveCreditDays = supplier.getCreditDays();
+            archiveContact = supplier.getContact();
+            archivePhone = supplier.getPhone();
+        }
+
+        // 同一订单/采购单只允许一条有效应收/应付（作废的不算）
+        FinFlow existing = mapper.selectOne(new QueryWrapper<FinFlow>()
+                .eq("flow_type", ledgerType.getCode())
+                .eq("source_type", sourceType)
+                .eq("source_id", request.getSourceId())
+                .ne("status", BizEnums.FinFlowStatus.VOID.getCode())
+                .eq("is_del", 0)
+                .last("LIMIT 1"));
+        if (existing != null) {
+            throw new BusinessValidationException((receivable ? "该订单" : "该采购单") + "已存在"
+                    + (receivable ? "应收" : "应付") + " " + existing.getFlowNo() + "，请勿重复新增");
+        }
+
+        int flowCategory = request.getFlowCategory() == null ? defaultCategory : request.getFlowCategory();
+        int maxCategory = receivable ? 3 : 6;
+        if (flowCategory < 1 || flowCategory > maxCategory) {
+            throw new BusinessValidationException(receivable ? "应收类别不正确" : "应付类别不正确");
+        }
+        BigDecimal amount = request.getAmount() == null ? defaultAmount : request.getAmount();
+        if (amount == null || amount.signum() <= 0) throw new BusinessValidationException("未税金额必须大于0");
+        amount = amount.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal taxRate = request.getTaxRate() == null
+                ? (defaultTaxRate == null ? BigDecimal.ZERO : defaultTaxRate) : request.getTaxRate();
+        if (taxRate.signum() < 0 || taxRate.compareTo(BigDecimal.ONE) >= 0) {
+            throw new BusinessValidationException("税率应在 0 到 1 之间，如 0.07 表示 7%");
+        }
+        taxRate = taxRate.setScale(4, RoundingMode.HALF_UP);
+        BigDecimal taxAmount = amount.multiply(taxRate).setScale(2, RoundingMode.HALF_UP);
+
+        int creditDays = archiveCreditDays == null || archiveCreditDays <= 0 ? 30 : archiveCreditDays;
+        String bizDate = StringUtils.hasText(request.getBizDate()) ? request.getBizDate().trim() : LocalDate.now().toString();
+        LocalDate bizLocalDate;
+        try {
+            bizLocalDate = LocalDate.parse(bizDate);
+        } catch (Exception e) {
+            throw new BusinessValidationException("业务日期格式应为 yyyy-MM-dd");
+        }
+        String dueDate;
+        if (StringUtils.hasText(request.getDueDate())) {
+            dueDate = request.getDueDate().trim();
+            try {
+                LocalDate.parse(dueDate);
+            } catch (Exception e) {
+                throw new BusinessValidationException("到期日期格式应为 yyyy-MM-dd");
+            }
+        } else {
+            dueDate = bizLocalDate.plusDays(creditDays).toString();
+        }
+
+        // 联系人、联系方式、银行账户：请求传了（含清空为空串）就用请求值，没传（null）取档案默认
+        String contactName = request.getContactName() == null ? archiveContact : truncate(request.getContactName().trim(), 30);
+        String contactPhone = request.getContactPhone() == null ? archivePhone : truncate(request.getContactPhone().trim(), 20);
+        String bankName = request.getBankName();
+        String bankAccount = request.getBankAccount();
+        if (bankName == null || bankAccount == null) {
+            SysBank defaultBank = defaultBank(receivable ? 1 : 2, partnerId);
+            if (bankName == null) bankName = defaultBank == null ? null : defaultBank.getBankName();
+            if (bankAccount == null) bankAccount = defaultBank == null ? null : defaultBank.getAccountNo();
+        }
+        bankName = truncate(bankName, 60);
+        bankAccount = truncate(bankAccount, 40);
+
+        String flowNo = codeGeneratorService.generate("FIN_FLOW").getPreviewCode();
+        FinFlow flow = new FinFlow();
+        flow.setDeptId(currentDeptId());
+        flow.setFlowNo(flowNo);
+        flow.setBusinessKey((receivable ? "MANUAL:AR:" : "MANUAL:AP:") + flowNo);
+        flow.setFlowType(ledgerType.getCode());
+        flow.setFlowCategory(flowCategory);
+        flow.setPartnerType(receivable ? 1 : 2);
+        flow.setPartnerId(partnerId == null ? 0L : partnerId);
+        flow.setPartnerName(partnerName);
+        flow.setContactName(contactName);
+        flow.setContactPhone(contactPhone);
+        flow.setBankName(bankName);
+        flow.setBankAccount(bankAccount);
+        flow.setSourceType(sourceType);
+        flow.setSourceId(request.getSourceId());
+        flow.setSourceNo(truncate(sourceNo, 30));
+        flow.setBizDate(bizDate);
+        flow.setDueDate(dueDate);
+        flow.setAmount(amount);
+        flow.setTaxRate(taxRate);
+        flow.setTaxAmount(taxAmount);
+        flow.setSettledAmount(BigDecimal.ZERO);
+        flow.setSettleStatus(BizEnums.FinFlowSettleStatus.UNSETTLED.getCode());
+        flow.setPayMethod(1); // t_fin_flow.pay_method 为 NOT NULL，默认银行转账
+        flow.setOperatorId(currentUserId());
+        flow.setSalesmanId(salesmanId);
+        if (salesmanId != null) {
+            CtStaff staff = staffMapper.selectById(salesmanId);
+            flow.setSalesmanName(staff == null ? null : staff.getStaffName());
+        }
+        flow.setInvoicedAmount(BigDecimal.ZERO);
+        flow.setCreditDays(creditDays);
+        flow.setStatus(BizEnums.FinFlowStatus.AUDITED.getCode()); // 手工新增保存即生效，不走审批
+        flow.setRemark(StringUtils.hasText(request.getRemark())
+                ? truncate(request.getRemark().trim(), 200)
+                : (receivable ? "手工新增应收" : "手工新增应付"));
+        Integer columns = mapper.countLedgerColumns();
+        mapper.insertLedgerFlow(flow, columns != null && columns >= 9);
+        FinFlow saved = mapper.findByBusinessKey(flow.getBusinessKey());
+        if (saved == null) saved = flow;
+        FinFlow result = saved.getId() == null ? saved : mapper.selectById(saved.getId());
+        log.info("[FIN][LEDGER][CREATE][OUT] id={} flowNo={} type={} sourceNo={} partnerName={} amount={} tax={} dueDate={}",
+                result.getId(), result.getFlowNo(), result.getFlowType(), result.getSourceNo(), result.getPartnerName(),
+                result.getAmount(), result.getTaxAmount(), result.getDueDate());
+        return result;
+    }
+
+    /** 采购类型转应付类别：1面料→1，2辅料/3包装→2，4外协→3，其他→6。 */
+    private int payableCategory(Integer poType) {
+        if (poType == null) return 6;
+        return switch (poType) {
+            case 1 -> 1;
+            case 2, 3 -> 2;
+            case 4 -> 3;
+            default -> 6;
+        };
+    }
+
+    /** 取往来对象默认银行账户：优先 is_default=1，其次第一条启用账户。 */
+    private SysBank defaultBank(int ownerType, Long ownerId) {
+        if (ownerId == null) return null;
+        List<SysBank> banks = bankMapper.selectList(new QueryWrapper<SysBank>()
+                .eq("owner_type", ownerType).eq("owner_id", ownerId)
+                .eq("status", 1).eq("is_del", 0)
+                .orderByDesc("is_default").orderByAsc("bank_id"));
+        return banks.isEmpty() ? null : banks.get(0);
+    }
+
+    /** 取应收/应付流水并校验类型，expected 为空时只要求是应收或应付。 */
+    private FinFlow requireLedger(Long flowId, BizEnums.FinFlowType expected, String label) {
+        FinFlow flow = flowId == null ? null : mapper.selectById(flowId);
+        if (flow == null) throw new BusinessValidationException(label + "流水不存在");
+        boolean receivable = BizEnums.FinFlowType.RECEIVABLE.matches(flow.getFlowType());
+        boolean payable = BizEnums.FinFlowType.PAYABLE.matches(flow.getFlowType());
+        if (expected == null) {
+            if (!receivable && !payable) throw new BusinessValidationException("只有应收或应付可以执行此操作");
+        } else if (!expected.matches(flow.getFlowType())) {
+            throw new BusinessValidationException("该流水不是" + label + "，不能执行此操作");
+        }
+        return flow;
+    }
+
+    /** 价税合计 = 未税金额 + 税额。 */
+    private BigDecimal taxInclusive(FinFlow flow) {
+        return money(flow.getAmount()).add(money(flow.getTaxAmount()));
+    }
+
+    private Long currentUserId() {
+        LoginUserContext.LoginUser user = LoginUserContext.get();
+        return user == null ? null : user.id();
+    }
+
+    private Long currentDeptId() {
+        Long userId = currentUserId();
+        if (userId == null) return null;
+        CtStaff staff = staffMapper.selectById(userId);
+        return staff == null ? null : staff.getDeptId();
+    }
+
+    private String truncate(String text, int maxLength) {
+        if (text == null) return null;
+        return text.length() <= maxLength ? text : text.substring(0, maxLength);
     }
     /** 查询订单真实收款进度：应收来自财务，实收来自已关联的收款流水。 */
     public FinProgressResponse orderProgress(Long orderId) {

@@ -33,5 +33,13 @@ public class FinSettle extends LogicEntity {
     private Integer status; // 状态
     private Long confirmBy; // 确认人
     private String confirmTime; // 确认时间
+    private Integer sourceType; // 结算来源 1系统明细合并 2对账单导入 3手工新建
+    private Integer creditDays; // 账期天数快照
+    private String payDueDate; // 本单到期日
+    private String confirmEvidence; // 确认凭据
+    private String sourceFile; // 原始对账单文件名
+    private Long adjustFromId; // 调整自哪张结算单
+    private BigDecimal taxRate; // 综合税率
+    private BigDecimal taxAmount; // 税额合计
     private String remark; // 备注
 }

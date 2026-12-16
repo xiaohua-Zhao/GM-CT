@@ -49,6 +49,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -183,7 +184,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         Long accountId = request == null ? null : request.getAccountId();
         FinFlow flow = buildPaymentFlow(existing, bizDate, payMethod, accountId, request == null ? null : request.getRemark(), ctx);
         Integer columnCount = flowMapper.countLedgerColumns();
-        int inserted = flowMapper.insertLedgerFlow(flow, columnCount != null && columnCount >= 5);
+        int inserted = flowMapper.insertLedgerFlow(flow, columnCount != null && columnCount >= 9);
         if (inserted != 1 || flow.getId() == null) throw new BusinessValidationException("生成付款流水失败");
 
         LambdaUpdateWrapper<FinReimburse> update = new LambdaUpdateWrapper<>();
@@ -377,6 +378,25 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
                 .eq("reimburse_id", row.getId()).orderByAsc("acted_at", "log_id")));
         row.setAttachCount(row.getAttachments().size());
         fillFlags(row, ctx);
+        fillPaymentFlowNo(row);
+    }
+
+    /** 回填报账单已生成的付款流水单号（无流水时为空），供页面展示与跳转流水明细。 */
+    private void fillPaymentFlowNo(FinReimburse row) {
+        if (row.getPaymentFlowId() == null) return;
+        FinFlow flow = flowMapper.selectById(row.getPaymentFlowId());
+        row.setPaymentFlowNo(flow == null || flow.getIsDel() == 1 ? null : flow.getFlowNo());
+    }
+
+    /** 列表批量回填付款流水单号，避免逐行查询。 */
+    private void fillPaymentFlowNoBatch(List<FinReimburse> rows) {
+        List<Long> flowIds = rows.stream().map(FinReimburse::getPaymentFlowId)
+                .filter(Objects::nonNull).distinct().toList();
+        if (flowIds.isEmpty()) return;
+        Map<Long, String> flowNoMap = flowMapper.selectBatchIds(flowIds).stream()
+                .filter(flow -> flow.getFlowNo() != null && !Objects.equals(flow.getIsDel(), 1))
+                .collect(Collectors.toMap(FinFlow::getId, FinFlow::getFlowNo, (a, b) -> a));
+        rows.forEach(row -> row.setPaymentFlowNo(flowNoMap.get(row.getPaymentFlowId())));
     }
 
     private void fillFlags(FinReimburse row, CurrentUser ctx) {
@@ -549,6 +569,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         IPage<FinReimburse> result = mapper.pageReimbursements(new Page<>(normalized.getCurrent(), normalized.getSize()),
                 normalized, ctx.userId(), ctx.financeManager(), ctx.allData());
         result.getRecords().forEach(this::fillListData);
+        fillPaymentFlowNoBatch(result.getRecords());
         log.info("[REIMBURSE][PAGE][OUT] userId={} total={} records={}", ctx.userId(), result.getTotal(), result.getRecords().size());
         return result;
     }

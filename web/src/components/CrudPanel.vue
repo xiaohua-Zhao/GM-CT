@@ -59,7 +59,11 @@
 
     <div v-if="config.summaryApi" v-loading="summaryLoading" class="ledger-summary">
       <div class="ledger-summary-item">
-        <span>合计</span>
+        <span>含税合计</span>
+        <strong>{{ formatMoney(summary?.taxInclusiveTotal) }}</strong>
+      </div>
+      <div class="ledger-summary-item">
+        <span>未税合计</span>
         <strong>{{ formatMoney(summary?.amountTotal) }}</strong>
       </div>
       <div class="ledger-summary-item">
@@ -73,6 +77,10 @@
       <div class="ledger-summary-item ledger-summary-overdue">
         <span>逾期 {{ summary?.overdueCount || 0 }} 笔</span>
         <strong>{{ formatMoney(summary?.overdueTotal) }}</strong>
+      </div>
+      <div class="ledger-summary-item">
+        <span>30天内到期 {{ summary?.dueSoonCount || 0 }} 笔</span>
+        <strong>{{ formatMoney(summary?.dueSoonTotal) }}</strong>
       </div>
     </div>
 
@@ -364,6 +372,18 @@
     :target="financeRelationTarget"
     @saved="load"
   />
+  <FinSettleActionDialog
+    v-model="finSettleActionVisible"
+    :mode="finSettleActionMode"
+    :target="finSettleActionTarget"
+    @saved="load"
+  />
+  <FinAdjustDialog v-model="finAdjustVisible" :target="finFlowTarget" @saved="load" />
+  <FinInvoiceDialog v-model="finInvoiceVisible" :target="finFlowTarget" @saved="load" />
+  <FinFlowDetailDialog v-model="finFlowDetailVisible" :target="finFlowTarget" />
+  <FinQuickRecordDialog v-model="finQuickVisible" :flow-type="finQuickFlowType" @saved="load" />
+  <FinLedgerCreateDialog v-model="finLedgerCreateVisible" :flow-type="finLedgerCreateType" @saved="load" />
+  <FinSettleItemsDialog v-model="finSettleItemsVisible" :target="finSettleTarget" />
   <RolePermissionDialog
     v-model="permissionVisible"
     :role="activeRole"
@@ -407,6 +427,13 @@ import {
 } from '../api/lookups'
 import RolePermissionDialog from './RolePermissionDialog.vue'
 import FinPlanRelationDialog from './FinPlanRelationDialog.vue'
+import FinSettleActionDialog from './FinSettleActionDialog.vue'
+import FinAdjustDialog from './FinAdjustDialog.vue'
+import FinInvoiceDialog from './FinInvoiceDialog.vue'
+import FinFlowDetailDialog from './FinFlowDetailDialog.vue'
+import FinQuickRecordDialog from './FinQuickRecordDialog.vue'
+import FinLedgerCreateDialog from './FinLedgerCreateDialog.vue'
+import FinSettleItemsDialog from './FinSettleItemsDialog.vue'
 import StaffRoleDialog from './StaffRoleDialog.vue'
 import BankAccountEditor from './BankAccountEditor.vue'
 import RowQrDialog from './RowQrDialog.vue'
@@ -451,6 +478,19 @@ const bankEditorRef = ref(null)
 const financeRelationVisible = ref(false)
 const financeRelationTargetType = ref('plan')
 const financeRelationTarget = ref(null)
+const finSettleActionVisible = ref(false)
+const finSettleActionMode = ref('receipt')
+const finSettleActionTarget = ref(null)
+const finAdjustVisible = ref(false)
+const finInvoiceVisible = ref(false)
+const finFlowDetailVisible = ref(false)
+const finFlowTarget = ref(null)
+const finQuickVisible = ref(false)
+const finQuickFlowType = ref(3)
+const finLedgerCreateVisible = ref(false)
+const finLedgerCreateType = ref(1)
+const finSettleItemsVisible = ref(false)
+const finSettleTarget = ref(null)
 const form = reactive({})
 const lookups = reactive({})
 
@@ -677,7 +717,7 @@ function rowActions(row) {
       list.push({ key: action.key, text: action.text, btn: action.btn })
     }
   }
-  if (canAction(PERMISSION_ACTION.DELETE)) list.push({ key: 'remove', text: '删除', btn: 'danger' })
+  if (!props.config.hideDelete && canAction(PERMISSION_ACTION.DELETE)) list.push({ key: 'remove', text: '删除', btn: 'danger' })
   return list
 }
 
@@ -699,6 +739,14 @@ const rowHandlers = {
   copyStyle: row => copyStyle(row),
   planRelations: row => openFinanceRelations(row, 'plan'),
   flowRelations: row => openFinanceRelations(row, 'flow'),
+  financeReceipt: row => openFinSettleAction(row, 'receipt'),
+  financePayment: row => openFinSettleAction(row, 'payment'),
+  financeInvoice: openFinInvoice,
+  financeAdjust: openFinAdjust,
+  financeDetail: openFinDetail,
+  settleConfirm: row => confirmSettle(row),
+  settleVoid: row => voidSettle(row),
+  settleItems: openSettleItems,
   remove
 }
 
@@ -707,7 +755,70 @@ const toolbarHandlers = {
   generateWageBillsByMonth,
   batchConfirmReports,
   generateWageBillsByOrder: openGenerateBillsByOrder,
-  submitWageBillsToFinance: submitSelectedBills
+  submitWageBillsToFinance: submitSelectedBills,
+  quickReceipt: () => openQuickRecord(3),
+  quickPayment: () => openQuickRecord(4),
+  quickExpense: () => openQuickRecord(5),
+  financeReceivableCreate: () => openLedgerCreate(1),
+  financePayableCreate: () => openLedgerCreate(2)
+}
+
+// ===== 财务应收应付行操作：收款/付款、开票、调整、明细 =====
+function openFinSettleAction(row, mode) {
+  finSettleActionMode.value = mode
+  finSettleActionTarget.value = row
+  finSettleActionVisible.value = true
+}
+function openFinAdjust(row) {
+  finFlowTarget.value = row
+  finAdjustVisible.value = true
+}
+function openFinInvoice(row) {
+  finFlowTarget.value = row
+  finInvoiceVisible.value = true
+}
+function openFinDetail(row) {
+  finFlowTarget.value = row
+  finFlowDetailVisible.value = true
+}
+function openQuickRecord(type) {
+  finQuickFlowType.value = type
+  finQuickVisible.value = true
+}
+// 应收/应付页手工新增：type 1 应收 / 2 应付
+function openLedgerCreate(type) {
+  finLedgerCreateType.value = type
+  finLedgerCreateVisible.value = true
+}
+function openSettleItems(row) {
+  finSettleTarget.value = row
+  finSettleItemsVisible.value = true
+}
+async function confirmSettle(row) {
+  try {
+    await ElMessageBox.confirm(`确认结算单 ${row.settleNo || ''}？确认后状态变为已确认。`, '确认结算单', { type: 'warning' })
+  } catch { return }
+  try {
+    const response = await http.post(`/fin/settles/${row.id}/confirm`)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '确认失败')
+    ElMessage.success('结算单已确认')
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '确认失败')
+  }
+}
+async function voidSettle(row) {
+  try {
+    await ElMessageBox.confirm(`作废结算单 ${row.settleNo || ''}？作废后不可恢复。`, '作废结算单', { type: 'warning' })
+  } catch { return }
+  try {
+    const response = await http.post(`/fin/settles/${row.id}/void`)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '作废失败')
+    ElMessage.success('结算单已作废')
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '作废失败')
+  }
 }
 
 // 管理员为员工设置新的临时密码。

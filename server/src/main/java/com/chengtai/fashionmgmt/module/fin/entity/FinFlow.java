@@ -25,6 +25,10 @@ public class FinFlow extends LogicEntity {
     private Integer partnerType; // 往来类型
     private Long partnerId; // 往来对象ID
     private String partnerName; // 往来对象名称
+    private String contactName; // 往来联系人快照（默认取客户/供应商档案联系人）
+    private String contactPhone; // 往来联系方式快照
+    private String bankName; // 收付款开户行快照
+    private String bankAccount; // 收付款银行账号快照
     private Integer sourceType; // 来源类型
     private Long sourceId; // 来源单据ID
     private String sourceNo; // 来源单号
@@ -50,7 +54,10 @@ public class FinFlow extends LogicEntity {
     private String remark; // 备注
 
     @TableField(exist = false)
-    private BigDecimal balance; // 未收/未付余额
+    private BigDecimal taxInclusive; // 价税合计 = amount + taxAmount（含税口径）
+
+    @TableField(exist = false)
+    private BigDecimal balance; // 未收/未付余额（含税口径）
 
     @TableField(exist = false)
     private Integer overdueDays; // 实时计算的逾期天数

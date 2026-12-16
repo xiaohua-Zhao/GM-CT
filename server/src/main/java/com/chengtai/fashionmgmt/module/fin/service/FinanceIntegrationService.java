@@ -141,7 +141,7 @@ public class FinanceIntegrationService {
         flow.setStatus(BizEnums.FinFlowStatus.AUDITED.getCode());
         flow.setRemark(creditFallback == 1 ? "业务单据自动生成；账期未设置，按30天" : "业务单据自动生成");
         Integer ledgerColumns = flowMapper.countLedgerColumns();
-        flowMapper.insertLedgerFlow(flow, ledgerColumns != null && ledgerColumns >= 5);
+        flowMapper.insertLedgerFlow(flow, ledgerColumns != null && ledgerColumns >= 9);
         log.info("[FIN][AUTO_GENERATE][OUT] type={} sourceNo={} amount={} tax={} flowNo={} dueDate={} ledgerColumns={}",
                 flowType, sourceNo, amount, taxAmount, flow.getFlowNo(), flow.getDueDate(), ledgerColumns);
         return flow;

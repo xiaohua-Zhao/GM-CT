@@ -354,7 +354,8 @@ public class PlCutPackageServiceImpl implements PlCutPackageService {
         if (StringUtils.hasText(keyword)) {
             String kw = keyword.trim();
             wrapper.and(w -> w.like("package_no", kw).or().like("style_code", kw).or()
-                    .like("style_name", kw).or().like("bed_no", kw));
+                    .like("style_name", kw).or().like("bed_no", kw)
+                    .or().like("order_no", kw).or().like("color", kw));
         }
         if (prodPlanId != null) {
             wrapper.eq("prod_plan_id", prodPlanId);

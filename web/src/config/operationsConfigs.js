@@ -8,7 +8,14 @@ export const operationsConfigs = [
     "keywordField": "settle_no",
     "autoCodeField": "settleNo",
     "codeBizType": "FIN_SETTLE",
-    "description": "维护客户、供应商、委外和工资结算单",
+    "description": "和客户、供应商对账时才用；确认后跟踪收付款，平时收款付款不依赖它",
+    "hideDelete": true,
+    "operationWidth": 180,
+    "rowActions": [
+      { "key": "settleConfirm", "text": "确认", "btn": "success", "visible": row => Number(row.status) === 1 },
+      { "key": "settleItems", "text": "明细", "btn": "info" },
+      { "key": "settleVoid", "text": "作废", "btn": "danger", "visible": row => Number(row.status) !== 5 }
+    ],
     "columns": [
       {
         "prop": "settleNo",
@@ -173,7 +180,12 @@ export const operationsConfigs = [
     "keywordField": "flow_no",
     "autoCodeField": "flowNo",
     "codeBizType": "FIN_FLOW",
-    "description": "维护应收、应付、收款、付款和费用流水",
+    "description": "收钱、付钱、记费用都在这里；收款/付款自动核销对应的应收应付",
+    "toolbarActions": [
+      { "key": "quickReceipt", "text": "登记收款", "btn": "success", "plain": true },
+      { "key": "quickPayment", "text": "登记付款", "btn": "primary", "plain": true },
+      { "key": "quickExpense", "text": "登记费用", "btn": "info", "plain": true }
+    ],
     "operationWidth": 240,
     "rowActions": [
       {
@@ -382,14 +394,25 @@ export const operationsConfigs = [
     "title": "应收管理",
     "api": "/fin/receivables",
     "keywordField": "flow_no",
-    "description": "查看已审核应收、客户回款进度和逾期情况",
+    "description": "查看已审核应收、客户回款进度和逾期情况，行上直接收款、开票、调整",
     "summaryApi": "/fin/receivables/summary",
+    "toolbarActions": [
+      { "key": "financeReceivableCreate", "text": "新增应收", "btn": "primary" }
+    ],
     "hideAdd": true,
     "hideEdit": true,
-    "hideOperation": true,
+    "hideDelete": true,
+    "operationWidth": 220,
+    "rowActions": [
+      { "key": "financeReceipt", "text": "收款", "btn": "success" },
+      { "key": "financeInvoice", "text": "开票", "btn": "primary" },
+      { "key": "financeAdjust", "text": "调整", "btn": "warning" },
+      { "key": "financeDetail", "text": "明细", "btn": "info" }
+    ],
     "emptyText": "暂无应收数据",
     "filters": [
       { "prop": "flowCategory", "label": "应收类别", "type": "select", "options": "DICT:FIN_AR_CATEGORY" },
+      { "prop": "settleStatus", "label": "结清状态", "type": "select", "options": "ENUM:FIN_FLOW_SETTLE_STATUS" },
       { "prop": "overdueOnly", "label": "仅看逾期", "type": "switch" }
     ],
     "columns": [
@@ -400,7 +423,9 @@ export const operationsConfigs = [
       { "prop": "bizDate", "label": "业务日期", "width": 110 },
       { "prop": "dueDate", "label": "到期日", "width": 110 },
       { "prop": "overdueDays", "label": "逾期天数", "width": 90 },
-      { "prop": "amount", "label": "应收金额", "width": 110, "type": "money" },
+      { "prop": "taxInclusive", "label": "价税合计（含税）", "width": 130, "type": "money" },
+      { "prop": "amount", "label": "未税金额", "width": 110, "type": "money" },
+      { "prop": "taxAmount", "label": "税额", "width": 100, "type": "money" },
       { "prop": "settledAmount", "label": "已收金额", "width": 110, "type": "money" },
       { "prop": "balance", "label": "未收余额", "width": 110, "type": "money" },
       { "prop": "settleStatus", "label": "结清状态", "width": 110, "type": "option", "options": "ENUM:FIN_FLOW_SETTLE_STATUS" },
@@ -415,14 +440,25 @@ export const operationsConfigs = [
     "title": "应付管理",
     "api": "/fin/payables",
     "keywordField": "flow_no",
-    "description": "查看已审核应付、供应商付款进度和逾期情况",
+    "description": "查看已审核应付、供应商付款进度和逾期情况，行上直接付款、收票、调整",
     "summaryApi": "/fin/payables/summary",
+    "toolbarActions": [
+      { "key": "financePayableCreate", "text": "新增应付", "btn": "primary" }
+    ],
     "hideAdd": true,
     "hideEdit": true,
-    "hideOperation": true,
+    "hideDelete": true,
+    "operationWidth": 220,
+    "rowActions": [
+      { "key": "financePayment", "text": "付款", "btn": "success" },
+      { "key": "financeInvoice", "text": "收票", "btn": "primary" },
+      { "key": "financeAdjust", "text": "调整", "btn": "warning" },
+      { "key": "financeDetail", "text": "明细", "btn": "info" }
+    ],
     "emptyText": "暂无应付数据",
     "filters": [
       { "prop": "flowCategory", "label": "应付类别", "type": "select", "options": "DICT:FIN_AP_CATEGORY" },
+      { "prop": "settleStatus", "label": "结清状态", "type": "select", "options": "ENUM:FIN_FLOW_SETTLE_STATUS" },
       { "prop": "overdueOnly", "label": "仅看逾期", "type": "switch" }
     ],
     "columns": [
@@ -433,7 +469,9 @@ export const operationsConfigs = [
       { "prop": "bizDate", "label": "业务日期", "width": 110 },
       { "prop": "dueDate", "label": "到期日", "width": 110 },
       { "prop": "overdueDays", "label": "逾期天数", "width": 90 },
-      { "prop": "amount", "label": "应付金额", "width": 110, "type": "money" },
+      { "prop": "taxInclusive", "label": "价税合计（含税）", "width": 130, "type": "money" },
+      { "prop": "amount", "label": "未税金额", "width": 110, "type": "money" },
+      { "prop": "taxAmount", "label": "税额", "width": 100, "type": "money" },
       { "prop": "settledAmount", "label": "已付金额", "width": 110, "type": "money" },
       { "prop": "balance", "label": "未付余额", "width": 110, "type": "money" },
       { "prop": "settleStatus", "label": "结清状态", "width": 110, "type": "option", "options": "ENUM:FIN_FLOW_SETTLE_STATUS" },

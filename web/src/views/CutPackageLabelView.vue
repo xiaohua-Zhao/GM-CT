@@ -19,6 +19,10 @@
           <div class="label-no">{{ label.packageNo }}</div>
           <div class="label-style">{{ label.styleCode || '—' }} {{ label.styleName || '' }}</div>
           <div class="label-line">
+            <span>订单</span><b>{{ label.orderNo || '—' }}</b>
+            <span>颜色</span><b>{{ label.color || '—' }}</b>
+          </div>
+          <div class="label-line">
             <span>部位</span><b>{{ label.partName || '—' }}</b>
             <span>规格</span><b>{{ label.sizeCode || '—' }}</b>
           </div>
@@ -106,13 +110,13 @@ onMounted(reload)
 .label-qr { flex: none; width: 34mm; display: flex; align-items: center; justify-content: center; }
 .label-qr img { width: 34mm; height: 34mm; }
 .label-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.label-no { font-size: 10pt; font-weight: 700; color: #0f172a; letter-spacing: .3px; word-break: break-all; }
-.label-style { margin-top: 1mm; font-size: 8pt; color: #334155; line-height: 1.3; max-height: 6mm; overflow: hidden; }
-.label-line { margin-top: 1mm; font-size: 8pt; color: #475569; display: flex; align-items: baseline; gap: 2mm; }
+.label-no { font-size: 9.5pt; font-weight: 700; color: #0f172a; letter-spacing: .3px; word-break: break-all; }
+.label-style { margin-top: .5mm; font-size: 8pt; color: #334155; line-height: 1.25; max-height: 5.5mm; overflow: hidden; }
+.label-line { margin-top: .5mm; font-size: 7.5pt; color: #475569; display: flex; align-items: baseline; gap: 1.5mm; }
 .label-line span { color: #94a3b8; }
 .label-line b { color: #0f172a; font-weight: 600; }
-.label-qty { margin-top: auto; font-size: 9pt; color: #475569; }
-.label-qty b { font-size: 17pt; font-weight: 800; color: #b91c1c; margin-right: 1mm; }
+.label-qty { margin-top: auto; font-size: 8.5pt; color: #475569; }
+.label-qty b { font-size: 15pt; font-weight: 800; color: #b91c1c; margin-right: 1mm; }
 
 @media print {
   .print-bar, .print-tip { display: none; }

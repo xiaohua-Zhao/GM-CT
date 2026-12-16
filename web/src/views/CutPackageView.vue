@@ -15,7 +15,7 @@
 
     <el-card class="filter-card" shadow="never">
       <div class="filter-row">
-        <el-input v-model="query.keyword" placeholder="包号 / 款号 / 床次" clearable style="width: 200px"
+        <el-input v-model="query.keyword" placeholder="包号 / 款号 / 订单号 / 床次" clearable style="width: 220px"
                   @keyup.enter="search" />
         <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 140px">
           <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
@@ -31,11 +31,17 @@
       <el-table :data="rows" border size="small" v-loading="loading" @selection-change="onSelectionChange">
         <el-table-column type="selection" width="44" :selectable="row => Number(row.status) === 1" />
         <el-table-column prop="packageNo" label="包号" min-width="150" />
+        <el-table-column prop="orderNo" label="订单号" min-width="130">
+          <template #default="{ row }">{{ row.orderNo || '—' }}</template>
+        </el-table-column>
         <el-table-column label="款号/款名" min-width="160">
           <template #default="{ row }">
             {{ row.styleCode || '—' }}
             <span class="sub">{{ row.styleName || '' }}</span>
           </template>
+        </el-table-column>
+        <el-table-column prop="color" label="颜色" width="90">
+          <template #default="{ row }">{{ row.color || '—' }}</template>
         </el-table-column>
         <el-table-column prop="partName" label="部位" width="90" />
         <el-table-column prop="sizeCode" label="规格" width="80" />
@@ -68,6 +74,7 @@
         <div><span>选中包</span><b>{{ selection.length }}</b> 个</div>
         <div><span>原合计</span><b>{{ num(splitTotal) }}</b> 件</div>
         <div><span>规格</span><b>{{ selection[0]?.sizeCode || '—' }}</b></div>
+        <div><span>颜色</span><b>{{ selection[0]?.color || '—' }}</b></div>
       </div>
       <el-alert type="info" :closable="false" show-icon class="split-tip"
                 title="只能拆分同款、同部位、同规格的待领用包；拆分不改工资，原包作废并记录溯源。" />
@@ -199,7 +206,9 @@ function showQr(row) {
   qrPayload.value = row.qrUrl || row.packageNo
   qrRows.value = [
     { label: '包号', value: row.packageNo },
+    { label: '订单号', value: row.orderNo },
     { label: '款号', value: row.styleCode },
+    { label: '颜色', value: row.color },
     { label: '部位', value: row.partName },
     { label: '规格', value: row.sizeCode },
     { label: '件数', value: num(row.qty) },

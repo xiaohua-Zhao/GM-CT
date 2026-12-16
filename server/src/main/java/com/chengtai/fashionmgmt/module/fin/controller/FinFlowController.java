@@ -7,8 +7,12 @@ import com.chengtai.fashionmgmt.module.fin.entity.FinFlow;
 import com.chengtai.fashionmgmt.module.fin.service.FinFlowService;
 import com.chengtai.fashionmgmt.common.Result;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.chengtai.fashionmgmt.module.fin.dto.FinAdjustRequest;
+import com.chengtai.fashionmgmt.module.fin.dto.FinFlowDetailResponse;
 import com.chengtai.fashionmgmt.module.fin.dto.FinFlowQuery;
 import com.chengtai.fashionmgmt.module.fin.dto.FinFlowSummary;
+import com.chengtai.fashionmgmt.module.fin.dto.FinInvoiceRequest;
+import com.chengtai.fashionmgmt.module.fin.dto.FinQuickRecordRequest;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +20,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -95,5 +100,45 @@ public class FinFlowController extends CodeAwareCrudController<FinFlow> {
     @PostMapping("/{id}/confirm")
     public Result<FinFlow> confirm(@PathVariable Long id) {
         return Result.success("流水已确认并完成核销", service.confirm(id));
+    }
+
+    /** 应收/应付开票：登记发票并回写已开票金额。 */
+    @PostMapping("/{id}/invoice")
+    public Result<FinFlow> issueInvoice(@PathVariable Long id, @RequestBody FinInvoiceRequest request) {
+        log.info("[CONTROLLER][流水][INVOICE][IN] id={} request={}", id, request);
+        FinFlow result = service.issueInvoice(id, request);
+        log.info("[CONTROLLER][流水][INVOICE][OUT] flowNo={} invoiceNo={} invoicedAmount={}",
+                result.getFlowNo(), result.getInvoiceNo(), result.getInvoicedAmount());
+        return Result.success("开票已登记", result);
+    }
+
+    /** 应收/应付金额调整。 */
+    @PostMapping("/{id}/adjust")
+    public Result<FinFlow> adjust(@PathVariable Long id, @RequestBody FinAdjustRequest request) {
+        log.info("[CONTROLLER][流水][ADJUST][IN] id={} request={}", id, request);
+        FinFlow result = service.adjust(id, request);
+        log.info("[CONTROLLER][流水][ADJUST][OUT] flowNo={} amount={} taxAmount={}",
+                result.getFlowNo(), result.getAmount(), result.getTaxAmount());
+        return Result.success("金额已调整", result);
+    }
+
+    /** 应收/应付明细：本单 + 收付款记录 + 发票记录。 */
+    @GetMapping("/{id}/detail")
+    public Result<FinFlowDetailResponse> detail(@PathVariable Long id) {
+        log.info("[CONTROLLER][流水][DETAIL][IN] id={}", id);
+        FinFlowDetailResponse result = service.detail(id);
+        log.info("[CONTROLLER][流水][DETAIL][OUT] flowNo={} receipts={} invoices={}",
+                result.getFlow().getFlowNo(), result.getReceipts().size(), result.getInvoices().size());
+        return Result.success(result);
+    }
+
+    /** 收付款流水快捷登记（收款/付款/费用/其他收入）。 */
+    @PostMapping("/quick-record")
+    public Result<FinFlow> quickRecord(@RequestBody FinQuickRecordRequest request) {
+        log.info("[CONTROLLER][流水][QUICK][IN] request={}", request);
+        FinFlow result = service.quickRecord(request);
+        log.info("[CONTROLLER][流水][QUICK][OUT] flowNo={} flowType={} amount={}",
+                result.getFlowNo(), result.getFlowType(), result.getAmount());
+        return Result.success("流水已登记", result);
     }
 }

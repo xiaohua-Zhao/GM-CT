@@ -31,6 +31,9 @@ public interface FinFlowMapper extends BaseMapper<FinFlow> {
                                   @Param("sourceType") Integer sourceType,
                                   @Param("sourceId") Long sourceId);
 
+    /** 按被核销的应收/应付流水 ID 查询收款/付款核销记录（明细弹窗用）。 */
+    List<FinFlow> listActualFlowsBySourceFlowId(@Param("sourceFlowId") Long sourceFlowId);
+
     /** 应收应付账龄分页查询。 */
     IPage<FinFlow> pageLedger(Page<FinFlow> page,
                               @Param("query") FinFlowQuery query,

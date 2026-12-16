@@ -60,7 +60,15 @@
         ORDER BY actual.biz_date DESC, actual.fin_flow_id DESC
     </select>
 
-    <!-- 应收应付列表统一查询列，金额保持现有财务流水口径，逾期天数实时计算。 -->
+    <!-- 税额表达式：扩展列未迁移时按 0 处理，兼容数据库先于代码升级。 -->
+    <sql id="TaxAmountExpr">
+        <choose>
+            <when test="withLedgerFields">COALESCE(f.tax_amount, 0)</when>
+            <otherwise>0</otherwise>
+        </choose>
+    </sql>
+
+    <!-- 应收应付列表统一查询列，金额保持未税口径，价税合计=未税+税额，余额按含税口径计算。 -->
     <sql id="LedgerColumns">
         f.fin_flow_id AS id,
         f.dept_id,
@@ -74,6 +82,10 @@
         f.partner_type,
         f.partner_id,
         f.partner_name,
+        <choose>
+            <when test="withLedgerFields">f.contact_name, f.contact_phone, f.bank_name, f.bank_account,</when>
+            <otherwise>NULL AS contact_name, NULL AS contact_phone, NULL AS bank_name, NULL AS bank_account,</otherwise>
+        </choose>
         f.source_type,
         f.source_id,
         f.source_no,
@@ -84,6 +96,7 @@
             <when test="withLedgerFields">f.tax_rate, f.tax_amount,</when>
             <otherwise>0 AS tax_rate, 0 AS tax_amount,</otherwise>
         </choose>
+        (f.amount + <include refid="TaxAmountExpr"/>) AS tax_inclusive,
         f.settled_amount,
         f.settle_status,
         f.source_flow_id,
@@ -103,7 +116,7 @@
         f.updated_at,
         f.created_by,
         f.is_del,
-        GREATEST(f.amount - f.settled_amount, 0) AS balance,
+        GREATEST(f.amount + <include refid="TaxAmountExpr"/> - f.settled_amount, 0) AS balance,
         CASE
             WHEN f.settle_status != #{settledStatus}
                  AND f.due_date IS NOT NULL
@@ -175,17 +188,19 @@
         ORDER BY f.biz_date DESC, f.fin_flow_id DESC
     </select>
 
-    <!-- 应收应付汇总，只统计当前查询条件下的已审流水。 -->
+    <!-- 应收应付汇总，只统计当前查询条件下的已审流水；未税与含税口径同时返回。 -->
     <select id="summarizeLedger" resultType="com.chengtai.fashionmgmt.module.fin.dto.FinFlowSummary">
         SELECT
             COALESCE(SUM(f.amount), 0) AS amount_total,
+            COALESCE(SUM(<include refid="TaxAmountExpr"/>), 0) AS tax_total,
+            COALESCE(SUM(f.amount + <include refid="TaxAmountExpr"/>), 0) AS tax_inclusive_total,
             COALESCE(SUM(f.settled_amount), 0) AS settled_total,
-            COALESCE(SUM(GREATEST(f.amount - f.settled_amount, 0)), 0) AS balance_total,
+            COALESCE(SUM(GREATEST(f.amount + <include refid="TaxAmountExpr"/> - f.settled_amount, 0)), 0) AS balance_total,
             COALESCE(SUM(CASE
                 WHEN f.settle_status != #{settledStatus}
                      AND f.due_date IS NOT NULL
                      AND f.due_date &lt; CURDATE()
-                THEN GREATEST(f.amount - f.settled_amount, 0)
+                THEN GREATEST(f.amount + <include refid="TaxAmountExpr"/> - f.settled_amount, 0)
                 ELSE 0
             END), 0) AS overdue_total,
             COALESCE(SUM(CASE
@@ -194,11 +209,42 @@
                      AND f.due_date &lt; CURDATE()
                 THEN 1
                 ELSE 0
-            END), 0) AS overdue_count
+            END), 0) AS overdue_count,
+            COALESCE(SUM(CASE
+                WHEN f.settle_status != #{settledStatus}
+                     AND f.due_date IS NOT NULL
+                     AND f.due_date &gt;= CURDATE()
+                     AND f.due_date &lt;= DATE_ADD(CURDATE(), INTERVAL 30 DAY)
+                THEN GREATEST(f.amount + <include refid="TaxAmountExpr"/> - f.settled_amount, 0)
+                ELSE 0
+            END), 0) AS due_soon_total,
+            COALESCE(SUM(CASE
+                WHEN f.settle_status != #{settledStatus}
+                     AND f.due_date IS NOT NULL
+                     AND f.due_date &gt;= CURDATE()
+                     AND f.due_date &lt;= DATE_ADD(CURDATE(), INTERVAL 30 DAY)
+                THEN 1
+                ELSE 0
+            END), 0) AS due_soon_count
         FROM ct_gm.t_fin_flow f
         <where>
             <include refid="LedgerWhere"/>
         </where>
+    </select>
+
+    <!-- 用途：按被核销的应收/应付流水 ID 查询收款/付款核销记录（明细弹窗用）。 -->
+    <select id="listActualFlowsBySourceFlowId" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
+        SELECT fin_flow_id AS id, dept_id, flow_no, business_key, flow_type, flow_category,
+               partner_type, partner_id, partner_name, source_type, source_id, source_no,
+               biz_date, due_date, amount, tax_rate, tax_amount, settled_amount, settle_status,
+               source_flow_id, fin_settle_id, fin_plan_id, account_id, pay_method, invoice_no,
+               operator_id, salesman_id, salesman_name, invoiced_amount, credit_days,
+               status, remark, created_at, updated_at, created_by, is_del
+        FROM ct_gm.t_fin_flow
+        WHERE source_flow_id = #{sourceFlowId}
+          AND is_del = 0
+          AND status != 3
+        ORDER BY biz_date DESC, fin_flow_id DESC
     </select>
 
     <!-- 检查扩展字段是否已迁移，兼容数据库先于代码升级或代码先于数据库升级。 -->
@@ -207,7 +253,8 @@
         FROM information_schema.COLUMNS
         WHERE TABLE_SCHEMA = 'ct_gm'
           AND TABLE_NAME = 't_fin_flow'
-          AND COLUMN_NAME IN ('flow_category','tax_rate','tax_amount','salesman_id','salesman_name')
+          AND COLUMN_NAME IN ('flow_category','tax_rate','tax_amount','salesman_id','salesman_name',
+                              'contact_name','contact_phone','bank_name','bank_account')
     </select>
 
     <!-- 自动生成应收应付时写入流水；扩展列不存在时自动走旧字段。 -->
@@ -215,7 +262,9 @@
         INSERT INTO ct_gm.t_fin_flow (
             dept_id, flow_no, business_key, flow_type,
             <if test="withLedgerFields">flow_category,</if>
-            partner_type, partner_id, partner_name, source_type, source_id, source_no,
+            partner_type, partner_id, partner_name,
+            <if test="withLedgerFields">contact_name, contact_phone, bank_name, bank_account,</if>
+            source_type, source_id, source_no,
             biz_date, due_date, amount,
             <if test="withLedgerFields">tax_rate, tax_amount,</if>
             settled_amount, settle_status, source_flow_id, fin_settle_id, fin_plan_id,
@@ -225,7 +274,9 @@
         ) VALUES (
             #{flow.deptId}, #{flow.flowNo}, #{flow.businessKey}, #{flow.flowType},
             <if test="withLedgerFields">#{flow.flowCategory},</if>
-            #{flow.partnerType}, #{flow.partnerId}, #{flow.partnerName}, #{flow.sourceType},
+            #{flow.partnerType}, #{flow.partnerId}, #{flow.partnerName},
+            <if test="withLedgerFields">#{flow.contactName}, #{flow.contactPhone}, #{flow.bankName}, #{flow.bankAccount},</if>
+            #{flow.sourceType},
             #{flow.sourceId}, #{flow.sourceNo}, #{flow.bizDate}, #{flow.dueDate}, #{flow.amount},
             <if test="withLedgerFields">#{flow.taxRate}, #{flow.taxAmount},</if>
             #{flow.settledAmount}, #{flow.settleStatus}, #{flow.sourceFlowId}, #{flow.finSettleId},
