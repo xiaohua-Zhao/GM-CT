@@ -1,8 +1,10 @@
 import { getPage } from './crud'
+import http from './http'
 
 export const lookupDefinitions = {
   depts: { api: '/ct/depts', label: row => row.deptName || row.shortName || row.deptCode },
   staffs: { api: '/ct/staffs', label: row => row.staffName + (row.staffCode ? '（' + row.staffCode + '）' : '') },
+  reimburseSupervisors: { api: '/fin/reimbursements/supervisor-options', direct: true, label: row => row.staffName + (row.staffCode ? '（' + row.staffCode + '）' : '') },
   roles: { api: '/ct/roles', label: row => row.roleName || row.roleCode },
   pages: { api: '/ct/pages', label: row => row.pageName || row.pageCode },
   units: { api: '/sys/units', label: row => row.unitName || row.unitCode },
@@ -44,7 +46,7 @@ export const idLookupMap = {
   parentId: 'depts',
   salesDeptId: 'depts',
   leaderStaffId: 'staffs',
-  supervisorId: 'staffs',
+  supervisorId: 'reimburseSupervisors',
   staffId: 'staffs',
   uploaderId: 'staffs',
   salesmanId: 'staffs',
@@ -98,10 +100,12 @@ export const idLookupMap = {
 export async function loadLookupData(key) {
   const definition = lookupDefinitions[key]
   if (!definition) return []
-  const response = await getPage(definition.api, { current: 1, size: 1000 })
+  const response = definition.direct
+    ? await http.get(definition.api, { params: { current: 1, size: 1000 } })
+    : await getPage(definition.api, { current: 1, size: 1000 })
   const payload = response.data
   if (payload?.code !== 0) throw new Error(payload?.message || '加载关联数据失败')
-  return payload?.data?.records || []
+  return definition.direct ? (payload?.data || []) : (payload?.data?.records || [])
 }
 
 // 关联记录按 ID 建一次索引缓存，避免表格每行每列都在数组里线性查找。

@@ -40,10 +40,10 @@ const routes = [
   { path: '/quality', name: 'quality', component: QualityView, meta: { title: '质检管理' } },
   { path: '/shipping', name: 'shipping', component: ShippingView, meta: { title: '成品发货' } },
   { path: '/production', name: 'production', component: ProductionPlanView, meta: { title: '生产计划' } },
-  { path: '/production/cut-packages', name: 'cut-packages', component: () => import('../views/CutPackageView.vue'), meta: { title: '裁片包' } },
-  { path: '/print/cut-package-labels', name: 'cut-package-labels', component: () => import('../views/CutPackageLabelView.vue'), meta: { public: true, title: '裁片包标签打印' } },
-  // 裁片包二维码落地点：微信扫标签直接打开，未登录先跳登录再回到本页。
-  { path: '/m/pkg/:code', name: 'pkg-scan', component: () => import('../views/PkgScanView.vue'), meta: { public: true, title: '裁片包' } },
+  { path: '/production/qr-codes', name: 'qr-codes', component: () => import('../views/QrCodeView.vue'), meta: { title: '生产二维码' } },
+  { path: '/print/qr-labels', name: 'qr-labels', component: () => import('../views/QrLabelView.vue'), meta: { public: true, title: '二维码标签打印' } },
+  // 扫码报工落地点：微信扫二维码直接打开，未登录先跳登录再回到本页。
+  { path: '/m/qr/:code', name: 'qr-scan', component: () => import('../views/QrScanView.vue'), meta: { public: true, title: '扫码报工' } },
   { path: '/production/cutting', name: 'production-cutting', component: ModuleView, props: { workspace: 'production', configKey: 'cutting-tasks' }, meta: { title: '裁剪任务' } },
   { path: '/production/sewing', name: 'production-sewing', component: ModuleView, props: { workspace: 'production', configKey: 'sewing-tasks' }, meta: { title: '缝制任务' } },
   { path: '/production/trimming', name: 'production-trimming', component: ModuleView, props: { workspace: 'production', configKey: 'trimming-tasks' }, meta: { title: '剪线任务' } },

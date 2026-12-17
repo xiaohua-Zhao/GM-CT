@@ -22,8 +22,13 @@ public class PrReport extends LogicEntity {
     private Long prodPlanId; // 生产计划
     private Long taskId; // 工序任务
     private Long subId; // 小工序任务（历史字段，新报工不再写入）
-    private Long planProcessId; // 计划工序 ID（t_pl_plan_process），新报工写入
+    private Long planProcessId; // 计划工序 ID（t_pl_plan_process），计划报工写入
+    private Long qrId; // 扫码计件二维码ID（t_pl_qr_code）
+    private Long qrProcessId; // 二维码工序进度ID（t_pl_qr_process）
     private Long orderId; // 订单
+    private Long styleId; // 款式ID
+    private Long styleProcessId; // 款式工序ID（t_sys_style_process）
+    private Integer packNo; // 第几包（扫码报工固定分包量）
     private Integer processStage; // 工序
     private Long leaderId; // 提交组长
     private Long staffId; // 工人

@@ -17,6 +17,7 @@ import com.chengtai.fashionmgmt.module.pl.mapper.PlCutPackageMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlPlanProcessMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlProdPlanMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlTaskMapper;
+import com.chengtai.fashionmgmt.module.pl.service.PlQrCodeService;
 import com.chengtai.fashionmgmt.module.sys.entity.SysStyleProcess;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysProcessMapper;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysStyleProcessMapper;
@@ -80,6 +81,7 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
     private final SysProcessMapper processMapper;
     private final CodeGeneratorService codeGeneratorService;
     private final PlCutPackageMapper cutPackageMapper;
+    private final PlQrCodeService qrCodeService;
 
     @Override
     public WgReportEntryContext buildContext(Long deptId) {
@@ -559,8 +561,17 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
         report.setRemark(request.getRemark());
         report.setCreatedBy(scope.staffId());
         reportMapper.insert(report);
-        log.info("[WG_MY_SUBMIT] reportId={} staffId={} processId={} qty={} amount={}",
-                report.getId(), scope.staffId(), process.getId(), qty, amount);
+        // 手动报工：组长勾选「扣减二维码进度」时，同步扣减对应二维码工序进度并写一条手动扣减记录。
+        if (Boolean.TRUE.equals(request.getDeductQr())) {
+            if (!scope.canAudit()) {
+                throw new BusinessValidationException("只有组长或生产部负责人可以勾选扣减二维码进度");
+            }
+            qrCodeService.deductManual(report.getId(), plan.getOrderId(), request.getQrProcessId(),
+                    process.getProcessName(), stage, qty, scope.staffId(), scope.staffName(),
+                    plan.getDeptId(), workDate.toString(), scope.staffId(), "手动报工扣减二维码进度");
+        }
+        log.info("[WG_MY_SUBMIT] reportId={} staffId={} processId={} qty={} amount={} deductQr={}",
+                report.getId(), scope.staffId(), process.getId(), qty, amount, request.getDeductQr());
         return report;
     }
 
@@ -658,6 +669,8 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
             String origin = StringUtils.hasText(report.getRemark()) ? report.getRemark() + "；" : "";
             update.setRemark(origin + "退回原因：" + request.getReason().trim());
             reportMapper.updateById(update);
+            // 扫码报工被退回时，同步回滚二维码工序进度与扫码记录。
+            qrCodeService.rollbackByReport(report.getId(), scope.staffId(), "报工被退回");
             voidPackages(report.getId());
         }
         // 退回不动进度（本就没推进），余量随之释放。

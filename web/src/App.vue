@@ -126,7 +126,7 @@ const allMenuGroups = [
       { label: '样衣管理', path: '/samples', icon: Tickets },
       { label: '质检管理', path: '/quality', icon: Tickets },
       { label: '生产计划', path: '/production', icon: Document, exact: true },
-      { label: '裁片包', path: '/production/cut-packages', icon: Collection },
+      { label: '生产二维码', path: '/production/qr-codes', icon: Collection },
       { label: '裁剪任务', path: '/production/cutting', icon: SetUp },
       { label: '缝制任务', path: '/production/sewing', icon: SetUp },
       { label: '剪线任务', path: '/production/trimming', icon: SetUp },

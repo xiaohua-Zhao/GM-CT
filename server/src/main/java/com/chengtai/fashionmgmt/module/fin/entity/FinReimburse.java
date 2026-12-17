@@ -82,4 +82,8 @@ public class FinReimburse extends LogicEntity {
 
     @TableField(exist = false)
     private Boolean canViewAttachments;
+
+    /** 已生成的付款流水单号，仅用于列表/详情展示与跳转流水明细。 */
+    @TableField(exist = false)
+    private String paymentFlowNo;
 }

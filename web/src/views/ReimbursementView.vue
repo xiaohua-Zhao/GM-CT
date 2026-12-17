@@ -3,7 +3,7 @@
     <div class="panel-heading">
       <div>
         <h3>报账管理</h3>
-        <p>提交报账申请，上级审核后由财务主管终审，确认报销后自动生成付款流水。</p>
+        <p>提交报账申请，上级审核后由财务主管终审；审核通过后点击“生成流水”生成付款流水并写入资金流水。</p>
       </div>
       <div class="panel-heading-actions">
         <el-button type="primary" @click="openCreate">新增报账单</el-button>
@@ -44,7 +44,7 @@
           <el-tag :type="statusTagType(row.status)" effect="light">{{ statusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" fixed="right" width="480" align="center">
+      <el-table-column label="操作" fixed="right" width="520" align="center">
         <template #default="{ row }">
           <div class="reimbursement-actions">
             <el-button link type="primary" @click="openDetail(row)">详情</el-button>
@@ -57,7 +57,8 @@
               {{ row.status === 20 ? '通过审核' : '通过' }}
             </el-button>
             <el-button v-if="row.canReject" link type="danger" @click="openReject(row)">驳回</el-button>
-            <el-button v-if="row.canReimburse" link type="primary" @click="openReimburse(row)">确认已报销</el-button>
+            <el-button v-if="row.canReimburse" link type="primary" @click="openReimburse(row)">生成流水</el-button>
+            <el-button v-if="row.paymentFlowId" link type="primary" @click="openFlowDetail(row)">查看流水</el-button>
             <el-button v-if="row.canViewAttachments" link type="primary" @click="openAttachments(row)">附件</el-button>
           </div>
         </template>
@@ -70,6 +71,8 @@
 
     <el-dialog v-model="formVisible" :title="editingId ? '编辑报账单' : '新增报账单'" width="820px" top="5vh" destroy-on-close>
       <p class="form-hint">带 * 的字段为必填项，递交审核前必须至少上传一张发票或账单附件。</p>
+      <el-alert v-if="!staffs.length" type="warning" :closable="false" show-icon class="config-tip"
+        title="尚未配置报账上级审核人，请先到“基础信息管理 → 公共信息配置”添加固定审核人" />
       <el-form :model="form" label-width="95px">
         <el-row :gutter="18">
           <el-col :span="12">
@@ -154,6 +157,10 @@
 
     <el-dialog v-model="attachmentDialogVisible" title="报账附件" width="900px" top="6vh" destroy-on-close>
       <div v-if="attachmentRow && attachmentRow.canEdit" class="attachment-toolbar">
+        <span class="attachment-type-label">附件类型</span>
+        <el-select v-model="attachmentCategory" style="width: 160px">
+          <el-option v-for="item in attachCategoryOptions" :key="item" :label="item" :value="item" />
+        </el-select>
         <input ref="attachmentInputRef" type="file" multiple style="display: none" @change="onAttachmentFilesChange" />
         <el-button type="primary" plain @click="attachmentInputRef?.click()">新增附件</el-button>
         <span v-if="attachmentFiles.length">已选择 {{ attachmentFiles.length }} 个文件</span>
@@ -161,6 +168,7 @@
       </div>
       <div v-else-if="attachmentRow" class="form-hint">当前报账单仅可查看附件。</div>
       <el-table :data="attachments" border stripe empty-text="暂无附件" height="430">
+        <el-table-column prop="category" label="附件类型" width="130" />
         <el-table-column prop="fileName" label="文件名" min-width="240" />
         <el-table-column label="大小" width="110">
           <template #default="{ row }">{{ formatFileSize(row.fileSize) }}</template>
@@ -190,6 +198,7 @@
           <el-descriptions-item label="报销事项" :span="2">{{ detail.item }}</el-descriptions-item>
           <el-descriptions-item label="报销事由" :span="2">{{ detail.reason }}</el-descriptions-item>
           <el-descriptions-item label="关联单据" :span="2">{{ detail.relationSummary || '—' }}</el-descriptions-item>
+          <el-descriptions-item v-if="detail.paymentFlowNo" label="付款流水" :span="2">{{ detail.paymentFlowNo }}</el-descriptions-item>
           <el-descriptions-item v-if="detail.rejectReason" label="驳回原因" :span="2">{{ detail.rejectReason }}</el-descriptions-item>
           <el-descriptions-item label="备注" :span="2">{{ detail.remark || '—' }}</el-descriptions-item>
         </el-descriptions>
@@ -202,6 +211,7 @@
         </el-table>
         <h4 class="detail-section-title">附件</h4>
         <el-table :data="detail?.attachments || []" border size="small" empty-text="暂无附件">
+          <el-table-column prop="category" label="附件类型" width="130" />
           <el-table-column prop="fileName" label="文件名" min-width="260" />
           <el-table-column label="操作" width="100"><template #default="{ row }"><a v-if="row.fileUrl" :href="row.fileUrl" target="_blank">查看</a></template></el-table-column>
         </el-table>
@@ -220,7 +230,8 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="reimburseVisible" title="确认已报销并生成付款流水" width="560px" destroy-on-close>
+    <el-dialog v-model="reimburseVisible" title="生成付款流水" width="560px" destroy-on-close>
+      <p class="form-hint">该报账单已审核通过，确认后将生成一条付款流水并写入资金流水，报账单状态变为“已报销”。</p>
       <el-form label-width="90px">
         <el-form-item label="报销日期">
           <el-date-picker v-model="paymentForm.reimbursedAt" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
@@ -241,9 +252,11 @@
       </el-form>
       <template #footer>
         <el-button @click="reimburseVisible = false">取消</el-button>
-        <el-button type="primary" :loading="actionLoading" @click="confirmReimburse">确认已报销</el-button>
+        <el-button type="primary" :loading="actionLoading" @click="confirmReimburse">确认生成流水</el-button>
       </template>
     </el-dialog>
+
+    <FinFlowDetailDialog v-model="flowDetailVisible" :target="flowTarget" />
   </section>
 </template>
 
@@ -253,6 +266,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { uploadAttachment } from '../api/system'
 import { loadLookupData } from '../api/lookups'
 import { enumOptions, dictOptions } from '../utils/options'
+import FinFlowDetailDialog from '../components/FinFlowDetailDialog.vue'
+import { REIMBURSE_ATTACH_CATEGORIES } from '../constants/business'
 import {
   getReimbursements, getReimbursementInit, getReimbursementDetail, createReimbursement,
   updateReimbursement, deleteReimbursement, submitReimbursement, approveReimbursement,
@@ -293,6 +308,8 @@ const attachmentRow = ref(null)
 const attachments = ref([])
 const attachmentFiles = ref([])
 const attachmentInputRef = ref(null)
+const attachmentCategory = ref(REIMBURSE_ATTACH_CATEGORIES[0])
+const attachCategoryOptions = REIMBURSE_ATTACH_CATEGORIES
 const detailVisible = ref(false)
 const detail = ref(null)
 const detailLoading = ref(false)
@@ -302,6 +319,8 @@ const rejectReason = ref('')
 const reimburseVisible = ref(false)
 const reimburseRow = ref(null)
 const paymentForm = reactive({ reimbursedAt: '', payMethod: 5, accountId: null, remark: '' })
+const flowDetailVisible = ref(false)
+const flowTarget = ref(null)
 
 function localDate() {
   const date = new Date()
@@ -354,7 +373,7 @@ const relationDisplay = computed(() => form.relations
 function actionLabel(code) {
   return {
     CREATE: '创建', EDIT: '编辑', SUBMIT: '递交审核', SUPERVISOR_APPROVE: '上级审核通过',
-    FINANCE_APPROVE: '财务终审通过', REJECT: '驳回', REIMBURSE: '确认已报销',
+    FINANCE_APPROVE: '财务终审通过', REJECT: '驳回', REIMBURSE: '生成付款流水',
     UPLOAD: '上传附件', DELETE: '删除'
   }[code] || code
 }
@@ -531,15 +550,21 @@ async function confirmReimburse() {
   actionLoading.value = true
   try {
     const response = await confirmReimbursement(reimburseRow.value.id, { ...paymentForm })
-    if (response.data?.code !== 0) throw new Error(response.data?.message || '确认报销失败')
-    ElMessage.success('已确认报销并生成付款流水')
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '生成流水失败')
+    const flowNo = response.data?.data?.paymentFlowNo
+    ElMessage.success(flowNo ? '已生成付款流水 ' + flowNo : '已生成付款流水')
     reimburseVisible.value = false
     await load()
   } catch (error) {
-    ElMessage.error(error?.response?.data?.message || error.message || '确认报销失败')
+    ElMessage.error(error?.response?.data?.message || error.message || '生成流水失败')
   } finally {
     actionLoading.value = false
   }
+}
+
+function openFlowDetail(row) {
+  flowTarget.value = { id: row.paymentFlowId, flowNo: row.paymentFlowNo }
+  flowDetailVisible.value = true
 }
 
 async function openRelationDialog() {
@@ -591,6 +616,7 @@ function confirmRelations() {
 async function openAttachments(row) {
   attachmentRow.value = row
   attachmentFiles.value = []
+  attachmentCategory.value = REIMBURSE_ATTACH_CATEGORIES[0]
   try {
     const response = await getReimbursementAttachments(row.id)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '附件加载失败')
@@ -606,6 +632,7 @@ function onAttachmentFilesChange(event) {
 }
 
 async function uploadSelectedAttachments() {
+  if (!attachmentCategory.value) return ElMessage.warning('请选择附件类型')
   if (!attachmentFiles.value.length) return ElMessage.warning('请选择附件文件')
   uploading.value = true
   try {
@@ -614,7 +641,7 @@ async function uploadSelectedAttachments() {
       const response = await uploadAttachment(file)
       if (response.data?.code !== 0) throw new Error(response.data?.message || '附件上传失败')
       const data = response.data.data
-      requests.push({ fileName: data.originalName, fileSize: data.size, mimeType: data.contentType, fileUrl: data.url })
+      requests.push({ fileName: data.originalName, fileSize: data.size, mimeType: data.contentType, fileUrl: data.url, category: attachmentCategory.value })
     }
     const result = await saveReimbursementAttachments(attachmentRow.value.id, requests)
     if (result.data?.code !== 0) throw new Error(result.data?.message || '附件保存失败')
@@ -661,7 +688,7 @@ async function openDetail(row) {
 
 onMounted(async () => {
   try {
-    const response = await getReimbursementSupervisorOptions()
+    const response = await getReimbursementSupervisorOptions(undefined, true)
     if (response.data?.code === 0) staffs.value = response.data.data || []
   } catch (error) {
     ElMessage.warning('上级审核人列表加载失败')
@@ -709,6 +736,11 @@ onMounted(async () => {
   margin-bottom: 12px;
 }
 
+.attachment-type-label {
+  color: var(--el-text-color-regular);
+  font-size: 14px;
+}
+
 .relation-count {
   float: left;
   color: var(--el-text-color-secondary);
@@ -719,5 +751,8 @@ onMounted(async () => {
   margin: 18px 0 10px;
   color: var(--ct-navy);
   font-size: 14px;
+}
+.config-tip {
+  margin-bottom: 14px;
 }
 </style>

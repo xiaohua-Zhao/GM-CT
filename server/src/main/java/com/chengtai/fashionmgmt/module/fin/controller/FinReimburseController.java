@@ -61,9 +61,10 @@ public class FinReimburseController {
     }
 
     @GetMapping("/supervisor-options")
-    public Result<List<FinReimburseStaffOption>> supervisorOptions(@RequestParam(required = false) String keyword) {
-        log.info("[CONTROLLER][报账管理][SUPERVISOR_OPTIONS][IN] keyword={}", keyword);
-        return Result.success(service.supervisorOptions(keyword));
+    public Result<List<FinReimburseStaffOption>> supervisorOptions(@RequestParam(required = false) String keyword,
+                                                                    @RequestParam(defaultValue = "false") boolean excludeSelf) {
+        log.info("[CONTROLLER][报账管理][SUPERVISOR_OPTIONS][IN] keyword={} excludeSelf={}", keyword, excludeSelf);
+        return Result.success(service.supervisorOptions(keyword, excludeSelf));
     }
 
     @GetMapping("/{id}")

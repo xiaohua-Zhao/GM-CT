@@ -22,4 +22,8 @@ public class MyReportSubmitRequest {
     /** 不合格件数，可为空。 */
     private BigDecimal qtyReject;
     private String remark;
+    /** 手动报工时由组长勾选：是否同时扣减二维码进度。 */
+    private Boolean deductQr;
+    /** 可选：指定扣减的二维码工序进度ID（订单有多款二维码时可显式指定）。 */
+    private Long qrProcessId;
 }

@@ -1,5 +1,7 @@
 package com.chengtai.fashionmgmt.common;
 
+import java.util.List;
+
 /**
  * 公共业务字符串常量。
  *
@@ -65,7 +67,9 @@ public final class Constants {
     /** 附件分类名称。 */
     public static final class AttachmentCategory {
         public static final String SAMPLE = "样衣附件";
-        public static final String REIMBURSE = "报销发票/账单";
+        public static final String REIMBURSE = "报账附件";
+        /** 报账附件可选类型，顺序即页面上传下拉顺序，第一个为默认值。 */
+        public static final List<String> REIMBURSE_TYPES = List.of("报账附件", "发票", "账单/对账单", "付款凭证", "其他");
 
         private AttachmentCategory() {
         }

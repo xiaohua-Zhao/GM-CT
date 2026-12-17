@@ -35,8 +35,12 @@ import com.chengtai.fashionmgmt.module.fin.mapper.FinReimburseLogMapper;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinReimburseMapper;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinReimburseRelationMapper;
 import com.chengtai.fashionmgmt.module.sys.entity.SysAttach;
+import com.chengtai.fashionmgmt.module.sys.entity.SysConfigDefine;
+import com.chengtai.fashionmgmt.module.sys.entity.SysConfigValue;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysAttachMapper;
 import com.chengtai.fashionmgmt.module.sys.service.CodeGeneratorService;
+import com.chengtai.fashionmgmt.module.sys.service.SysConfigDefineService;
+import com.chengtai.fashionmgmt.module.sys.service.SysConfigValueService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -47,6 +51,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +77,8 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
     private static final String ACTION_REIMBURSE = "REIMBURSE";
     private static final String ACTION_UPLOAD = "UPLOAD";
     private static final String ACTION_DELETE = "DELETE";
+    private static final String CONFIG_MODULE_REIMBURSE = "FIN_REIMBURSE";
+    private static final String CONFIG_BIZ_SUPERVISOR = "REIMBURSE_SUPERVISOR";
 
     private final FinReimburseMapper mapper;
     private final FinReimburseRelationMapper relationMapper;
@@ -82,6 +89,8 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
     private final FinFlowMapper flowMapper;
     private final CodeGeneratorService codeGeneratorService;
     private final AuthorizationService authorizationService;
+    private final SysConfigDefineService configDefineService;
+    private final SysConfigValueService configValueService;
 
     /** 新建报账单初始化数据。 */
     public FinReimburseInitResponse init() {
@@ -231,12 +240,18 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
             if (request == null || !StringUtils.hasText(request.getFileUrl())) {
                 throw new BusinessValidationException("附件地址不能为空");
             }
+            String category = StringUtils.hasText(request.getCategory())
+                    ? request.getCategory().trim() : Constants.AttachmentCategory.REIMBURSE;
+            if (!Constants.AttachmentCategory.REIMBURSE_TYPES.contains(category)) {
+                throw new BusinessValidationException("附件类型不正确，可选："
+                        + String.join("、", Constants.AttachmentCategory.REIMBURSE_TYPES));
+            }
             String fileName = StringUtils.hasText(request.getFileName()) ? request.getFileName().trim() : "未命名附件";
             SysAttach attach = new SysAttach();
             attach.setDeptId(existing.getDeptId());
             attach.setBizType(Constants.BizType.REIMBURSE);
             attach.setBizId(id);
-            attach.setCategory(Constants.AttachmentCategory.REIMBURSE);
+            attach.setCategory(category);
             attach.setFileName(fileName);
             attach.setFileExt(fileExt(request.getFileExt(), fileName));
             attach.setFileSize(request.getFileSize() == null ? 0L : request.getFileSize());
@@ -282,18 +297,13 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         return mapper.listRelationOptions(relatedType, StringUtils.hasText(keyword) ? keyword.trim() : null);
     }
 
-    /** 报账可选上级审核人：所有在职/试用员工均可选择，不依赖组织管理页面权限。 */
-    public List<FinReimburseStaffOption> supervisorOptions(String keyword) {
-        Long currentUserId = context().userId();
-        LambdaQueryWrapper<CtStaff> query = new LambdaQueryWrapper<CtStaff>()
-                .in(CtStaff::getStatus, 1, 2)
-                .orderByAsc(CtStaff::getStaffName);
-        if (StringUtils.hasText(keyword)) {
-            String value = keyword.trim();
-            query.and(wrapper -> wrapper.like(CtStaff::getStaffName, value).or().like(CtStaff::getStaffCode, value));
-        }
-        return staffMapper.selectList(query).stream()
-                .filter(staff -> !Objects.equals(staff.getId(), currentUserId))
+    /** 报账可选上级审核人：只取公共信息配置中启用的固定审核人。 */
+    public List<FinReimburseStaffOption> supervisorOptions(String keyword, boolean excludeSelf) {
+        String value = StringUtils.hasText(keyword) ? keyword.trim() : null;
+        return configuredSupervisors().stream()
+                .filter(staff -> value == null
+                        || (staff.getStaffName() != null && staff.getStaffName().contains(value))
+                        || (staff.getStaffCode() != null && staff.getStaffCode().contains(value)))
                 .map(staff -> {
                     FinReimburseStaffOption option = new FinReimburseStaffOption();
                     option.setId(staff.getId());
@@ -323,6 +333,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         flow.setAmount(r.getAmount());
         flow.setTaxRate(BigDecimal.ZERO);
         flow.setTaxAmount(BigDecimal.ZERO);
+        flow.setInvoicedAmount(BigDecimal.ZERO);
         flow.setSettledAmount(r.getAmount());
         flow.setSettleStatus(BizEnums.FinFlowSettleStatus.SETTLED.getCode());
         flow.setAccountId(accountId);
@@ -457,15 +468,18 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
     }
 
     private CtStaff defaultSupervisor(CtStaff staff, CtDept dept) {
+        List<CtStaff> configured = configuredSupervisors();
         if (staff.getSupervisorId() != null) {
-            CtStaff configured = staffMapper.selectById(staff.getSupervisorId());
-            if (isActive(configured) && !Objects.equals(configured.getId(), staff.getId())) return configured;
+            CtStaff selected = configured.stream().filter(item -> Objects.equals(item.getId(), staff.getSupervisorId()))
+                    .findFirst().orElse(null);
+            if (selected != null && !Objects.equals(selected.getId(), staff.getId())) return selected;
         }
         if (dept != null && dept.getLeaderStaffId() != null) {
-            CtStaff leader = staffMapper.selectById(dept.getLeaderStaffId());
-            if (isActive(leader) && !Objects.equals(leader.getId(), staff.getId())) return leader;
+            CtStaff leader = configured.stream().filter(item -> Objects.equals(item.getId(), dept.getLeaderStaffId()))
+                    .findFirst().orElse(null);
+            if (leader != null && !Objects.equals(leader.getId(), staff.getId())) return leader;
         }
-        return null;
+        return configured.stream().filter(item -> !Objects.equals(item.getId(), staff.getId())).findFirst().orElse(null);
     }
 
     private CtStaff validateSupervisor(Long supervisorId, Long applicantId) {
@@ -474,11 +488,51 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
     }
 
     private CtStaff validateSupervisor(CtStaff supervisor, Long applicantId) {
-        if (!isActive(supervisor)) throw new BusinessValidationException("上级审核人不存在或已停用");
+        if (supervisor == null || !isActive(supervisor)) throw new BusinessValidationException("上级审核人不存在或已停用");
         if (Objects.equals(supervisor.getId(), applicantId)) {
             throw new BusinessValidationException("上级审核人不能是报账人本人");
         }
+        if (configuredSupervisors().stream().noneMatch(item -> Objects.equals(item.getId(), supervisor.getId()))) {
+            throw new BusinessValidationException("上级审核人不在公共信息配置的报账审核人范围内，请先配置");
+        }
         return supervisor;
+    }
+
+    private List<CtStaff> configuredSupervisors() {
+        SysConfigDefine define = configDefineService.activeDefine(CONFIG_MODULE_REIMBURSE, CONFIG_BIZ_SUPERVISOR);
+        if (define == null) return List.of();
+        List<CtStaff> result = new ArrayList<>();
+        for (SysConfigValue value : configValueService.listEnabled(define.getId())) {
+            CtStaff staff = resolveConfiguredStaff(value);
+            if (isActive(staff) && result.stream().noneMatch(item -> Objects.equals(item.getId(), staff.getId()))) {
+                result.add(staff);
+            }
+        }
+        return result;
+    }
+
+    /** 配置值同时支持员工编码、员工ID和员工姓名，兼容手工配置。 */
+    private CtStaff resolveConfiguredStaff(SysConfigValue value) {
+        String code = value.getSetCode() == null ? null : value.getSetCode().trim();
+        if (StringUtils.hasText(code)) {
+            CtStaff byCode = staffMapper.selectOne(new QueryWrapper<CtStaff>()
+                    .eq("staff_code", code).in("status", 1, 2).eq("is_del", 0).last("LIMIT 1"));
+            if (isActive(byCode)) return byCode;
+        }
+        String raw = value.getSetValue() == null ? null : value.getSetValue().trim();
+        if (!StringUtils.hasText(raw)) return null;
+        try {
+            CtStaff byId = staffMapper.selectById(Long.valueOf(raw));
+            if (isActive(byId)) return byId;
+        } catch (NumberFormatException ignored) {
+            // 不是数字时继续按员工编码、姓名解析。
+        }
+        CtStaff byStaffCode = staffMapper.selectOne(new QueryWrapper<CtStaff>()
+                .eq("staff_code", raw).in("status", 1, 2).eq("is_del", 0).last("LIMIT 1"));
+        if (isActive(byStaffCode)) return byStaffCode;
+        List<CtStaff> byName = staffMapper.selectList(new QueryWrapper<CtStaff>()
+                .eq("staff_name", raw).in("status", 1, 2).eq("is_del", 0).last("LIMIT 2"));
+        return byName.size() == 1 ? byName.get(0) : null;
     }
 
     private boolean isActive(CtStaff staff) {
@@ -590,9 +644,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         if (attachMapper.countByBiz(Constants.BizType.REIMBURSE, id) == 0) {
             throw new BusinessValidationException("请至少上传一张发票或账单附件后再递交审核");
         }
-        if (existing.getSupervisorId() == null || Objects.equals(existing.getSupervisorId(), existing.getApplicantId())) {
-            throw new BusinessValidationException("请选择与本人不同的上级审核人");
-        }
+        validateSupervisor(existing.getSupervisorId(), existing.getApplicantId());
         int from = existing.getStatus();
         LambdaUpdateWrapper<FinReimburse> update = new LambdaUpdateWrapper<>();
         update.set(FinReimburse::getStatus, BizEnums.ReimburseStatus.WAIT_SUPERVISOR.getCode())

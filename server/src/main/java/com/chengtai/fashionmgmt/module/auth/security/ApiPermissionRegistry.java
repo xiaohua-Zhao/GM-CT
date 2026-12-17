@@ -38,6 +38,9 @@ public class ApiPermissionRegistry {
         if (uri.startsWith("/api/ct/dept-roles")) return "/organization?tab=dept-roles";
         if (uri.startsWith("/api/ct/permissions")) return "/organization?tab=permissions";
         if (uri.startsWith("/api/sys/code-rules")) return "/basic?tab=code-rules";
+        if (uri.startsWith("/api/sys/config-defines") || uri.startsWith("/api/sys/config-values")) {
+            return "/basic?tab=sys-config";
+        }
         if (uri.startsWith("/api/sys/style-processes")) return "/basic?tab=style-processes";
         if (uri.startsWith("/api/sys/style-materials")) return "/basic?tab=style-materials";
         if (uri.startsWith("/api/sys/attachments")) return "/basic?tab=attachments";
@@ -53,6 +56,12 @@ public class ApiPermissionRegistry {
         if (uri.startsWith("/api/pu/receipts")) return "/purchases?tab=purchase-receipts";
         if (uri.startsWith("/api/pu")) return "/purchases";
         if (uri.startsWith("/api/pl/cut-packages")) return "/production/cut-packages";
+        // 扫码报工读取与确认/撤销：工人/组长在「我的报工」页面使用，权限口径与我的报工一致
+        if (uri.startsWith("/api/pl/qr-codes/by-no") || uri.startsWith("/api/pl/qr-codes/scan")
+                || uri.startsWith("/api/pl/qr-codes/revoke")) {
+            return "/wage?tab=wage-my-report";
+        }
+        if (uri.startsWith("/api/pl/qr-codes")) return "/production/qr-codes";
         // 裁剪报工已并入「我的报工」页面，权限口径与工人自助报工保持一致
         if (uri.startsWith("/api/pl/cut/")) return "/wage?tab=wage-reports";
         if (uri.startsWith("/api/pl/tasks")) return "/production/tasks";

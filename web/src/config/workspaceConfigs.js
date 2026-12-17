@@ -362,7 +362,7 @@ const columnOverrides = {
     { prop: 'gender', label: '性别', width: 75, type: 'option', options: 'DICT:GENDER' },
     { prop: 'phone', label: '电话', width: 130 },
     { prop: 'deptId', label: '所属部门', width: 130, type: 'lookup', lookup: 'depts' },
-    { prop: 'supervisorId', label: '上级审核人', width: 130, type: 'lookup', lookup: 'staffs' },
+    { prop: 'supervisorId', label: '上级审核人', width: 130, type: 'lookup', lookup: 'reimburseSupervisors' },
     { prop: 'post', label: '岗位', width: 120 },
     { prop: 'roleNames', label: '关联角色', minWidth: 160, type: 'compute', compute: 'staffRoleNames' },
     statusColumn
@@ -570,7 +570,7 @@ const descriptionOverrides = {
 
 const lookupKeys = {
   depts: ['depts', 'staffs', 'staffDepts'],
-  staffs: ['depts', 'staffs', 'roles', 'staffRoles'],
+  staffs: ['depts', 'reimburseSupervisors', 'roles', 'staffRoles'],
   roles: ['pages', 'permissions', 'staffRoles'],
   pages: ['pages'],
   'staff-depts': ['staffs', 'depts'],
@@ -688,6 +688,7 @@ export const workspaceDefinitions = {
       { key: 'style-processes', label: '款式工序', icon: 'List' },
       { key: 'style-materials', label: '款式用料', icon: 'Grid' },
       { key: 'attachments', label: '附件管理', icon: 'Files' },
+      { key: 'sys-config', label: '公共信息配置', icon: 'SetUp' },
       { key: 'code-rules', label: '编码规则', icon: 'Tickets' }
     ]
   }

@@ -20,7 +20,7 @@ const WORKSPACE_TABS = {
   '/wage': ['wage-my-report', 'wage-report-entry', 'wage-reports', 'wage-bills', 'wage-batches', 'wage-payment-items'],
   '/warehouse': ['warehouses', 'stocks', 'stock-flows'],
   '/equipment': ['devices', 'device-logs'],
-  '/basic': ['units', 'suppliers', 'banks', 'styles', 'processes', 'materials', 'style-processes', 'style-materials', 'attachments', 'code-rules']
+  '/basic': ['units', 'suppliers', 'banks', 'styles', 'processes', 'materials', 'style-processes', 'style-materials', 'attachments', 'sys-config', 'code-rules']
 }
 
 // 把前端路由转换为页面管理中的权限资源地址。
@@ -38,7 +38,7 @@ export function permissionResource(path, query = {}) {
   if (path === '/basic/commons') return '/basic?tab=commons'
   if (path === '/finance-reimbursements') return '/finance?tab=finance-reimbursements'
   if (path.startsWith('/styles/')) return '/basic?tab=styles'
-  if (path === '/production/cut-packages') return '/production/cut-packages'
+  if (path === '/production/qr-codes') return '/production/qr-codes'
   if (path === '/production/tasks') return '/production/tasks'
   if (path === '/production/cutting') return '/production/cutting'
   if (path === '/production/sewing') return '/production/sewing'

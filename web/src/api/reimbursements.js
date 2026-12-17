@@ -60,6 +60,6 @@ export function getReimbursementRelationOptions(params) {
   return http.get('/fin/reimbursements/relation-options', { params })
 }
 
-export function getReimbursementSupervisorOptions(keyword) {
-  return http.get('/fin/reimbursements/supervisor-options', { params: { keyword } })
+export function getReimbursementSupervisorOptions(keyword, excludeSelf = true) {
+  return http.get('/fin/reimbursements/supervisor-options', { params: { keyword, excludeSelf } })
 }

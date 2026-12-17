@@ -35,3 +35,4 @@ export const PAYMENT_STATUS = Object.freeze({ UNPAID: 0, PARTIAL: 1, SETTLED: 2,
 export const FIN_FLOW_TYPE = Object.freeze({ RECEIVABLE: 1, PAYABLE: 2, RECEIPT: 3, PAYMENT: 4, EXPENSE: 5, OTHER_INCOME: 6 })
 export const FIN_FLOW_STATUS = Object.freeze({ WAIT_AUDIT: 1, AUDITED: 2, VOID: 3 })
 export const FIN_FLOW_SETTLE_STATUS = Object.freeze({ UNSETTLED: 0, PART: 1, SETTLED: 2, OVERDUE: 3 })
+export const REIMBURSE_ATTACH_CATEGORIES = Object.freeze(['报账附件', '发票', '账单/对账单', '付款凭证', '其他'])

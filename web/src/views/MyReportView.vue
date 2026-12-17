@@ -4,8 +4,8 @@
       <div>
         <h1 class="page-title">我的报工</h1>
         <p class="page-desc">
-          打开即是你的报工单：系统按你的组别带出本组在产计划与工序，填件数保存即提交，等组长确认后计入工资。
-          如果选的是裁剪工序，页面会自动切到规格明细，保存的同时生成裁片包和二维码标签。
+          日常报工以手机扫码为主：扫「生产二维码」选工序确认即可扣一包；此处保留手动报工入口，系统按你的组别带出本组在产计划与工序，
+          保存后为「待确认」，等组长确认后计入工资。
         </p>
       </div>
       <div class="heading-right">
@@ -25,16 +25,14 @@
 
     <el-card class="form-card" shadow="never">
       <div class="entry-head">
-        <span class="entry-title">填写本次报工</span>
-        <span class="entry-sub">
-          {{ isCutProcess ? '裁剪工序：填写规格和件数，保存后生成裁片包' : '保存后状态为「待确认」，组长确认后才推进进度、计入工资' }}
-        </span>
+        <span class="entry-title">手动填写报工</span>
+        <span class="entry-sub">保存后状态为「待确认」，组长确认后才推进进度、计入工资</span>
       </div>
 
       <div class="exec-hint" v-if="planOptions.length">
-          <span class="exec-label">当日在做</span>
-          <b>{{ planOptions.length === 1 ? planLabel(planOptions[0]) : planOptions.length + ' 个订单可选' }}</b>
-        </div>
+        <span class="exec-label">当日在做</span>
+        <b>{{ planOptions.length === 1 ? planLabel(planOptions[0]) : planOptions.length + ' 个订单可选' }}</b>
+      </div>
 
       <el-form label-width="92px" class="entry-form">
         <div class="form-grid">
@@ -64,71 +62,42 @@
                        :disabled="!processOptions.length" @change="onProcessChange">
               <el-option v-for="process in processOptions" :key="process.planProcessId"
                          :label="processLabel(process)" :value="process.planProcessId"
-                         :disabled="!isCutStage(process.processStage) && Number(process.remainQty || 0) <= 0" />
+                         :disabled="Number(process.remainQty || 0) <= 0" />
             </el-select>
             <div v-else class="locked-box">{{ currentProcess?.processName || '本组暂无该阶段工序' }}</div>
           </el-form-item>
           <el-form-item label="工序单价">
             <div class="price-box">
               <b>{{ money(currentProcess?.price) }}</b> 元/件
-              <el-tag v-if="isCutProcess" size="small" type="warning" effect="plain" class="cut-flag">裁剪工序</el-tag>
             </div>
           </el-form-item>
 
-          <template v-if="isCutProcess">
-            <el-form-item label="床次">
-              <el-input v-model="cutForm.bedNo" placeholder="按当天顺序自动编号，可手改" />
-            </el-form-item>
-            <el-form-item label="部位">
-              <el-input v-model="cutForm.partName" placeholder="如 上衣 / 裤子 / 前片" />
-            </el-form-item>
-            <el-form-item label="颜色">
-              <el-input v-model="cutForm.color" placeholder="从订单带出，可修改" />
-            </el-form-item>
-            <el-form-item label="款式">
-              <div class="plain-box">{{ cutPlan?.styleCode || '—' }} {{ cutPlan?.styleName || '' }}</div>
-            </el-form-item>
-          </template>
-
-          <template v-else>
-            <el-form-item label="本次件数">
-              <el-input-number v-model="form.qty" :min="0" :precision="0" controls-position="right"
-                               style="width: 100%" />
-            </el-form-item>
-            <el-form-item label="不合格数">
-              <el-input-number v-model="form.qtyReject" :min="0" :precision="0" controls-position="right"
-                               style="width: 100%" />
-            </el-form-item>
-            <el-form-item label="订单件数">
-              <div class="plain-box">{{ num(currentPlan?.prodQty) }} 件 · 本工序剩 {{ num(currentProcess?.remainQty) }} 件</div>
-            </el-form-item>
-            <el-form-item label="预计工资">
-              <div class="price-box amount"><b>{{ money(amount) }}</b> 元</div>
-            </el-form-item>
-          </template>
+          <el-form-item label="本次件数">
+            <el-input-number v-model="form.qty" :min="0" :precision="0" controls-position="right"
+                             style="width: 100%" />
+          </el-form-item>
+          <el-form-item label="不合格数">
+            <el-input-number v-model="form.qtyReject" :min="0" :precision="0" controls-position="right"
+                             style="width: 100%" />
+          </el-form-item>
+          <el-form-item label="订单件数">
+            <div class="plain-box">{{ num(currentPlan?.prodQty) }} 件 · 本工序剩 {{ num(currentProcess?.remainQty) }} 件</div>
+          </el-form-item>
+          <el-form-item label="预计工资">
+            <div class="price-box amount"><b>{{ money(amount) }}</b> 元</div>
+          </el-form-item>
         </div>
 
         <el-alert v-if="stageFilter && !processOptions.length" type="warning" :closable="false" show-icon class="stage-empty"
                   :title="`本组当前没有「${stageText(stageFilter)}」阶段的在产工序，请先在生产计划里补充，或换一个流程工序`" />
 
-        <div v-if="isCutProcess" class="cut-block">
-          <div class="cut-head">
-            <span class="cut-title">规格明细</span>
-            <el-button type="primary" link @click="addLine">+ 增加一行</el-button>
-          </div>
-          <div v-for="(line, index) in lines" :key="index" class="cut-line">
-            <span class="cut-idx">{{ index + 1 }}</span>
-            <el-select v-model="line.sizeCode" filterable allow-create default-first-option
-                       placeholder="规格，可直接输入新规格" class="cut-size">
-              <el-option v-for="size in sizeOptions" :key="size" :label="size" :value="size" />
-            </el-select>
-            <el-input-number v-model="line.qty" :min="0" :precision="0" controls-position="right"
-                             placeholder="件数" class="cut-qty" />
-            <el-button link type="danger" :disabled="lines.length <= 1" @click="removeLine(index)">删除</el-button>
-          </div>
-          <p class="cut-tip">
-            一行生成一个裁片包；新规格直接输入即可，下次下拉里就有了。床次默认按当天该组顺序排。
-          </p>
+        <!-- 组长可决定手动报工是否同步扣减二维码进度 -->
+        <div v-if="ctx.canAudit" class="deduct-box">
+          <el-checkbox v-model="form.deductQr">同时扣减二维码进度</el-checkbox>
+          <span class="deduct-tip">
+            仅组长/生产部负责人可选：勾选后本次件数同步扣减该订单对应二维码工序的进度（不占整包，按录入件数扣）；
+            不勾选则只记普通报工，二维码进度不变。
+          </span>
         </div>
 
         <el-form-item label="备注">
@@ -137,17 +106,11 @@
       </el-form>
 
       <div class="entry-foot">
-        <span v-if="isCutProcess" class="tip">
-          共 <b>{{ lines.length }}</b> 行，合计 <b>{{ num(cutTotalQty) }}</b> 件，
-          预计计件 <b>{{ money(cutAmount) }}</b> 元
-        </span>
-        <span v-else class="tip">
+        <span class="tip">
           合计 <b>{{ num(form.qty) }}</b> 件，其中不合格 <b>{{ num(form.qtyReject) }}</b> 件，
           预计计件 <b>{{ money(amount) }}</b> 元
         </span>
-        <el-button type="primary" :loading="saving" :disabled="!canSubmit" @click="submit">
-          {{ isCutProcess ? '保存并生成裁片包' : '保存报工' }}
-        </el-button>
+        <el-button type="primary" :loading="saving" :disabled="!canSubmit" @click="submit">保存报工</el-button>
       </div>
 
       <el-alert v-if="!ctx.plans || !ctx.plans.length" type="warning" :closable="false" show-icon
@@ -167,6 +130,13 @@
       <el-table :data="history.records" size="small" border v-loading="historyLoading">
         <el-table-column prop="workDate" label="日期" width="110" />
         <el-table-column prop="reportNo" label="报工单号" min-width="160" />
+        <el-table-column label="来源" width="90" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" effect="plain" :type="row.qrId ? 'success' : 'info'">
+              {{ row.qrId ? '扫码报工' : '手动报工' }}
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="工序" width="100">
           <template #default="{ row }">{{ stageText(row.processStage) }}</template>
         </el-table-column>
@@ -195,55 +165,21 @@
                        @current-change="loadHistory" />
       </div>
     </el-card>
-
-    <el-dialog v-model="resultVisible" title="已生成裁片包" width="760px" :close-on-click-modal="false">
-      <div class="result-head">
-        <div><span>报工单号</span><b>{{ result.reportNo }}</b></div>
-        <div><span>床次</span><b>{{ result.bedNo }}</b></div>
-        <div><span>合计</span><b>{{ num(result.totalQty) }}</b> 件</div>
-        <div><span>计件</span><b>{{ money(result.totalAmount) }}</b> 元</div>
-      </div>
-      <div class="result-grid">
-        <div v-for="pkg in result.packages" :key="pkg.id" class="pkg-cell">
-          <img v-if="pkg.qrImage" :src="pkg.qrImage" alt="二维码" class="pkg-qr" />
-          <div class="pkg-info">
-            <div class="pkg-no">{{ pkg.packageNo }}</div>
-            <div class="pkg-size">规格 {{ pkg.sizeCode || '—' }} · {{ num(pkg.qty) }} 件</div>
-          </div>
-        </div>
-      </div>
-      <template #footer>
-        <el-button @click="goPackages">裁片包目录</el-button>
-        <el-button @click="resultVisible = false">关闭</el-button>
-        <el-button type="primary" @click="printLabels">打印标签</el-button>
-      </template>
-    </el-dialog>
   </section>
 </template>
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import QRCode from 'qrcode'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { getMyReportContext, getMyReportHistory, submitMyReport } from '../api/wageReports'
-import { getCutReportContext, submitCutReport } from '../api/cutPackages'
 
-const router = useRouter()
 const loading = ref(false)
 const saving = ref(false)
 const historyLoading = ref(false)
 const ctx = reactive({ staffId: null, staffName: '', staffCode: '', deptId: null, deptName: '', role: '', canAudit: false, rejectedCount: 0, plans: [] })
-const form = reactive({ workDate: today(), prodPlanId: null, planProcessId: null, qty: 0, qtyReject: 0, remark: '' })
+const form = reactive({ workDate: today(), prodPlanId: null, planProcessId: null, qty: 0, qtyReject: 0, remark: '', deductQr: false })
 const history = reactive({ records: [], total: 0, current: 1, size: 10 })
 const historyDate = ref(null)
-
-// 裁剪模式专用：从裁片包上下文里取规格、床次与款式信息。
-const cutCtx = reactive({ sizes: [], bedNo: '', plans: [] })
-const cutForm = reactive({ bedNo: '', partName: '', color: '' })
-const lines = ref([{ sizeCode: '', qty: null }])
-const resultVisible = ref(false)
-const result = reactive({ reportNo: '', bedNo: '', totalQty: 0, totalAmount: 0, packages: [] })
 
 const STAGE_LABEL = { 1: '裁剪', 2: '车缝', 3: '锁钉', 4: '整烫', 5: '包装', 6: '质检' }
 const STATUS_LABEL = { 1: '待确认', 2: '已确认', 3: '已结算', 4: '已退回' }
@@ -276,32 +212,12 @@ const processOptions = computed(() => {
 })
 const currentProcess = computed(() => processOptions.value.find(x => x.planProcessId === form.planProcessId) || null)
 const needFixCount = computed(() => Number(ctx.rejectedCount || 0))
-// 只有「裁剪」这道大工序才走规格明细并生成裁片包。
-const isCutProcess = computed(() => isCutStage(currentProcess.value?.processStage))
-const cutPlan = computed(() => (cutCtx.plans || []).find(x => x.prodPlanId === form.prodPlanId) || null)
-const sizeOptions = computed(() => {
-  const set = new Set()
-  ;(cutCtx.sizes || []).forEach(x => x && set.add(x))
-  ;(cutPlan.value?.sizeOptions || []).forEach(x => x && set.add(x))
-  lines.value.forEach(line => line.sizeCode && set.add(line.sizeCode))
-  return [...set]
-})
 
 const amount = computed(() => {
   const qty = Math.max(0, Number(form.qty || 0) - Number(form.qtyReject || 0))
   return qty * Number(currentProcess.value?.price || 0)
 })
-const cutTotalQty = computed(() => lines.value.reduce((sum, line) => sum + Number(line.qty || 0), 0))
-const cutAmount = computed(() => cutTotalQty.value * Number(currentProcess.value?.price || 0))
-const canSubmit = computed(() => {
-  if (!form.planProcessId) return false
-  if (isCutProcess.value) return lines.value.some(line => Number(line.qty || 0) > 0)
-  return Number(form.qty || 0) > 0
-})
-
-function isCutStage(stage) {
-  return Number(stage) === 1
-}
+const canSubmit = computed(() => !!form.planProcessId && Number(form.qty || 0) > 0)
 
 function today() {
   const now = new Date()
@@ -340,19 +256,7 @@ function planLabel(plan) {
 }
 
 function processLabel(process) {
-  const suffix = isCutStage(process.processStage)
-    ? '裁剪 · 进入规格明细'
-    : `剩 ${num(process.remainQty)} 件`
-  return `${process.processName} · ${suffix} · ${money(process.price)} 元/件`
-}
-
-function addLine() {
-  lines.value.push({ sizeCode: '', qty: null })
-}
-
-function removeLine(index) {
-  if (lines.value.length <= 1) return
-  lines.value.splice(index, 1)
+  return `${process.processName} · 剩 ${num(process.remainQty)} 件 · ${money(process.price)} 元/件`
 }
 
 function stageOptionLabel(stage) {
@@ -385,18 +289,14 @@ function onStageChange() {
 function selectFirstProcess() {
   form.planProcessId = null
   const list = processOptions.value
-  const first = list.find(x => isCutStage(x.processStage) || Number(x.remainQty || 0) > 0) || list[0]
+  const first = list.find(x => Number(x.remainQty || 0) > 0) || list[0]
   if (first) form.planProcessId = first.planProcessId
   onProcessChange()
 }
 
-// 切到裁剪工序时把床次、部位、颜色按上次的记录带出来，工人不用再想。
 function onProcessChange() {
-  if (!isCutProcess.value) return
-  const plan = cutPlan.value
-  cutForm.bedNo = cutCtx.bedNo || ''
-  cutForm.partName = plan?.partName || ''
-  cutForm.color = plan?.color || ''
+  // 切换工序后不保留上次的勾选，避免误扣其他工序进度
+  form.deductQr = false
 }
 
 async function loadContext() {
@@ -437,23 +337,6 @@ async function loadContext() {
   }
 }
 
-// 只有本组存在裁剪工序时才请求裁片包上下文，普通组不多打一次接口。
-async function loadCutContext() {
-  const hasCut = (ctx.plans || []).some(plan => (plan.processes || []).some(p => isCutStage(p.processStage)))
-  if (!hasCut) return
-  try {
-    const response = await getCutReportContext()
-    if (response.data?.code !== 0) return
-    const data = response.data?.data || {}
-    cutCtx.sizes = data.sizes || []
-    cutCtx.bedNo = data.bedNo || ''
-    cutCtx.plans = data.plans || []
-    if (isCutProcess.value) onProcessChange()
-  } catch {
-    // 裁剪上下文失败不影响普通报工，静默跳过。
-  }
-}
-
 async function loadHistory(page = 1) {
   historyLoading.value = true
   try {
@@ -477,23 +360,29 @@ async function loadHistory(page = 1) {
 
 async function reload() {
   await loadContext()
-  await loadCutContext()
   await loadHistory(1)
 }
 
 async function submit() {
   if (!canSubmit.value) {
-    ElMessage.warning(isCutProcess.value ? '请至少填写一行件数' : '请选择工序并填写本次件数')
-    return
-  }
-  if (isCutProcess.value) {
-    await submitCut()
+    ElMessage.warning('请选择工序并填写本次件数')
     return
   }
   const process = currentProcess.value
   if (process && Number(form.qty || 0) > Number(process.remainQty || 0)) {
     ElMessage.warning(`本次件数超过可报余量（剩 ${num(process.remainQty)} 件）`)
     return
+  }
+  if (form.deductQr && ctx.canAudit) {
+    try {
+      await ElMessageBox.confirm(
+        `确认同时扣减二维码进度 ${num(form.qty)} 件？若二维码该工序剩余不足会被拦截，请核对。`,
+        '扣减二维码进度',
+        { type: 'warning' }
+      )
+    } catch {
+      return
+    }
   }
   saving.value = true
   try {
@@ -503,13 +392,15 @@ async function submit() {
       workDate: form.workDate,
       qty: Number(form.qty || 0),
       qtyReject: Number(form.qtyReject || 0),
-      remark: form.remark
+      remark: form.remark,
+      deductQr: !!(form.deductQr && ctx.canAudit)
     })
     if (response.data?.code !== 0) throw new Error(response.data?.message || '保存失败')
     ElMessage.success('已保存，等待组长确认')
     form.qty = 0
     form.qtyReject = 0
     form.remark = ''
+    form.deductQr = false
     await reload()
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || error.message || '保存报工失败')
@@ -518,72 +409,8 @@ async function submit() {
   }
 }
 
-// 裁剪工序：多行规格一起提交，后端每行生成一个报工与一个裁片包。
-async function submitCut() {
-  const rows = lines.value
-    .filter(line => Number(line.qty || 0) > 0)
-    .map(line => ({ sizeCode: (line.sizeCode || '').trim() || null, qty: Number(line.qty || 0) }))
-  if (!rows.length) {
-    ElMessage.warning('请填写件数')
-    return
-  }
-  saving.value = true
-  try {
-    const response = await submitCutReport({
-      prodPlanId: form.prodPlanId,
-      planProcessId: form.planProcessId,
-      workDate: form.workDate,
-      bedNo: cutForm.bedNo,
-      partName: cutForm.partName,
-      color: cutForm.color,
-      remark: form.remark,
-      lines: rows
-    })
-    if (response.data?.code !== 0) throw new Error(response.data?.message || '保存失败')
-    const data = response.data?.data || {}
-    await showResult(data)
-    ElMessage.success(`已生成 ${(data.packages || []).length} 个裁片包`)
-    lines.value = [{ sizeCode: '', qty: null }]
-    form.remark = ''
-    await reload()
-  } catch (error) {
-    ElMessage.error(error?.response?.data?.message || error.message || '保存裁剪报工失败')
-  } finally {
-    saving.value = false
-  }
-}
-
-async function showResult(data) {
-  result.reportNo = data.reportNo || ''
-  result.bedNo = data.bedNo || ''
-  result.totalQty = data.totalQty || 0
-  result.totalAmount = data.totalAmount || 0
-  result.packages = (data.packages || []).map(pkg => ({ ...pkg, qrImage: '' }))
-  resultVisible.value = true
-  for (const pkg of result.packages) {
-    try {
-      pkg.qrImage = await QRCode.toDataURL(pkg.qrUrl, { width: 320, margin: 1 })
-    } catch {
-      pkg.qrImage = ''
-    }
-  }
-}
-
-function printLabels() {
-  const ids = result.packages.map(pkg => pkg.id)
-  if (!ids.length) return
-  const target = router.resolve({ name: 'cut-package-labels', query: { ids: ids.join(',') } })
-  window.open(target.href, '_blank')
-}
-
-function goPackages() {
-  resultVisible.value = false
-  router.push('/production/cut-packages')
-}
-
 onMounted(async () => {
   await loadContext()
-  await loadCutContext()
   await loadHistory(1)
 })
 </script>
@@ -604,34 +431,20 @@ onMounted(async () => {
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(280px, 1fr)); gap: 0 24px; }
 .price-box { font-size: 14px; color: #b45309; }
 .price-box.amount { font-size: 18px; font-weight: 700; color: #c2410c; }
-.cut-flag { margin-left: 8px; }
 .plain-box { font-size: 13px; color: #475569; }
 .locked-box { display: flex; align-items: center; min-height: 34px; padding: 0 10px; border: 1px solid #e8eef5; border-radius: 6px; background: #f6f9fc; color: #1f2a44; font-size: 13px; }
-.cut-block { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid #e6edf5; border-radius: 10px; background: #f8fbfe; }
 .stage-empty { margin: 0 0 12px; }
 .exec-hint { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: #eef6ff; border: 1px solid #dbe9f8; font-size: 13px; color: #1f3a5f; }
 .exec-label { flex: none; padding: 1px 7px; border-radius: 4px; background: #1f3a5f; color: #fff; font-size: 11px; letter-spacing: .5px; }
-.cut-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-.cut-title { font-size: 14px; font-weight: 600; color: #0f172a; }
-.cut-line { display: grid; grid-template-columns: 28px minmax(160px, 1.4fr) minmax(120px, 1fr) 52px; gap: 10px; align-items: center; margin-bottom: 8px; }
-.cut-idx { display: grid; place-items: center; height: 32px; border-radius: 6px; background: #eaf3fd; color: #3a6f9e; font-size: 13px; }
-.cut-size, .cut-qty { width: 100%; }
-.cut-tip { margin: 4px 0 0; font-size: 12px; color: #8a94a6; line-height: 1.6; }
+.deduct-box { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: #fff8ec; border: 1px solid #f5e1bd; }
+.deduct-tip { font-size: 12px; color: #92653a; line-height: 1.6; }
 .entry-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 10px; border-top: 1px dashed #e2e8f0; margin-top: 4px; }
 .tip { font-size: 13px; color: #475569; }
 .tip b { color: #b45309; }
 .history-filter { display: flex; align-items: center; gap: 10px; }
 .pager { display: flex; justify-content: flex-end; margin-top: 10px; }
-.result-head { display: flex; flex-wrap: wrap; gap: 22px; padding: 8px 12px; margin-bottom: 12px; border-radius: 8px; background: #f6f9fc; font-size: 13px; color: #0f172a; }
-.result-head span { color: #64748b; margin-right: 6px; }
-.result-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; max-height: 52vh; overflow-y: auto; }
-.pkg-cell { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid #e6edf5; border-radius: 8px; background: #fff; }
-.pkg-qr { width: 92px; height: 92px; }
-.pkg-no { font-size: 13px; font-weight: 700; color: #0f172a; word-break: break-all; }
-.pkg-size { margin-top: 4px; font-size: 12px; color: #64748b; }
 @media (max-width: 860px) {
   .form-grid { grid-template-columns: 1fr; }
-  .cut-line { grid-template-columns: 26px 1fr 96px 48px; }
   .page-heading { flex-direction: column; }
 }
 </style>
