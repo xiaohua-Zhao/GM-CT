@@ -450,22 +450,30 @@ async function save() {
     const created = response.data.data || {}
     const poId = created.id
     const poNo = created.poNo || ''
-    const tasks = [
-      ...draftItems.value.map(row => {
-        const { _key, ...payload } = row
-        return createPurchaseItem({ ...payload, poId, deptId: form.deptId })
-      }),
-      ...draftPlans.value.map(row => {
-        const { _key, ...payload } = row
-        return createPurchasePlan({
+    const errors = []
+    // 逐条顺序保存，避免同一采购单并发新增明细时锁表和汇总冲突，并保留每条失败原因。
+    for (const row of draftItems.value) {
+      const { _key, ...payload } = row
+      try {
+        const itemRes = await createPurchaseItem({ ...payload, poId, deptId: form.deptId })
+        if (itemRes.data?.code !== 0) errors.push(itemRes.data?.message || `明细 ${payload.materialCode || ''} 保存失败`)
+      } catch (e) {
+        errors.push(e?.response?.data?.message || e?.message || `明细 ${payload.materialCode || ''} 保存失败`)
+      }
+    }
+    for (const row of draftPlans.value) {
+      const { _key, ...payload } = row
+      try {
+        const planRes = await createPurchasePlan({
           ...payload, deptId: form.deptId, direction: 2, sourceType: 2, sourceId: poId, sourceNo: poNo,
           partnerType: 2, partnerId: form.supplierId, partnerName: supplierLabel(form.supplierId), paidAmount: 0
         })
-      })
-    ]
-    const results = await Promise.allSettled(tasks)
-    const failed = results.filter(item => item.status === 'rejected' || item.value?.data?.code !== 0)
-    if (failed.length) ElMessage.warning(`采购单已保存，但有 ${failed.length} 条明细或付款计划提交失败`)
+        if (planRes.data?.code !== 0) errors.push(planRes.data?.message || '付款计划保存失败')
+      } catch (e) {
+        errors.push(e?.response?.data?.message || e?.message || '付款计划保存失败')
+      }
+    }
+    if (errors.length) ElMessage.warning(`采购单已保存，但有 ${errors.length} 条明细或付款计划提交失败：${errors[0]}`)
     else ElMessage.success('采购订单、明细和付款计划已保存')
     await router.push('/purchases/' + poId)
   } catch (e) {

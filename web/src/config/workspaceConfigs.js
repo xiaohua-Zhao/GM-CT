@@ -570,7 +570,7 @@ const descriptionOverrides = {
 
 const lookupKeys = {
   depts: ['depts', 'staffs', 'staffDepts'],
-  staffs: ['depts', 'reimburseSupervisors', 'roles', 'staffRoles'],
+  staffs: ['depts', 'reimburseSupervisors', 'roles', 'staffRoles', 'staffDepts'],
   roles: ['pages', 'permissions', 'staffRoles'],
   pages: ['pages'],
   'staff-depts': ['staffs', 'depts'],
@@ -615,7 +615,7 @@ export const workspaceDefinitions = {
     description: '统一维护采购订单、采购明细、付款计划和到货进度',
     tabs: [
       { key: 'purchase-orders', label: '采购订单', icon: 'Goods' },
-      { key: 'purchase-receipts', label: '采购入库', icon: 'Box' }
+      { key: 'purchase-receipts', label: '到货记录', icon: 'Box' }
     ]
   },
   production: {

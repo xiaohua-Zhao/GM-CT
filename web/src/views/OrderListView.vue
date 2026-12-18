@@ -124,7 +124,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onActivated, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { auditOrder, closeOrderFlow, createOrderSamples, deleteOrder, getOrderFlow, getOrderList } from '../api/orderDetail'
@@ -281,6 +281,12 @@ async function submitClose() {
 }
 
 onMounted(() => { loadOptions(); load() })
+// 订单列表被 keep-alive 缓存，从详情页保存返回后自动重新拉取最新列表。
+let firstActivate = true
+onActivated(() => {
+  if (firstActivate) { firstActivate = false; return }
+  load()
+})
 </script>
 
 <style scoped>

@@ -206,11 +206,23 @@
           :required="field.required && !isAutoCodeField(field)"
           :class="{ 'form-item-wide': isWideField(field) }"
         >
+          <div v-if="isDeptLeaderField(field)" class="picker-field">
+            <el-input
+              :model-value="deptLeaderDisplay"
+              readonly
+              placeholder="点击选择负责人"
+              class="picker-trigger"
+              @click="deptLeaderPickerVisible = true"
+            />
+            <el-button v-if="form.leaderStaffId" link type="primary" @click="form.leaderStaffId = null">清空</el-button>
+          </div>
+
           <el-select
-            v-if="lookupKeyForField(field)"
+            v-else-if="lookupKeyForField(field)"
             v-model="form[field.prop]"
             filterable
             clearable
+            :disabled="isFieldDisabled(field)"
             :loading="lookupLoading"
             style="width: 100%"
             @change="onFieldChange(field, $event)"
@@ -227,6 +239,7 @@
             v-else-if="field.type === 'number'"
             v-model="form[field.prop]"
             :min="0"
+            :disabled="isFieldDisabled(field)"
             :precision="inputPrecision(field)"
             :step="inputStep(field)"
             style="width: 100%"
@@ -236,6 +249,7 @@
             v-else-if="field.type === 'select'"
             v-model="form[field.prop]"
             style="width: 100%"
+            :disabled="isFieldDisabled(field)"
             clearable
             :multiple="!!field.multiple"
             :filterable="!!field.filterable || !!field.allowCreate"
@@ -248,6 +262,7 @@
           <el-date-picker
             v-else-if="isDateField(field) || field.type === 'year'"
             v-model="form[field.prop]"
+            :disabled="isFieldDisabled(field)"
             :type="pickerType(field)"
             :value-format="pickerValueFormat(field)"
             :placeholder="field.type === 'year' ? '请选择年份' : '请选择日期'"
@@ -266,6 +281,7 @@
             v-else-if="field.type === 'textarea'"
             v-model="form[field.prop]"
             type="textarea"
+            :disabled="isFieldDisabled(field)"
             :rows="3"
             :placeholder="'请输入' + fieldLabel(field)"
           />
@@ -274,6 +290,7 @@
             v-else
             v-model="form[field.prop]"
             clearable
+            :disabled="isFieldDisabled(field)"
             :placeholder="'请输入' + fieldLabel(field)"
           />
         </el-form-item>
@@ -398,6 +415,15 @@
     :staff-roles="lookupRecords('staffRoles')"
     @saved="afterRelationSaved"
   />
+  <LookupPickerDialog
+    v-model="deptLeaderPickerVisible"
+    title="选择部门负责人"
+    :rows="lookupRecords('staffs')"
+    :columns="deptLeaderColumns"
+    :filters="deptLeaderFilters"
+    :selected-key="form.leaderStaffId"
+    @confirm="selectDeptLeader"
+  />
   <RowQrDialog
     v-model="qrVisible"
     :title="qrTitle"
@@ -436,6 +462,7 @@ import FinLedgerCreateDialog from './FinLedgerCreateDialog.vue'
 import FinSettleItemsDialog from './FinSettleItemsDialog.vue'
 import StaffRoleDialog from './StaffRoleDialog.vue'
 import BankAccountEditor from './BankAccountEditor.vue'
+import LookupPickerDialog from './LookupPickerDialog.vue'
 import RowQrDialog from './RowQrDialog.vue'
 import { hasPermission } from '../utils/auth'
 import { permissionResource } from '../utils/permissions'
@@ -493,6 +520,20 @@ const finSettleItemsVisible = ref(false)
 const finSettleTarget = ref(null)
 const form = reactive({})
 const lookups = reactive({})
+const deptLeaderPickerVisible = ref(false)
+const deptLeaderColumns = [
+  { prop: 'staffCode', label: '工号', width: 120 },
+  { prop: 'staffName', label: '姓名', width: 120 },
+  { prop: 'deptId', label: '所属部门', minWidth: 140, render: row => lookupLabel('depts', lookupRecords('depts'), row.deptId) },
+  { prop: 'post', label: '岗位', minWidth: 140 }
+]
+const deptLeaderFilters = [
+  { prop: 'staffName', label: '负责人姓名' },
+  { prop: 'staffCode', label: '负责人编码' }
+]
+const deptLeaderDisplay = computed(() => (form.leaderStaffId
+  ? lookupLabel('staffs', lookupRecords('staffs'), form.leaderStaffId)
+  : ''))
 
 // ===== 工序任务页（裁剪/缝制/剪线/整烫/包装/质检）的领料与驳回 =====
 const STAGE_TASK_KEYS = ['cutting-tasks', 'sewing-tasks', 'trimming-tasks', 'ironing-tasks', 'packing-tasks', 'qc-tasks']
@@ -982,6 +1023,17 @@ const isAutoCodeField = field => {
     .map(item => item.prop)
   return codeProps.length === 1 && codeProps[0] === field.prop
 }
+const disabledFieldsByKey = {
+  depts: ['deptPath', 'deptLevel']
+}
+const isFieldDisabled = field => {
+  if (field.disabled) return true
+  return (disabledFieldsByKey[props.config.key] || []).includes(field.prop)
+}
+const isDeptLeaderField = field => props.config.key === 'depts' && field.prop === 'leaderStaffId'
+function selectDeptLeader(staff) {
+  form.leaderStaffId = staff?.id ?? null
+}
 // 判断表单字段是否应占据整行宽度。
 const isWideField = field => field.type === 'textarea' || ['remark', 'techDesc', 'requestParams'].includes(field.prop)
 // 判断字段是否为日期类型，以选择日期控件。
@@ -1466,6 +1518,18 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.picker-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.picker-trigger {
+  flex: 1;
+  cursor: pointer;
+}
+
 .ledger-filter {
   width: 140px;
 }

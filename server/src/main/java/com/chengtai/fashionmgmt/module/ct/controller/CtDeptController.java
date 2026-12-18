@@ -6,6 +6,7 @@ import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.service.CtDeptService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -30,10 +31,38 @@ public class CtDeptController extends CodeAwareCrudController<CtDept> {
     protected String getBusinessCode(CtDept entity) { return entity.getDeptCode(); }
 
     /**
-     * 将后台生成的业务编码写回部门实体。
+     * 将后台生成的业务编码写回部门实体，并按上级部门自动计算部门路径和层级，避免手工改错。
      */
     @Override
-    protected void setBusinessCode(CtDept entity, String code) { entity.setDeptCode(code); }
+    protected void setBusinessCode(CtDept entity, String code) {
+        entity.setDeptCode(code);
+        applyHierarchy(entity, code);
+    }
+
+    /**
+     * 根据上级部门计算 dept_path / dept_level：顶级部门路径为 /、层级为 1；
+     * 子部门路径拼在上级路径后，上级为顶级（路径为 /）时拼上上级编码。
+     */
+    private void applyHierarchy(CtDept entity, String code) {
+        Long parentId = entity.getParentId();
+        if (parentId == null || parentId <= 0) {
+            entity.setDeptPath("/");
+            entity.setDeptLevel(1);
+            return;
+        }
+        CtDept parent = service.findById(parentId);
+        if (parent == null) {
+            entity.setDeptPath("/");
+            entity.setDeptLevel(1);
+            return;
+        }
+        String parentPath = parent.getDeptPath();
+        String basePath = StringUtils.hasText(parentPath) && !"/".equals(parentPath.trim())
+            ? parentPath.replaceAll("/+$", "")
+            : "/" + parent.getDeptCode();
+        entity.setDeptPath(basePath + "/" + code);
+        entity.setDeptLevel((parent.getDeptLevel() == null ? 1 : parent.getDeptLevel()) + 1);
+    }
 
     /**
      * 返回部门模块的业务 Service，供通用 CRUD 基类完成分层调用。

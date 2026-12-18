@@ -6,17 +6,18 @@
         <h1 class="page-title">{{ pageTitle }}</h1>
         <p class="page-desc">订单录入、评审流转、计划维护与财务进度展示；实际收款只能由财务模块操作，本页只读回显。</p>
       </div>
-      <div class="page-actions">
-        <el-button @click="router.push('/orders')">返回订单列表</el-button>
-        <el-button v-if="mode === 'detail' && form.editable" type="primary" @click="router.push('/orders/' + orderId + '/edit')">编辑订单</el-button>
-        <el-button v-if="formEditable && mode !== 'detail'" type="primary" :loading="saving" @click="save">保存草稿</el-button>
-        <el-button v-if="canAudit" type="warning" @click="openAudit">{{ form.status === ORDER_STATUS.REAUDIT ? '重新评审' : '评审' }}</el-button>
-        <el-button v-if="canMakeSamples" type="primary" @click="openCreateSamples">制作样衣</el-button>
-        <el-button v-if="canMarkSampleCompleted" type="success" plain @click="doMarkSampleCompleted">标记样衣已完成</el-button>
-        <el-button v-if="canCreatePlan" type="primary" @click="openPlanManage">新增生产计划</el-button>
-        <el-button v-if="canClose" type="danger" plain @click="openClose">关闭</el-button>
-        <el-button v-if="canDelete" type="danger" @click="doDeleteOrder">删除</el-button>
-      </div>
+    </div>
+
+    <!-- 操作栏吸顶：页面下滑时保存等按钮仍可见 -->
+    <div class="sticky-action-bar">
+      <el-button @click="router.push('/orders')">返回订单列表</el-button>
+      <el-button v-if="formEditable" type="primary" :loading="saving" @click="save">保存订单</el-button>
+      <el-button v-if="canAudit" type="warning" @click="openAudit">{{ form.status === ORDER_STATUS.REAUDIT ? '重新评审' : '评审' }}</el-button>
+      <el-button v-if="canMakeSamples" type="primary" @click="openCreateSamples">制作样衣</el-button>
+      <el-button v-if="canMarkSampleCompleted" type="success" plain @click="doMarkSampleCompleted">标记样衣已完成</el-button>
+      <el-button v-if="canCreatePlan" type="primary" @click="openPlanManage">新增生产计划</el-button>
+      <el-button v-if="canClose" type="danger" plain @click="openClose">关闭</el-button>
+      <el-button v-if="canDelete" type="danger" @click="doDeleteOrder">删除</el-button>
     </div>
 
     <section class="content-panel flow-panel">
@@ -84,6 +85,7 @@
         <div class="detail-section-heading">
           <div class="detail-section-title compact"><span>03</span><div><strong>订单明细</strong><small>明细变化自动汇总，订单数量与金额可手动调整</small></div></div>
           <div v-if="itemEditable" class="detail-actions">
+            <el-button v-if="!isCreate" type="primary" :loading="itemsSaving" @click="saveAllItems">保存明细</el-button>
             <el-button type="primary" plain @click="openStylePicker()">选择款式</el-button>
             <el-button type="primary" plain @click="addItem">添加一行</el-button>
           </div>
@@ -136,21 +138,39 @@
         <div class="detail-section-title">
           <span>04</span>
           <div><strong>收款计划</strong><small>计划只维护定金、中间款、尾款等安排，不代表已经发生收款</small></div>
-          <el-button v-if="canManageReceiptPlans" type="primary" plain style="margin-left:auto" @click="openReceiptPlanCreate">新增收款计划</el-button>
+          <div v-if="canManageReceiptPlans" class="detail-actions" style="margin-left:auto">
+            <el-button type="primary" :loading="plansSaving" @click="saveAllReceiptPlans">保存收款计划</el-button>
+            <el-button type="primary" plain @click="openReceiptPlanCreate">新增收款计划</el-button>
+          </div>
         </div>
         <el-alert title="收款计划与实际收款相互独立；实际收款进度以财务模块的应收和收款流水为准。" type="info" show-icon :closable="false" style="margin-bottom:12px" />
         <el-table :data="plans" border stripe empty-text="暂无收款计划">
-          <el-table-column prop="planNo" label="收款编码" width="155" />
-          <el-table-column label="收款类型" width="130"><template #default="{ row }">{{ optionText(nodeTypeOptions, row.nodeType) }}</template></el-table-column>
-          <el-table-column prop="planDate" label="收款日期" width="120" />
-          <el-table-column label="收款金额" width="125"><template #default="{ row }">{{ money(row.planAmount) }}</template></el-table-column>
+          <el-table-column prop="planNo" label="收款编码" width="155"><template #default="{ row }">{{ row.planNo || '保存后生成' }}</template></el-table-column>
+          <el-table-column label="收款类型" width="130">
+            <template #default="{ row }">
+              <el-select v-model="row.nodeType" :disabled="!canManageReceiptPlans" style="width:100%">
+                <el-option v-for="item in nodeTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="收款日期" width="145">
+            <template #default="{ row }">
+              <el-date-picker v-model="row.planDate" type="date" value-format="YYYY-MM-DD" :disabled="!canManageReceiptPlans" style="width:100%" />
+            </template>
+          </el-table-column>
+          <el-table-column label="收款金额" width="135">
+            <template #default="{ row }">
+              <el-input v-model="row.planAmount" inputmode="decimal" :disabled="!canManageReceiptPlans" @blur="normalizePlanAmount(row)" />
+            </template>
+          </el-table-column>
           <el-table-column label="客户单位" width="120"><template #default="{ row }">{{ row.partnerCode || '—' }}</template></el-table-column>
           <el-table-column label="客户名称" min-width="150"><template #default="{ row }">{{ row.partnerName || '—' }}</template></el-table-column>
           <el-table-column label="客户联系方式" width="145"><template #default="{ row }">{{ row.partnerPhone || '—' }}</template></el-table-column>
-          <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip />
-          <el-table-column v-if="canManageReceiptPlans" label="操作" width="130" align="center" fixed="right">
+          <el-table-column label="备注" min-width="180">
+            <template #default="{ row }"><el-input v-model="row.remark" :disabled="!canManageReceiptPlans" maxlength="200" /></template>
+          </el-table-column>
+          <el-table-column v-if="canManageReceiptPlans" label="操作" width="90" align="center" fixed="right">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openReceiptPlanEdit(row)">修改</el-button>
               <el-button link type="danger" @click="removeReceiptPlan(row)">删除</el-button>
             </template>
           </el-table-column>
@@ -351,6 +371,7 @@ const props = defineProps({
 const router = useRouter()
 const loading = ref(false)
 const saving = ref(false)
+const itemsSaving = ref(false)
 const items = ref([])
 const plans = ref([])
 const financeProgress = ref(emptyFinanceProgress())
@@ -365,6 +386,7 @@ const planManageVisible = ref(false)
 const planFormVisible = ref(false)
 const receiptPlanVisible = ref(false)
 const receiptPlanSaving = ref(false)
+const plansSaving = ref(false)
 const receiptPlanEditingId = ref(null)
 const selectedItemIds = ref([])
 const itemSavingKeys = reactive({})
@@ -410,8 +432,8 @@ const flowStatusOptions = computed(() => enumOptions('FIN_FLOW_STATUS'))
 
 const isCreate = computed(() => props.mode === 'create')
 const pageTitle = computed(() => isCreate.value ? '新增订单' : props.mode === 'edit' ? '编辑订单' : '订单详情')
-const formEditable = computed(() => isCreate.value || (props.mode === 'edit' && form.editable === true))
-// 订单详情页在初始/待复议等允许维护的状态下，也开放明细行级新增、编辑和保存。
+const formEditable = computed(() => isCreate.value || form.editable === true)
+// 订单详情页只要当前状态允许编辑，就直接开放编辑和保存，不再需要先点「编辑订单」。
 const itemEditable = computed(() => isCreate.value || form.editable === true)
 const canAudit = computed(() => !isCreate.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT].includes(form.status))
 const canMakeSamples = computed(() => !isCreate.value && form.status === ORDER_STATUS.AUDITED)
@@ -685,6 +707,49 @@ function openReceiptPlanCreate() {
   })
   receiptPlanVisible.value = true
 }
+// 收款计划金额输入完成后规范为数字，空值按 0 处理。
+function normalizePlanAmount(row) {
+  const value = Number(row.planAmount)
+  row.planAmount = Number.isFinite(value) && value >= 0 ? Number(value.toFixed(2)) : 0
+}
+// 收款计划区单独保存：保存当前列表里全部计划行，保存后自动重新加载最新数据。
+async function saveAllReceiptPlans() {
+  if (!canManageReceiptPlans.value) return ElMessage.warning('当前订单状态不允许维护收款计划')
+  if (!plans.value.length) return ElMessage.warning('暂无收款计划可保存')
+  const invalid = plans.value.find(row => !row.nodeType || !row.planDate || Number(row.planAmount || 0) <= 0)
+  if (invalid) return ElMessage.warning('请完整填写收款类型、收款日期和收款金额（金额须大于0）')
+  plansSaving.value = true
+  try {
+    let failed = 0
+    for (const row of plans.value) {
+      const payload = {
+        sourceType: 1,
+        sourceId: props.orderId,
+        sourceNo: form.orderNo,
+        deptId: form.deptId,
+        direction: 1,
+        seqNo: Number(row.seqNo || 1),
+        nodeType: Number(row.nodeType),
+        planDate: row.planDate,
+        planAmount: Number(row.planAmount || 0),
+        remark: row.remark || ''
+      }
+      try {
+        const response = await updateReceiptPlan(row.id, payload)
+        if (response.data?.code !== 0) throw new Error(response.data?.message || '保存收款计划失败')
+      } catch (error) {
+        failed += 1
+      }
+    }
+    await loadDetail()
+    if (failed) ElMessage.warning(`收款计划保存完成：成功 ${plans.value.length - failed} 条，失败 ${failed} 条`)
+    else ElMessage.success('收款计划已保存')
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '保存收款计划失败')
+  } finally {
+    plansSaving.value = false
+  }
+}
 // 修改收款计划。
 function openReceiptPlanEdit(row) {
   receiptPlanEditingId.value = row.id
@@ -807,15 +872,15 @@ function nextSavedItemNo() {
 }
 
 // 独立保存单条订单明细；不重载整页，避免丢弃其他尚未保存的修改。
-async function saveItemRow(row) {
-  if (isCreate.value) return ElMessage.warning('请先保存订单主单后再保存明细')
-  if (!itemEditable.value) return ElMessage.warning('当前订单状态不允许修改明细')
-  if (!row.styleId || !row.styleCode) return ElMessage.warning('请选择明细款式')
+async function saveItemRow(row, silent = false) {
+  if (isCreate.value) { if (!silent) ElMessage.warning('请先保存订单主单后再保存明细'); return false }
+  if (!itemEditable.value) { if (!silent) ElMessage.warning('当前订单状态不允许修改明细'); return false }
+  if (!row.styleId || !row.styleCode) { if (!silent) ElMessage.warning('请选择明细款式'); return false }
   normalizeItemNumber(row, 'qty')
   normalizeItemNumber(row, 'unitPrice')
   normalizeItemNumber(row, 'taxRate')
-  if (Number(row.qty || 0) <= 0) return ElMessage.warning('明细数量必须大于0')
-  if (Number(row.unitPrice || 0) < 0) return ElMessage.warning('明细单价不能小于0')
+  if (Number(row.qty || 0) <= 0) { if (!silent) ElMessage.warning('明细数量必须大于0'); return false }
+  if (Number(row.unitPrice || 0) < 0) { if (!silent) ElMessage.warning('明细单价不能小于0'); return false }
   syncItemAmount(row)
 
   const key = row._key
@@ -850,11 +915,36 @@ async function saveItemRow(row) {
     Object.assign(row, saved, { _key: key, _isNew: false, _savedItemNo: Number(saved.itemNo ?? itemNo) })
     recalcTotals()
     await refreshCostPreview()
-    ElMessage.success('订单明细已保存')
+    if (!silent) ElMessage.success('订单明细已保存')
+    return true
   } catch (error) {
-    ElMessage.error(error?.response?.data?.message || error.message || '保存订单明细失败')
+    if (!silent) ElMessage.error(error?.response?.data?.message || error.message || '保存订单明细失败')
+    return false
   } finally {
     delete itemSavingKeys[key]
+  }
+}
+
+// 订单明细区单独保存：逐行保存当前全部明细，不保存主单其他改动。
+async function saveAllItems() {
+  if (isCreate.value) return ElMessage.warning('请先保存订单主单后再保存明细')
+  if (!itemEditable.value) return ElMessage.warning('当前订单状态不允许修改明细')
+  if (!items.value.length) return ElMessage.warning('订单至少需要一条明细')
+  const invalid = items.value.find(item => !item.styleId || !item.styleCode || Number(item.qty || 0) <= 0 || Number(item.unitPrice || 0) < 0)
+  if (invalid) return ElMessage.warning('请完整填写明细款式、数量和单价')
+  itemsSaving.value = true
+  try {
+    let failed = 0
+    for (const row of items.value) {
+      const ok = await saveItemRow(row, true)
+      if (!ok) failed += 1
+    }
+    recalcTotals()
+    await refreshCostPreview()
+    if (failed) ElMessage.warning(`明细保存完成：成功 ${items.value.length - failed} 条，失败 ${failed} 条`)
+    else ElMessage.success(`订单明细已保存（共 ${items.value.length} 条）`)
+  } finally {
+    itemsSaving.value = false
   }
 }
 
@@ -885,10 +975,10 @@ async function save() {
     const response = isCreate.value ? await createOrderFlow(payload) : await updateOrderFlow(props.orderId, payload)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '保存订单失败')
     ElMessage.success('订单保存成功')
-    await router.replace('/orders/' + response.data.data.id)
-    // 编辑态保存后路由只是从 /edit 换回详情，组件实例复用不会自动重载：
-    // 这里主动再拉一次详情，清掉“未保存”标记并让明细按行号重新排列。
-    if (!isCreate.value) await loadDetail(response.data.data.id)
+    const savedId = response.data.data?.id || props.orderId
+    if (response.data.data?.id) await router.replace('/orders/' + response.data.data.id)
+    // 保存后直接重新拉取详情，订单信息、明细和收款计划列表全部刷新为最新数据。
+    if (savedId) await loadDetail(savedId)
   } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '保存订单失败') }
   finally { saving.value = false }
 }
@@ -1003,6 +1093,7 @@ onActivated(() => {
 </script>
 
 <style scoped>
+.sticky-action-bar{position:sticky;top:0;z-index:30;display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border:1px solid #e4e7ed;border-radius:10px;background:rgba(255,255,255,.97);box-shadow:0 2px 10px rgba(31,58,95,.08)}
 .order-breadcrumb{margin:0 0 7px;color:#2b6cb0;font-size:12px}.flow-panel{margin-bottom:14px;padding:20px}.detail-section{margin-bottom:14px}.detail-section-title{display:flex;align-items:center;gap:12px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #edf0f4}.detail-section-title>span{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:#eaf2fb;color:#2b6cb0;font-size:11px;font-weight:700}.detail-section-title strong{display:block;color:#1f3a5f;font-size:15px}.detail-section-title small{display:block;margin-top:3px;color:#98a2b3;font-size:11px}.detail-section-title.compact{margin:0;padding:0;border:0}.detail-section-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.detail-grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 18px}.detail-wide{grid-column:1/-1}.detail-grid-3 :deep(.el-form-item__label){justify-content:flex-start}.profit-good :deep(.el-input__inner){color:#1d8a55;font-weight:700}.profit-even :deep(.el-input__inner){color:#b7791f;font-weight:700}.profit-loss :deep(.el-input__inner){color:#c53030;font-weight:700}
 .detail-actions{display:flex;gap:8px;flex:0 0 auto}
 .row-index{display:flex;align-items:center;justify-content:center;gap:6px}

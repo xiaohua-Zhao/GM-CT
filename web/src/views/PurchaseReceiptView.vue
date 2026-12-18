@@ -2,8 +2,8 @@
   <section class="receipt-page">
     <div class="page-heading">
       <div>
-        <p class="order-breadcrumb">采购管理 / 采购入库</p>
-        <h1 class="page-title">采购入库</h1>
+        <p class="order-breadcrumb">采购管理 / 到货记录</p>
+        <h1 class="page-title">到货记录</h1>
         <p class="page-desc">到货登记后自动生成待确认入库单；24小时无人操作由系统自动入库。</p>
       </div>
       <div class="page-actions">

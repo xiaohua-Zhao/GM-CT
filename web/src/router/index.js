@@ -35,7 +35,7 @@ const routes = [
   { path: '/purchases', name: 'purchases', component: WorkspaceView, props: { workspace: 'purchases' }, meta: { title: '采购管理' } },
   { path: '/purchases/new', name: 'purchase-create', component: PurchaseCreateView, meta: { title: '新增采购订单' } },
   { path: '/purchases/:id', name: 'purchase-detail', component: PurchaseDetailView, meta: { title: '采购订单详情' } },
-  { path: '/purchases/receipts', name: 'purchase-receipts', component: PurchaseReceiptView, meta: { title: '采购入库' } },
+  { path: '/purchases/receipts', name: 'purchase-receipts', component: PurchaseReceiptView, meta: { title: '到货记录' } },
   { path: '/samples', name: 'samples', component: SampleView, meta: { title: '样衣管理' } },
   { path: '/quality', name: 'quality', component: QualityView, meta: { title: '质检管理' } },
   { path: '/shipping', name: 'shipping', component: ShippingView, meta: { title: '成品发货' } },
