@@ -22,6 +22,7 @@ public class FinFlow extends LogicEntity {
     private String businessKey; // 幂等业务键
     private Integer flowType; // 流水类型
     private Integer flowCategory; // 往来类别，按 flowType 区分字典
+    private Integer nodeType; // 款项类型，同 FIN_PLAN_NODE 字典：1定金/预付 2进度款/到货款 3尾款 4补款 5质保金 6检查/服务费 7首款 8中间款 9物料费用
     private Integer partnerType; // 往来类型
     private Long partnerId; // 往来对象ID
     private String partnerName; // 往来对象名称
@@ -52,6 +53,7 @@ public class FinFlow extends LogicEntity {
     private Integer creditDays; // 账期天数快照，生成时从往来档案带出
     private Integer status; // 审核状态
     private String remark; // 备注
+    private String description; // 款项描述（应收/应付新增时填写，与备注分开保留）
 
     @TableField(exist = false)
     private BigDecimal taxInclusive; // 价税合计 = amount + taxAmount（含税口径）

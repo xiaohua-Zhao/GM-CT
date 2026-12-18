@@ -2,14 +2,27 @@
   <section class="purchase-detail-page" v-loading="loading">
     <div class="page-heading">
       <div><p class="page-breadcrumb">采购管理 / 采购订单详情</p>
-        <h1 class="page-title">{{ order.poNo || '采购订单详情' }}</h1>
-        <p class="page-desc">维护采购主单、采购明细和付款计划；实际付款进度由财务模块维护，本页只读展示。</p></div>
+        <h1 class="page-title">{{ order.poNo || '采购订单详情' }}
+          <el-tag v-if="order.status != null" :type="statusTagType(order.status)" size="small" style="margin-left:10px">{{ optionText(purchaseStatusOptions, order.status) }}</el-tag>
+        </h1>
+        <p class="page-desc">维护采购主单、采购明细和付款计划；评审通过后可登记到货，自动生成到货记录与待确认入库单。</p></div>
       <div class="page-actions">
         <el-button @click="router.push('/purchases')">返回采购列表</el-button>
         <el-button @click="loadAll">刷新</el-button>
-        <el-button type="primary" :loading="saving" @click="saveOrder">保存采购订单</el-button>
+        <el-button v-if="isReviewStage && !order.reviewerId" type="primary" plain @click="openReviewSubmit">提交评审</el-button>
+        <el-button v-if="canSelfApprove" type="success" @click="selfApprove">本人评审通过</el-button>
+        <el-button v-if="isReviewerMe" type="success" @click="reviewPass">评审通过</el-button>
+        <el-button v-if="isReviewerMe" type="danger" @click="openReviewReject">评审不通过</el-button>
+        <el-button v-if="canWithdraw" @click="withdrawReview">撤回评审</el-button>
+        <el-button v-if="canArrive" type="success" @click="openArrive">到货</el-button>
+        <el-button v-if="canFinishArrival" type="primary" plain @click="finishArrival">确认到货完成</el-button>
+        <el-button v-if="canClose" type="danger" plain @click="closeOrder">关闭采购单</el-button>
+        <el-button type="primary" :loading="saving" :disabled="!canSaveOrder" @click="saveOrder">保存采购订单</el-button>
       </div>
     </div>
+
+    <el-alert v-if="Number(order.status) === PURCHASE_STATUS.RE_AUDIT && order.reviewReason" type="warning" show-icon :closable="false" style="margin-bottom:14px"
+              :title="`评审未通过（${optionText(purchaseStatusOptions, order.status)}）：${order.reviewReason}`" description="请修改采购单数据后重新提交评审，或直接关闭采购单。" />
 
     <el-form ref="formRef" :model="order" :rules="rules" label-position="left" label-width="106px">
       <section class="content-panel detail-section">
@@ -72,14 +85,11 @@
           <el-form-item label="汇总入库单号">
             <el-input v-model="order.stockInNo" disabled />
           </el-form-item>
-          <el-form-item label="币种">
-            <el-input v-model="order.currency" disabled />
-          </el-form-item>
         </div>
       </section>
       <section class="content-panel detail-section">
         <div class="detail-title"><span>02</span>
-          <div><strong>金额与到货控制</strong><small>采购金额、到货数量和状态</small></div>
+          <div><strong>金额与到货控制</strong><small>采购金额、到货数量、差异数量和评审信息</small></div>
         </div>
         <div class="grid3">
           <el-form-item label="采购数量">
@@ -89,7 +99,9 @@
             <el-input-number v-model="order.amount" :min="0" :precision="2" disabled style="width:100%"/>
           </el-form-item>
           <el-form-item label="税率(%)">
-            <el-input-number v-model="purchaseTaxRatePercent" :min="0" :max="100" :precision="2" style="width:100%"/>
+            <el-select v-model="purchaseTaxRatePercent" filterable allow-create default-first-option placeholder="请选择税率" style="width:100%">
+              <el-option v-for="rate in taxRatePercentOptions" :key="rate" :label="rate + '%'" :value="rate" />
+            </el-select>
           </el-form-item>
           <el-form-item label="价税合计">
             <el-input-number v-model="order.amountTax" :min="0" :precision="2" disabled style="width:100%"/>
@@ -100,14 +112,30 @@
               <span class="picker-tip">{{ receivedProgress }}</span>
             </div>
           </el-form-item>
+          <el-form-item label="差异数量">
+            <div class="picker-field">
+              <el-input :model-value="diffQtyText" disabled />
+              <span class="picker-tip">{{ diffQtyTip }}</span>
+            </div>
+          </el-form-item>
+          <el-form-item label="到货完成">
+            <el-input :model-value="arriveFinishText" disabled />
+          </el-form-item>
           <el-form-item label="采购状态">
             <el-select v-model="order.status" disabled style="width:100%">
               <el-option v-for="item in purchaseStatusOptions" :key="item.value" :label="item.label"
                          :value="item.value"/>
             </el-select>
           </el-form-item>
-          <el-form-item label="审核人"><el-input :model-value="auditByText" disabled /></el-form-item>
-          <el-form-item label="审核时间"><el-input :model-value="order.auditTime || '—'" disabled /></el-form-item>
+          <el-form-item label="评审方式">
+            <el-input :model-value="reviewModeText" disabled />
+          </el-form-item>
+          <el-form-item label="评审人"><el-input :model-value="reviewerDisplay || '—'" disabled /></el-form-item>
+          <el-form-item label="提交评审时间"><el-input :model-value="order.reviewSubmitTime || '—'" disabled /></el-form-item>
+          <el-form-item label="评审时间"><el-input :model-value="order.auditTime || '—'" disabled /></el-form-item>
+          <el-form-item v-if="order.reviewReason" label="未通过原因" class="wide">
+            <el-input :model-value="order.reviewReason" type="textarea" :rows="2" disabled />
+          </el-form-item>
           <el-form-item label="备注" class="wide">
             <el-input v-model="order.remark" type="textarea" :rows="3"/>
           </el-form-item>
@@ -120,7 +148,7 @@
         <div class="detail-title compact"><span>03</span>
           <div><strong>采购明细</strong><small>维护物料、数量、价格和到货信息</small></div>
         </div>
-        <el-button type="primary" plain @click="openItemCreate">新增采购明细</el-button>
+        <el-button type="primary" plain :disabled="!canEditItems" @click="openItemCreate">新增采购明细</el-button>
       </div>
       <el-table :data="items" border empty-text="暂无采购明细">
         <el-table-column label="材料编码" width="130"><template #default="{row}">{{ row.materialCode || materialCodeOf(row.materialId) }}</template></el-table-column>
@@ -134,12 +162,13 @@
         <el-table-column label="金额" width="105"><template #default="{row}">{{ money(row.amount) }}</template></el-table-column>
         <el-table-column label="税率" width="80"><template #default="{row}">{{ percent(row.taxRate ?? order.taxRate) }}</template></el-table-column>
         <el-table-column prop="qtyReceived" label="已到货" width="85"/>
+        <el-table-column label="差异数量" width="100"><template #default="{row}"><span :class="{ 'diff-num': itemDiffQty(row) > 0 }">{{ itemDiffText(row) }}</span></template></el-table-column>
         <el-table-column prop="batchNo" label="批次/缸号" width="110"/>
         <el-table-column prop="arriveDate" label="行交期" width="105"/>
         <el-table-column label="操作" width="130" fixed="right">
           <template #default="{row}">
-            <el-button link type="primary" @click="openItemEdit(row)">编辑</el-button>
-            <el-button link type="danger" :disabled="Number(row.qtyReceived || 0) > 0" @click="removeItem(row)">删除</el-button>
+            <el-button link type="primary" :disabled="!canEditItems" @click="openItemEdit(row)">编辑</el-button>
+            <el-button link type="danger" :disabled="!canEditItems || Number(row.qtyReceived || 0) > 0" @click="removeItem(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -148,6 +177,31 @@
     <section class="content-panel detail-section">
       <div class="section-heading">
         <div class="detail-title compact"><span>04</span>
+          <div><strong>到货记录</strong><small>每次到货生成一条到货记录，并同步生成待入库确认单与入库流水</small></div>
+        </div>
+      </div>
+      <el-table :data="receipts" border empty-text="暂无到货记录">
+        <el-table-column prop="receiptNo" label="到货单号" width="155"/>
+        <el-table-column prop="receiptDate" label="到货日期" width="110"/>
+        <el-table-column label="入库仓库" width="130"><template #default="{row}">{{ warehouseNameOf(row.warehouseId) }}</template></el-table-column>
+        <el-table-column label="验收人" width="110"><template #default="{row}">{{ staffNameOf(row.inspectorId) }}</template></el-table-column>
+        <el-table-column label="状态" width="105"><template #default="{row}"><el-tag :type="receiptStatusType(row.status)" size="small">{{ optionText(receiptStatusOptions, row.status) }}</el-tag></template></el-table-column>
+        <el-table-column label="确认方式" width="95"><template #default="{row}">{{ Number(row.confirmMode) === 2 ? '系统自动' : '手工确认' }}</template></el-table-column>
+        <el-table-column prop="stockInNo" label="库存流水号" width="160"/>
+        <el-table-column prop="autoConfirmDeadline" label="自动入库截止" width="165"/>
+        <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip/>
+        <el-table-column label="操作" width="160" fixed="right">
+          <template #default="{row}">
+            <el-button link type="primary" @click="openReceiptDetail(row)">查看明细</el-button>
+            <el-button v-if="Number(row.status) === RECEIPT_STATUS.WAIT_CHECK" link type="success" @click="confirmReceiptRow(row)">确认入库</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </section>
+
+    <section class="content-panel detail-section">
+      <div class="section-heading">
+        <div class="detail-title compact"><span>05</span>
           <div><strong>付款计划</strong><small>计划只安排预付款、中间款、尾款等节点，不代表已经发生付款</small></div>
         </div>
         <el-button type="primary" plain @click="openPlanCreate">新增付款计划</el-button>
@@ -174,7 +228,7 @@
     </section>
 
     <section class="content-panel detail-section">
-      <div class="detail-title"><span>05</span>
+      <div class="detail-title"><span>06</span>
         <div><strong>财务应付</strong><small>财务模块生成并维护，采购详情只读展示</small></div>
       </div>
       <el-table :data="financeProgress.claimFlows || []" border empty-text="暂无财务应付数据">
@@ -191,7 +245,7 @@
     </section>
 
     <section class="content-panel detail-section">
-      <div class="detail-title"><span>06</span>
+      <div class="detail-title"><span>07</span>
         <div><strong>关联进项发票</strong><small>展示财务录入并关联到本采购单的发票</small></div>
       </div>
       <el-table :data="invoices" border empty-text="暂无关联发票">
@@ -220,6 +274,91 @@
                         :columns="lookupConfig.columns" :filters="lookupConfig.filters"
                         :selected-key="lookupConfig.selectedKey" @confirm="confirmLookup" />
 
+    <!-- 到货登记弹框：表头 + 采购明细逐行填写本次到货/合格/不合格 -->
+    <el-dialog v-model="arriveDialog" title="采购到货登记" width="1120px" destroy-on-close>
+      <el-form label-position="top">
+        <div class="arrive-head">
+          <el-form-item label="采购单号"><el-input :model-value="order.poNo" disabled /></el-form-item>
+          <el-form-item label="供应商"><el-input :model-value="supplierDisplay" disabled /></el-form-item>
+          <el-form-item label="到货日期" required><el-date-picker v-model="arriveForm.receiptDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
+          <el-form-item label="入库仓库" required>
+            <el-select v-model="arriveForm.warehouseId" filterable placeholder="请选择入库仓库" style="width:100%">
+              <el-option v-for="wh in warehouseOptions" :key="wh.id" :label="[wh.whCode, wh.whName].filter(Boolean).join(' · ')" :value="wh.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="验收人">
+            <el-select v-model="arriveForm.inspectorId" clearable filterable placeholder="默认当前登录人" style="width:100%">
+              <el-option v-for="s in staffOptions" :key="s.id" :label="s.staffName + (s.staffCode ? '（' + s.staffCode + '）' : '')" :value="s.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="备注"><el-input v-model="arriveForm.remark" placeholder="选填" /></el-form-item>
+        </div>
+      </el-form>
+      <el-table :data="arriveRows" border stripe empty-text="没有可到货的采购明细">
+        <el-table-column label="物料" min-width="165">
+          <template #default="{row}">{{ row.materialCode || materialCodeOf(row.materialId) }} {{ row.materialName || materialNameOf(row.materialId) }}</template>
+        </el-table-column>
+        <el-table-column prop="spec" label="规格" width="85" />
+        <el-table-column prop="unit" label="单位" width="60" />
+        <el-table-column prop="qty" label="采购数" width="80" />
+        <el-table-column prop="qtyReceived" label="已到货" width="80" />
+        <el-table-column label="剩余可到货" width="95"><template #default="{row}">{{ remainingOf(row) }}</template></el-table-column>
+        <el-table-column label="本次到货" width="135">
+          <template #default="{row}">
+            <el-input-number v-model="row.arriveQty" :min="0" :max="remainingOf(row)" :precision="2" :disabled="remainingOf(row) <= 0" style="width:100%" @change="onArriveQtyChange(row)" />
+          </template>
+        </el-table-column>
+        <el-table-column label="合格数" width="135">
+          <template #default="{row}">
+            <el-input-number v-model="row.qtyPass" :min="0" :max="Number(row.arriveQty || 0)" :precision="2" :disabled="Number(row.arriveQty || 0) <= 0" style="width:100%" @change="onPassChange(row)" />
+          </template>
+        </el-table-column>
+        <el-table-column label="不合格数" width="90"><template #default="{row}"><span :class="{ 'reject-num': rejectOf(row) > 0 }">{{ rejectOf(row) }}</span></template></el-table-column>
+        <el-table-column label="单价" width="115"><template #default="{row}"><el-input-number v-model="row.price" :min="0" :precision="4" style="width:100%" /></template></el-table-column>
+        <el-table-column label="批次" width="125"><template #default="{row}"><el-input v-model="row.batchNo" placeholder="批次/缸号" /></template></el-table-column>
+      </el-table>
+      <div class="arrive-summary">
+        本次到货合计 <b>{{ arriveTotals.qty }}</b>，其中合格 <b>{{ arriveTotals.pass }}</b>，不合格 <b :class="{ 'reject-num': arriveTotals.reject > 0 }">{{ arriveTotals.reject }}</b>
+        <span class="picker-tip">　进入数量后自动带出合格数，可手工修改合格数，不合格数自动计算。</span>
+      </div>
+      <template #footer>
+        <el-button @click="arriveDialog = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="submitArrival">确认到货</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 提交评审（流程 A：指定评审人） -->
+    <el-dialog v-model="reviewSubmitDialog" title="提交评审" width="480px" destroy-on-close>
+      <el-form label-position="top">
+        <el-form-item label="评审人" required>
+          <el-select v-model="reviewSubmitForm.reviewerId" filterable placeholder="请选择评审人" style="width:100%">
+            <el-option v-for="s in reviewerOptions" :key="s.id" :label="s.staffName + (s.staffCode ? '（' + s.staffCode + '）' : '')" :value="s.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <p class="dialog-tip">提交后由指定评审人审核：通过 → 采购中(20)；不通过 → 待重新评审(15) 并填写原因，可修改后再次评审或关闭。</p>
+      <template #footer>
+        <el-button @click="reviewSubmitDialog = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="submitReviewConfirm">提交评审</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 评审不通过（必填原因） -->
+    <el-dialog v-model="reviewRejectDialog" title="评审不通过" width="500px" destroy-on-close>
+      <el-form label-position="top">
+        <el-form-item label="未通过原因（必填）" required>
+          <el-input v-model="reviewRejectForm.reason" type="textarea" :rows="4" maxlength="255" show-word-limit placeholder="请写明不通过原因，便于采购员修改后重新提交评审" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="reviewRejectDialog = false">取消</el-button>
+        <el-button type="danger" :loading="saving" @click="submitReviewReject">确认不通过</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 到货单详情（到货单信息 / 到货明细 / 入库流水） -->
+    <ReceiptDetailDialog v-model="receiptDetailVisible" :receipt-id="receiptDetailId" @confirmed="loadAll" />
+
     <el-dialog v-model="itemDialog" :title="itemEditingId?'编辑采购明细':'新增采购明细'" width="760px" destroy-on-close>
       <el-form :model="itemForm" label-position="left" label-width="100px">
         <div class="grid2">
@@ -235,10 +374,12 @@
           <el-form-item label="颜色"><el-input v-model="itemForm.color" disabled /></el-form-item>
           <el-form-item label="单位"><el-input v-model="itemForm.unit" disabled /></el-form-item>
           <el-form-item label="部位"><el-input v-model="itemForm.part" placeholder="整件/前片/后片/领/袖/口袋" /></el-form-item>
-          <el-form-item label="数量" required><el-input-number v-model="itemForm.qty" :min="0.01" :precision="2" style="width:100%" @change="syncItemAmount" /></el-form-item>
-          <el-form-item label="单价"><el-input-number v-model="itemForm.price" :min="0" :precision="4" style="width:100%" @change="syncItemAmount" /></el-form-item>
-          <el-form-item label="金额"><el-input-number v-model="itemForm.amount" :min="0" :precision="2" disabled style="width:100%"/></el-form-item>
-          <el-form-item label="行税率(%)"><el-input-number v-model="itemTaxRatePercent" :min="0" :max="100" :precision="2" style="width:100%"/></el-form-item>
+          <el-form-item label="数量" required><el-input-number v-model="itemForm.qty" :min="0.01" :precision="2" :controls="false" placeholder="请输入数量" style="width:100%" @change="syncItemAmount" /></el-form-item>
+          <el-form-item label="单价"><el-input-number v-model="itemForm.price" :min="0" :precision="4" :controls="false" placeholder="请输入单价" style="width:100%" @change="syncItemAmount" /></el-form-item>
+          <el-form-item label="金额"><el-input-number v-model="itemForm.amount" :min="0" :precision="2" :controls="false" disabled style="width:100%"/></el-form-item>
+          <el-form-item label="行税率(%)">
+            <el-input :model-value="percent(order.taxRate)" disabled />
+          </el-form-item>
           <el-form-item label="行交期"><el-date-picker v-model="itemForm.arriveDate" type="date" value-format="YYYY-MM-DD" style="width:100%"/></el-form-item>
           <el-form-item label="已到货"><el-input-number v-model="itemForm.qtyReceived" :min="0" :precision="2" disabled style="width:100%"/></el-form-item>
           <el-form-item label="批次/缸号"><el-input v-model="itemForm.batchNo" disabled /></el-form-item>
@@ -290,10 +431,11 @@ import {useRoute, useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {loadLookupData, lookupDefinitions} from '../api/lookups'
 import {dictOptions, enumOptions} from '../utils/options'
-import {FIN_FLOW_STATUS} from '../constants/business'
+import {FIN_FLOW_STATUS, PURCHASE_ARRIVE_FINISH_MODE, PURCHASE_REVIEW_MODE, PURCHASE_STATUS, RECEIPT_STATUS} from '../constants/business'
 import {getStoredUser} from '../utils/auth'
 import {getOrderFlow} from '../api/orderDetail'
 import LookupPickerDialog from '../components/LookupPickerDialog.vue'
+import ReceiptDetailDialog from '../components/ReceiptDetailDialog.vue'
 import {
   getPurchaseOrder,
   getPurchaseFinanceProgress,
@@ -309,26 +451,48 @@ import {
   createPurchasePlan,
   updatePurchasePlan,
   deletePurchasePlan,
-  getPurchaseInvoices
+  getPurchaseInvoices,
+  submitPurchaseReview,
+  selfApprovePurchase,
+  reviewPurchaseOrder,
+  withdrawPurchaseReview,
+  closePurchaseOrder,
+  finishPurchaseArrival,
+  getPurchaseReceiptsByPo,
+  createPurchaseArrival,
+  confirmPurchaseReceipt
 } from '../api/purchaseDetail'
 
 const route = useRoute(), router = useRouter(), loading = ref(false), saving = ref(false), formRef = ref(null)
 const order = reactive({}), items = ref([]), plans = ref([]), invoices = ref([]), financeProgress = ref(emptyFinanceProgress()), supplierOptions = ref([]),
-    staffOptions = ref([]), deptOptions = ref([]), unitOptions = ref([]), materialOptions = ref([])
+    staffOptions = ref([]), deptOptions = ref([]), unitOptions = ref([]), materialOptions = ref([]), warehouseOptions = ref([])
+const receipts = ref([])
+const currentUser = ref(getStoredUser() || {})
 const currentSupplier = ref(null)
 const currentOrder = ref(null), orderLoading = ref(false), eligibleOrders = ref([])
 const lookupDialog = ref(false), lookupType = ref(''), lookupPicked = ref(null)
 const prodPlanOptions = ref([]), allOrders = ref([])
 const itemDialog = ref(false), planDialog = ref(false), itemEditingId = ref(null), planEditingId = ref(null),
     itemForm = reactive({}), planForm = reactive({})
+// 到货登记弹框、评审弹框、到货单详情弹框状态
+const arriveDialog = ref(false)
+const arriveForm = reactive({receiptDate: '', warehouseId: null, inspectorId: null, remark: ''})
+const arriveRows = ref([])
+const reviewSubmitDialog = ref(false), reviewRejectDialog = ref(false)
+const reviewSubmitForm = reactive({reviewerId: null}), reviewRejectForm = reactive({reason: ''})
+const receiptDetailVisible = ref(false), receiptDetailId = ref(null)
+
 const purchaseTypeOptions = computed(() => dictOptions('PURCHASE_TYPE'))
 const purchaseStatusOptions = computed(() => enumOptions('PURCHASE_STATUS'))
+const receiptStatusOptions = computed(() => enumOptions('RECEIPT_STATUS'))
 const planNodeOptions = computed(() => dictOptions('FIN_PLAN_NODE'))
 const planStatusOptions = computed(() => enumOptions('FIN_PLAN_STATUS'))
 const flowStatusOptions = computed(() => enumOptions('FIN_FLOW_STATUS'))
 const invoiceTypeOptions = computed(() => dictOptions('INVOICE_TYPE'))
 const invoiceStatusOptions = computed(() => enumOptions('FIN_INVOICE_STATUS'))
 const purchaseSourceOptions = computed(() => enumOptions('PURCHASE_SOURCE_TYPE'))
+// 税率下拉：常用增值税率，允许手工输入其他税率。
+const taxRatePercentOptions = [0, 1, 3, 5, 6, 9, 13]
 const purchaseTaxRatePercent = computed({
   get: () => Number(((order.taxRate ?? 0.13) * 100).toFixed(2)),
   set: value => {
@@ -341,10 +505,43 @@ const receivedProgress = computed(() => {
   const received = Number(order.qtyReceived || 0)
   return total > 0 ? (received / total * 100).toFixed(1) + '%' : '0.0%'
 })
-const auditByText = computed(() => {
-  const staff = staffOptions.value.find(item => Number(item.id) === Number(order.auditBy))
-  return staff ? [staff.staffCode, staff.staffName].filter(Boolean).join(' ') : '—'
+// 差异数量只在「确认到货完成」后展示：全部入库且数量对不上时才显示差额（只读，不落库）。
+const arrivalFinished = computed(() => !!order.arriveFinishMode
+  || (Number(order.qtyTotal || 0) > 0 && Number(order.qtyReceived || 0) >= Number(order.qtyTotal || 0)))
+const diffQtyText = computed(() => {
+  if (!arrivalFinished.value) return '—'
+  const diff = Number((Number(order.qtyTotal || 0) - Number(order.qtyReceived || 0)).toFixed(2))
+  return diff === 0 ? '已对齐' : String(diff)
 })
+const diffQtyTip = computed(() => {
+  if (!arrivalFinished.value) return '到货完成后校验'
+  return Number((Number(order.qtyTotal || 0) - Number(order.qtyReceived || 0)).toFixed(2)) === 0 ? '采购数 = 已到货' : '采购数 − 已到货'
+})
+const arriveFinishText = computed(() => {
+  if (!order.arriveFinishMode) return '未完成'
+  const text = Number(order.arriveFinishMode) === PURCHASE_ARRIVE_FINISH_MODE.MANUAL_CONFIRM ? '手动确认完成' : '足额自动完成'
+  return order.arriveFinishTime ? `${text} · ${order.arriveFinishTime}` : text
+})
+const reviewModeText = computed(() => {
+  if (Number(order.reviewMode) === PURCHASE_REVIEW_MODE.SELF_APPROVE) return '本人直接评审通过'
+  if (Number(order.reviewMode) === PURCHASE_REVIEW_MODE.SUBMIT_REVIEW) return '提交评审人评审'
+  return '—'
+})
+const reviewerDisplay = computed(() => staffTextOf(order.reviewerId))
+// 流程按钮显示条件。
+const isReviewStage = computed(() => [PURCHASE_STATUS.WAIT_AUDIT, PURCHASE_STATUS.RE_AUDIT].includes(Number(order.status)))
+const isReviewerMe = computed(() => Number(order.status) === PURCHASE_STATUS.WAIT_AUDIT && order.reviewerId != null && Number(order.reviewerId) === Number(currentUser.value.id))
+const isOwner = computed(() => Number(currentUser.value.id) === Number(order.buyerId) || Number(currentUser.value.id) === Number(order.createdBy))
+const canSelfApprove = computed(() => isReviewStage.value && !order.reviewerId && isOwner.value)
+const canWithdraw = computed(() => Number(order.status) === PURCHASE_STATUS.WAIT_AUDIT && order.reviewerId != null && isOwner.value)
+const canArrive = computed(() => [PURCHASE_STATUS.AUDITED, PURCHASE_STATUS.PART_ARRIVED].includes(Number(order.status)) && !order.arriveFinishMode)
+const canFinishArrival = computed(() => Number(order.status) === PURCHASE_STATUS.PART_ARRIVED && !receipts.value.some(r => Number(r.status) === RECEIPT_STATUS.WAIT_CHECK))
+const canClose = computed(() => [PURCHASE_STATUS.WAIT_AUDIT, PURCHASE_STATUS.RE_AUDIT, PURCHASE_STATUS.AUDITED].includes(Number(order.status)) && receipts.value.length === 0)
+const canEditItems = computed(() => [PURCHASE_STATUS.WAIT_AUDIT, PURCHASE_STATUS.RE_AUDIT, PURCHASE_STATUS.AUDITED].includes(Number(order.status)))
+const canSaveOrder = computed(() => ![PURCHASE_STATUS.STORED, PURCHASE_STATUS.CLOSED].includes(Number(order.status)))
+const reviewerOptions = computed(() => staffOptions.value.filter(s => Number(s.id) !== Number(currentUser.value.id)))
+const auditByText = computed(() => staffTextOf(order.auditBy))
+
 const itemTaxRatePercent = computed({
   get: () => Number(((itemForm.taxRate ?? order.taxRate ?? 0.13) * 100).toFixed(2)),
   set: value => { itemForm.taxRate = Number(value || 0) / 100 }
@@ -366,10 +563,7 @@ const deptDisplay = computed(() => {
   const dept = deptOptions.value.find(item => Number(item.id) === Number(order.deptId))
   return dept ? [dept.deptCode, dept.deptName].filter(Boolean).join(' ') : ''
 })
-const buyerDisplay = computed(() => {
-  const staff = staffOptions.value.find(item => Number(item.id) === Number(order.buyerId))
-  return staff ? [staff.staffCode, staff.staffName].filter(Boolean).join(' ') : ''
-})
+const buyerDisplay = computed(() => staffTextOf(order.buyerId))
 const planDisplay = computed(() => {
   const plan = prodPlanOptions.value.find(item => Number(item.id) === Number(order.prodPlanId))
   const orderNo = plan ? allOrders.value.find(item => Number(item.id) === Number(plan.orderId))?.orderNo : ''
@@ -429,6 +623,15 @@ const lookupConfig = computed(() => {
   }
   return common('选择数据', [], [], [], null)
 })
+const staffTextOf = id => {
+  const staff = staffOptions.value.find(item => Number(item.id) === Number(id))
+  return staff ? [staff.staffCode, staff.staffName].filter(Boolean).join(' ') : ''
+}
+const staffNameOf = id => staffOptions.value.find(item => Number(item.id) === Number(id))?.staffName || '—'
+const warehouseNameOf = id => {
+  const wh = warehouseOptions.value.find(item => Number(item.id) === Number(id))
+  return wh ? wh.whName || '—' : '—'
+}
 async function openLookup(type) {
   lookupType.value = type
   lookupPicked.value = null
@@ -461,22 +664,28 @@ const rules = {
   supplierId: [{required: true, message: '请选择供应商', trigger: 'change'}],
   poDate: [{required: true, message: '请选择采购日期', trigger: 'change'}]
 }
-// 页面显示辅助函数：统一处理关联选项、枚举文本、金额格式和计划状态标签。
+// 页面显示辅助函数：统一处理关联选项、枚举文本、金额格式和状态标签。
 const optionLabel = (k, i) => lookupDefinitions[k].label(i),
-    optionText = (options, value) => (Array.isArray(options) ? options : (options?.value || [])).find(item => item.value === value)?.label || value,
+    optionText = (options, value) => (Array.isArray(options) ? options : (options?.value || [])).find(item => Number(item.value) === Number(value))?.label || value,
     money = v => v == null ? '—' : '¥' + Number(v).toFixed(2),
     planStatusType = v => ({0: 'info', 1: 'warning', 2: 'success', 3: 'danger'}[v] || 'info'),
-    flowStatusType = v => Number(v) === FIN_FLOW_STATUS.AUDITED ? 'success' : Number(v) === FIN_FLOW_STATUS.VOID ? 'info' : 'warning'
+    flowStatusType = v => Number(v) === FIN_FLOW_STATUS.AUDITED ? 'success' : Number(v) === FIN_FLOW_STATUS.VOID ? 'info' : 'warning',
+    statusTagType = v => ({10: 'info', 15: 'danger', 20: 'primary', 30: 'warning', 40: 'warning', 50: 'success', 90: 'info'}[Number(v)] || 'info'),
+    receiptStatusType = v => ({10: 'warning', 20: 'warning', 30: 'success', 90: 'info'}[Number(v)] || 'info')
 // 财务进度空数据默认值。
 function emptyFinanceProgress() { return { claimFlows: [] } }
-// 格式化物料下拉选项显示文本。
-const materialLabel = id => {
-  const x = materialOptions.value.find(i => Number(i.id) === Number(id));
-  return x ? optionLabel('materials', x) : '—'
-}
 const materialCodeOf = id => materialOptions.value.find(i => Number(i.id) === Number(id))?.matCode || '—'
 const materialNameOf = id => materialOptions.value.find(i => Number(i.id) === Number(id))?.matName || '—'
 const percent = value => (Number(value || 0) * 100).toFixed(2) + '%'
+// 单行剩余可到货数量 = 采购数量 − 已到货数量（不小于 0）。
+const itemRemaining = row => Math.max(0, Number((Number(row.qty || 0) - Number(row.qtyReceived || 0)).toFixed(2)))
+// 明细差异数量：确认到货完成后才显示，全部入库且数量不符时给出差额。
+const itemDiffQty = row => Number((Number(row.qty || 0) - Number(row.qtyReceived || 0)).toFixed(2))
+const itemDiffText = row => {
+  if (!arrivalFinished.value) return '—'
+  const diff = itemDiffQty(row)
+  return diff === 0 ? '已对齐' : String(diff)
+}
 // 明细数量×单价自动计算行金额。
 function syncItemAmount() {
   itemForm.amount = Number((Number(itemForm.qty || 0) * Number(itemForm.price || 0)).toFixed(2))
@@ -487,15 +696,16 @@ const supplierLabel = id => {
   return x ? optionLabel('suppliers', x) : ''
 }
 
-// 并行加载采购订单、明细、付款计划、发票和关联基础数据。
+// 并行加载采购订单、明细、到货记录、付款计划、发票和关联基础数据。
 async function loadAll() {
   loading.value = true;
   try {
     const id = route.params.id;
-    const [o, i, p, fp, v, supResponse, staff, dept, units, mat, plans, orders] = await Promise.all([
+    const [o, i, p, fp, v, supResponse, staff, dept, units, mat, plansData, ordersData, wh] = await Promise.all([
       getPurchaseOrder(id), getPurchaseItems(id), getPurchasePlans(id), getPurchaseFinanceProgress(id), getPurchaseInvoices(id),
       getEnabledSuppliers(), loadLookupData('staffs'), loadLookupData('depts'),
-      loadLookupData('units'), loadLookupData('materials'), loadLookupData('prodPlans'), loadLookupData('orders')
+      loadLookupData('units'), loadLookupData('materials'), loadLookupData('prodPlans'), loadLookupData('orders'),
+      loadLookupData('warehouses')
     ]);
     Object.keys(order).forEach(k => delete order[k]);
     Object.assign(order, o.data.data || {});
@@ -508,10 +718,17 @@ async function loadAll() {
     deptOptions.value = dept;
     unitOptions.value = units;
     materialOptions.value = mat;
-    prodPlanOptions.value = plans;
-    allOrders.value = orders;
+    prodPlanOptions.value = plansData;
+    allOrders.value = ordersData;
+    warehouseOptions.value = wh || [];
+    // 到货记录与订单基础信息并行加载，用于区块展示和按钮状态判断。
+    try {
+      const rr = await getPurchaseReceiptsByPo(id)
+      receipts.value = rr.data?.data || []
+    } catch { receipts.value = [] }
 
     const user = getStoredUser() || {};
+    currentUser.value = user;
     if (!order.deptId) order.deptId = user.deptId ?? null;
     if (!order.buyerId) order.buyerId = user.id ?? null;
 
@@ -580,6 +797,205 @@ async function saveOrder() {
   }
 }
 
+// ===== 评审流程 =====
+function openReviewSubmit() {
+  reviewSubmitForm.reviewerId = null
+  reviewSubmitDialog.value = true
+}
+async function submitReviewConfirm() {
+  if (!reviewSubmitForm.reviewerId) return ElMessage.warning('请选择评审人')
+  saving.value = true
+  try {
+    const r = await submitPurchaseReview(order.id, reviewSubmitForm.reviewerId)
+    if (r.data?.code !== 0) throw new Error(r.data?.message || '提交评审失败')
+    ElMessage.success('已提交评审，等待评审人审核')
+    reviewSubmitDialog.value = false
+    await loadAll()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e.message || '提交评审失败')
+  } finally { saving.value = false }
+}
+async function selfApprove() {
+  try { await ElMessageBox.confirm('确认本人直接评审通过？通过后采购单进入采购中(20)，将再也不能指定评审人。', '本人评审通过', {type: 'warning'}) } catch { return }
+  saving.value = true
+  try {
+    const r = await selfApprovePurchase(order.id)
+    if (r.data?.code !== 0) throw new Error(r.data?.message || '评审通过失败')
+    ElMessage.success('评审通过，已进入采购中')
+    await loadAll()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e.message || '评审通过失败')
+  } finally { saving.value = false }
+}
+async function reviewPass() {
+  try { await ElMessageBox.confirm('确认评审通过？通过后采购单进入采购中(20)，可开始登记到货。', '评审通过', {type: 'warning'}) } catch { return }
+  saving.value = true
+  try {
+    const r = await reviewPurchaseOrder(order.id, {result: 1})
+    if (r.data?.code !== 0) throw new Error(r.data?.message || '评审失败')
+    ElMessage.success('评审通过，已进入采购中')
+    await loadAll()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e.message || '评审失败')
+  } finally { saving.value = false }
+}
+function openReviewReject() {
+  reviewRejectForm.reason = ''
+  reviewRejectDialog.value = true
+}
+async function submitReviewReject() {
+  const reason = (reviewRejectForm.reason || '').trim()
+  if (!reason) return ElMessage.warning('评审不通过必须填写原因')
+  saving.value = true
+  try {
+    const r = await reviewPurchaseOrder(order.id, {result: 2, reason})
+    if (r.data?.code !== 0) throw new Error(r.data?.message || '评审失败')
+    ElMessage.success('评审不通过，已退回待重新评审(15)')
+    reviewRejectDialog.value = false
+    await loadAll()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e.message || '评审失败')
+  } finally { saving.value = false }
+}
+async function withdrawReview() {
+  try { await ElMessageBox.confirm('确认撤回评审？撤回后清空指定评审人，可重新提交评审或本人直接通过。', '撤回评审', {type: 'warning'}) } catch { return }
+  saving.value = true
+  try {
+    const r = await withdrawPurchaseReview(order.id)
+    if (r.data?.code !== 0) throw new Error(r.data?.message || '撤回失败')
+    ElMessage.success('已撤回评审')
+    await loadAll()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e.message || '撤回失败')
+  } finally { saving.value = false }
+}
+async function closeOrder() {
+  try { await ElMessageBox.confirm('确认关闭该采购单？关闭后状态为已关闭(90)，不可恢复。', '关闭采购单', {type: 'warning'}) } catch { return }
+  saving.value = true
+  try {
+    const r = await closePurchaseOrder(order.id)
+    if (r.data?.code !== 0) throw new Error(r.data?.message || '关闭失败')
+    ElMessage.success('采购单已关闭')
+    await loadAll()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e.message || '关闭失败')
+  } finally { saving.value = false }
+}
+
+// ===== 到货登记 =====
+const remainingOf = row => itemRemaining(row)
+const rejectOf = row => Math.max(0, Number((Number(row.arriveQty || 0) - Number(row.qtyPass || 0)).toFixed(2)))
+// 本次到货变化时，合格数默认等于本次到货（不合格=0），可再手工调整。
+function onArriveQtyChange(row) {
+  const qty = Number(row.arriveQty || 0)
+  if (qty < 0) row.arriveQty = 0
+  if (qty > remainingOf(row)) row.arriveQty = remainingOf(row)
+  row.qtyPass = Number(row.arriveQty || 0)
+}
+function onPassChange(row) {
+  const qty = Number(row.arriveQty || 0)
+  if (Number(row.qtyPass || 0) > qty) row.qtyPass = qty
+  if (Number(row.qtyPass || 0) < 0) row.qtyPass = 0
+}
+const arriveTotals = computed(() => arriveRows.value.reduce((acc, row) => {
+  acc.qty += Number(row.arriveQty || 0)
+  acc.pass += Number(row.qtyPass || 0)
+  acc.reject += rejectOf(row)
+  return acc
+}, {qty: 0, pass: 0, reject: 0}))
+
+function openArrive() {
+  const today = new Date().toLocaleDateString('sv-SE')
+  const defaultWh = warehouseOptions.value.find(wh => Number(wh.isDefault) === 1) || warehouseOptions.value[0] || null
+  Object.assign(arriveForm, {
+    receiptDate: today,
+    warehouseId: defaultWh ? defaultWh.id : null,
+    inspectorId: currentUser.value.id ?? null,
+    remark: ''
+  })
+  arriveRows.value = items.value.map(item => ({
+    ...item,
+    arriveQty: 0,
+    qtyPass: 0,
+    price: Number(item.price || 0),
+    batchNo: ''
+  }))
+  if (!arriveRows.value.some(row => remainingOf(row) > 0)) {
+    return ElMessage.warning('所有采购明细均已到货足额，无需再登记到货')
+  }
+  arriveDialog.value = true
+}
+
+async function submitArrival() {
+  const picked = arriveRows.value.filter(row => Number(row.arriveQty || 0) > 0)
+  if (!picked.length) return ElMessage.warning('请至少填写一行本次到货数量')
+  if (!arriveForm.receiptDate) return ElMessage.warning('请选择到货日期')
+  if (!arriveForm.warehouseId) return ElMessage.warning('请选择入库仓库')
+  for (const row of picked) {
+    const name = row.materialName || materialNameOf(row.materialId)
+    if (Number(row.arriveQty) > remainingOf(row)) return ElMessage.warning(`【${name}】本次到货不能超过剩余可到货数量 ${remainingOf(row)}`)
+    const pass = Number(row.qtyPass || 0)
+    if (pass < 0 || pass > Number(row.arriveQty)) return ElMessage.warning(`【${name}】合格数必须在 0 ~ 本次到货数之间`)
+  }
+  saving.value = true
+  try {
+    const body = {
+      poId: order.id,
+      warehouseId: arriveForm.warehouseId,
+      receiptDate: arriveForm.receiptDate,
+      inspectorId: arriveForm.inspectorId,
+      remark: arriveForm.remark,
+      items: picked.map(row => ({
+        poItemId: row.id,
+        qty: row.arriveQty,
+        qtyPass: Number(row.qtyPass || 0),
+        qtyReject: rejectOf(row),
+        price: row.price,
+        batchNo: row.batchNo
+      }))
+    }
+    const r = await createPurchaseArrival(body)
+    if (r.data?.code !== 0) throw new Error(r.data?.message || '到货登记失败')
+    ElMessage.success('到货登记成功，已生成到货记录和待入库确认单')
+    arriveDialog.value = false
+    await loadAll()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e.message || '到货登记失败')
+  } finally { saving.value = false }
+}
+
+// 手动确认到货完成：仅在部分到货且无待入库确认的到货单时可用。
+async function finishArrival() {
+  try { await ElMessageBox.confirm('确认到货完成？确认后采购单将结束到货（差异数量视为不再到货）并进入已入库(50)，后续不能再登记到货。', '确认到货完成', {type: 'warning'}) } catch { return }
+  saving.value = true
+  try {
+    const r = await finishPurchaseArrival(order.id)
+    if (r.data?.code !== 0) throw new Error(r.data?.message || '确认到货完成失败')
+    ElMessage.success('已确认到货完成')
+    await loadAll()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e.message || '确认到货完成失败')
+  } finally { saving.value = false }
+}
+
+// ===== 到货记录 =====
+function openReceiptDetail(row) {
+  receiptDetailId.value = row.id
+  receiptDetailVisible.value = true
+}
+async function confirmReceiptRow(row) {
+  try { await ElMessageBox.confirm(`确认到货单 ${row.receiptNo} 入库？将记账库存流水并生成财务应付。`, '确认入库', {type: 'warning'}) } catch { return }
+  saving.value = true
+  try {
+    const r = await confirmPurchaseReceipt(row.id)
+    if (r.data?.code !== 0) throw new Error(r.data?.message || '确认入库失败')
+    ElMessage.success('采购入库成功，库存与应付已生成')
+    await loadAll()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e.message || '确认入库失败')
+  } finally { saving.value = false }
+}
+
 // 打开新增订单明细对话框并初始化空白表单。
 function openItemCreate() {
   itemEditingId.value = null;
@@ -588,30 +1004,28 @@ function openItemCreate() {
     poId: order.id,
     deptId: order.deptId,
     materialId: null, materialCode: '', materialName: '', spec: '', color: '',
-    part: '整件', unit: '米', qty: 0, price: 0, amount: 0, taxRate: order.taxRate ?? 0.13,
+    // 数量、单价不预置默认值，避免误提交 0.01 等占位数据。
+    part: '整件', unit: '米', qty: null, price: null, amount: 0, taxRate: order.taxRate ?? 0.13,
     qtyReceived: 0, arriveDate: '', batchNo: '', remark: ''
   });
   itemDialog.value = true
 }
 
-// 打开明细编辑对话框并回填当前行数据。
+// 打开明细编辑对话框并回填当前行数据；行税率始终跟随采购主单税率。
 function openItemEdit(row) {
   itemEditingId.value = row.id;
   Object.keys(itemForm).forEach(k => delete itemForm[k]);
-  Object.assign(itemForm, { taxRate: order.taxRate ?? 0.13, batchNo: '', ...row });
+  Object.assign(itemForm, { batchNo: '', ...row, taxRate: order.taxRate ?? 0.13 });
   itemDialog.value = true
-}
-
-// 选择物料后自动带出物料计量单位。
-function syncMaterialUnit(id) {
-  const x = materialOptions.value.find(i => Number(i.id) === Number(id));
-  if (x) itemForm.unit = x.unit || itemForm.unit
 }
 
 // 新增或修改采购明细并刷新明细列表。
 async function saveItem() {
   if (!itemForm.materialId) return ElMessage.warning('请选择物料')
   if (Number(itemForm.qty || 0) <= 0) return ElMessage.warning('采购数量必须大于0')
+  if (Number(itemForm.qty || 0) < Number(itemForm.qtyReceived || 0)) return ElMessage.warning('采购数量不能小于已到货数量')
+  // 保存时行税率统一取采购主单税率。
+  itemForm.taxRate = order.taxRate ?? 0.13
   syncItemAmount()
   saving.value = true;
   try {
@@ -697,7 +1111,11 @@ async function removePlan(row) {
   }
 }
 
-onMounted(loadAll)
+onMounted(async () => {
+  await loadAll()
+  // 从采购订单列表点击「到货」跳转而来时，自动打开到货弹框。
+  if (route.query.action === 'arrive' && canArrive.value) openArrive()
+})
 </script>
 
 <style scoped>
@@ -705,6 +1123,13 @@ onMounted(loadAll)
   margin: 0 0 7px;
   color: #2b6cb0;
   font-size: 12px
+}
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end
 }
 
 .detail-section {
@@ -785,14 +1210,38 @@ onMounted(loadAll)
 .picker-toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px }
 .picker-tip { color:#909399; font-size:12px }
 
+.arrive-head {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 16px
+}
+
+.arrive-summary {
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: #f5f8fc;
+  border-radius: 6px;
+  color: #1f3a5f;
+  font-size: 13px
+}
+
+.dialog-tip {
+  margin: 4px 0 0;
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.6
+}
+
+.diff-num, .reject-num { color: #f56c6c; font-weight: 600 }
+
 @media (max-width: 1050px) {
-  .grid3 {
+  .grid3, .arrive-head {
     grid-template-columns:repeat(2, minmax(0, 1fr))
   }
 }
 
 @media (max-width: 680px) {
-  .grid3, .grid2 {
+  .grid3, .grid2, .arrive-head {
     grid-template-columns:1fr
   }
 }

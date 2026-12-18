@@ -1,12 +1,10 @@
 package com.chengtai.fashionmgmt.module.pu.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.Result;
 import com.chengtai.fashionmgmt.module.pu.dto.PuReceiptCreateRequest;
+import com.chengtai.fashionmgmt.module.pu.dto.PuReceiptRecordVO;
 import com.chengtai.fashionmgmt.module.pu.entity.PuReceipt;
-import com.chengtai.fashionmgmt.module.pu.entity.PuReceiptItem;
 import com.chengtai.fashionmgmt.module.pu.service.PuReceiptService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -19,42 +17,45 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 采购到货与入库接口。 */
-@Tag(name = "采购入库")
+/** 采购到货（到货记录）与采购入库接口。 */
+@Tag(name = "采购到货记录")
 @RestController
 @RequestMapping("/api/pu/receipts")
 @RequiredArgsConstructor
 public class PuReceiptController {
     private final PuReceiptService service;
 
-    @Operation(summary = "采购入库分页")
+    @Operation(summary = "到货记录分页")
     @GetMapping("/page")
-    public Result<IPage<PuReceipt>> page(@RequestParam(defaultValue = "1") long current,
-                                         @RequestParam(defaultValue = "10") long size,
-                                         @RequestParam(required = false) String keyword) {
-        return Result.success(service.page(current, size, keyword, "receipt_no"));
+    public Result<IPage<PuReceiptRecordVO>> page(@RequestParam(defaultValue = "1") long current,
+                                                 @RequestParam(defaultValue = "10") long size,
+                                                 @RequestParam(required = false) String keyword,
+                                                 @RequestParam(required = false) Integer status,
+                                                 @RequestParam(required = false) Long supplierId,
+                                                 @RequestParam(required = false) String dateFrom,
+                                                 @RequestParam(required = false) String dateTo) {
+        return Result.success(service.pageRecords(current, size, keyword, status, supplierId, dateFrom, dateTo));
     }
 
-    @Operation(summary = "采购入库详情")
+    @Operation(summary = "到货单详情（含采购单、明细、入库流水）")
     @GetMapping("/{id}")
     public Result<Map<String, Object>> detail(@PathVariable Long id) {
-        PuReceipt receipt = service.findById(id);
-        if (receipt == null) throw new BusinessValidationException("采购到货单不存在");
-        List<PuReceiptItem> items = service.items(id);
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("receipt", receipt);
-        result.put("items", items);
-        return Result.success(result);
+        return Result.success(service.detail(id));
     }
 
-    @Operation(summary = "登记采购到货并生成待确认入库单")
+    @Operation(summary = "按采购单查到货记录")
+    @GetMapping("/by-po/{poId}")
+    public Result<List<PuReceipt>> listByPo(@PathVariable Long poId) {
+        return Result.success(service.listByPo(poId));
+    }
+
+    @Operation(summary = "采购到货登记（生成到货记录+待确认入库单）")
     @PostMapping
     public Result<PuReceipt> create(@RequestBody PuReceiptCreateRequest request) {
-        return Result.success("到货登记成功，已生成待确认入库单", service.createAndConfirm(request));
+        return Result.success("到货登记成功，已生成到货记录和待确认入库单", service.createAndConfirm(request));
     }
 
     @Operation(summary = "确认采购入库")

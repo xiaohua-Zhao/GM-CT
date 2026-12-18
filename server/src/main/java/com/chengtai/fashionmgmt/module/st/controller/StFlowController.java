@@ -67,4 +67,12 @@ public class StFlowController extends CodeAwareCrudController<StFlow> {
         service.confirm(flowNo);
         return Result.success("确认成功", null);
     }
+
+    /** 批量确认出入库单：请求体为出入库单号数组。 */
+    @Operation(summary = "批量确认出入库")
+    @PostMapping("/batch-confirm")
+    public Result<Void> batchConfirm(@org.springframework.web.bind.annotation.RequestBody java.util.List<String> flowNos) {
+        service.batchConfirm(flowNos);
+        return Result.success("批量确认成功", null);
+    }
 }

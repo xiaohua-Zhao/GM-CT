@@ -375,14 +375,15 @@ public final class BizEnums {
         @Override public String getLabel() { return text; }
     }
 
-    /** 采购订单状态。 */
+    /** 采购订单状态：10 待评审 15 待重新评审 20 评审通过（采购中）30 部分到货 40 已到货 50 已入库 90 已关闭。 */
     public enum PurchaseStatus implements CodeEnum {
-        WAIT_AUDIT(1, "待审"),
-        AUDITED(2, "已审"),
-        PART_ARRIVED(3, "部分到货"),
-        ARRIVED(4, "已到货"),
-        STORED(5, "已入库"),
-        CANCELED(6, "取消");
+        WAIT_AUDIT(10, "待评审"),
+        RE_AUDIT(15, "待重新评审"),
+        AUDITED(20, "评审通过"),
+        PART_ARRIVED(30, "部分到货"),
+        ARRIVED(40, "已到货"),
+        STORED(50, "已入库"),
+        CLOSED(90, "已关闭");
 
         private final int value;
         private final String text;
@@ -413,12 +414,50 @@ public final class BizEnums {
         }
     }
 
-    /** 采购到货单状态。 */
+    /** 采购评审方式。 */
+    public enum PurchaseReviewMode implements CodeEnum {
+        SUBMIT_REVIEW(1, "提交评审人评审"),
+        SELF_APPROVE(2, "本人直接评审通过");
+
+        private final int value;
+        private final String text;
+
+        PurchaseReviewMode(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override public int code() { return value; }
+        @Override public String label() { return text; }
+        @Override public int getCode() { return value; }
+        @Override public String getLabel() { return text; }
+    }
+
+    /** 采购到货完成方式。 */
+    public enum PurchaseArriveFinishMode implements CodeEnum {
+        AUTO_FULL(1, "足额自动"),
+        MANUAL_CONFIRM(2, "手动确认完成");
+
+        private final int value;
+        private final String text;
+
+        PurchaseArriveFinishMode(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override public int code() { return value; }
+        @Override public String label() { return text; }
+        @Override public int getCode() { return value; }
+        @Override public String getLabel() { return text; }
+    }
+
+    /** 采购到货单状态：10 待入库确认 20 部分入库 30 已入库 90 已作废。 */
     public enum ReceiptStatus implements CodeEnum {
-        WAIT_CHECK(1, "待入库确认"),
-        PART_PASS(2, "部分入库"),
-        STORED(3, "已入库"),
-        VOID(4, "作废");
+        WAIT_CHECK(10, "待入库确认"),
+        PART_PASS(20, "部分入库"),
+        STORED(30, "已入库"),
+        VOID(90, "已作废");
 
         private final int value;
         private final String text;
@@ -666,11 +705,11 @@ public final class BizEnums {
         }
     }
 
-    /** 库存流水记账状态。 */
+    /** 库存流水记账状态：10 待确认 20 已记账 90 已作废。 */
     public enum StockFlowStatus implements CodeEnum {
-        WAIT_CONFIRM(0, "待确认"),
-        BOOKED(1, "已记账"),
-        VOID(2, "作废");
+        WAIT_CONFIRM(10, "待确认"),
+        BOOKED(20, "已记账"),
+        VOID(90, "已作废");
 
         private final int value;
         private final String text;

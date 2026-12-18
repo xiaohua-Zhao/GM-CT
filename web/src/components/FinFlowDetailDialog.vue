@@ -9,6 +9,8 @@
           <div><span>联系方式</span><strong>{{ detail.flow.contactPhone || '—' }}</strong></div>
           <div><span>银行账户</span><strong>{{ bankText }}</strong></div>
           <div><span>来源单号</span><strong>{{ detail.flow.sourceNo || '—' }}</strong></div>
+          <div><span>款项类型</span><strong>{{ nodeTypeText }}</strong></div>
+          <div><span>关联结算单</span><strong>{{ detail.settleNo || '—' }}</strong></div>
           <div><span>业务日期</span><strong>{{ detail.flow.bizDate || '—' }}</strong></div>
           <div><span>到期日</span><strong>{{ detail.flow.dueDate || '—' }}</strong></div>
           <div><span>价税合计</span><strong>{{ money(total) }}</strong></div>
@@ -17,8 +19,26 @@
           <div><span>已收付</span><strong>{{ money(detail.flow.settledAmount) }}</strong></div>
           <div><span>未结余额</span><strong>{{ money(balance) }}</strong></div>
           <div><span>已开票</span><strong>{{ money(detail.flow.invoicedAmount) }}</strong></div>
+          <div><span>描述</span><strong>{{ detail.flow.description || '—' }}</strong></div>
           <div><span>备注</span><strong>{{ detail.flow.remark || '—' }}</strong></div>
         </div>
+
+        <template v-if="detail.plans && detail.plans.length">
+          <div class="fin-detail-title">关联收付款计划（{{ detail.plans.length }}）</div>
+          <el-table :data="detail.plans" border size="small" style="margin-bottom:14px">
+            <el-table-column prop="planNo" label="计划单号" width="150" />
+            <el-table-column label="款项类型" width="120">
+              <template #default="{ row }">{{ nodeTypeLabel(row.nodeType) }}</template>
+            </el-table-column>
+            <el-table-column prop="planDate" label="计划日期" width="105" />
+            <el-table-column label="计划金额" width="115" align="right">
+              <template #default="{ row }">{{ money(row.planAmount) }}</template>
+            </el-table-column>
+            <el-table-column label="本单分配" width="115" align="right">
+              <template #default="{ row }">{{ money(row.allocatedAmount) }}</template>
+            </el-table-column>
+          </el-table>
+        </template>
 
         <template v-if="isLedger">
           <div class="fin-detail-title">收款/付款核销记录（{{ detail.receipts.length }}）</div>
@@ -65,6 +85,7 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import http from '../api/http'
+import { dictOptions } from '../utils/options'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -90,6 +111,13 @@ const rateText = computed(() => {
   const rate = Number(detail.value?.flow?.taxRate || 0)
   return rate > 0 ? (rate * 100).toFixed(rate * 100 % 1 === 0 ? 0 : 2) + '%' : '0%'
 })
+const fallbackNodeTypes = { 1: '定金/预付', 2: '进度款/到货款', 3: '尾款', 4: '补款', 5: '质保金', 6: '检查/服务费', 7: '首款', 8: '中间款', 9: '物料费用' }
+function nodeTypeLabel(value) {
+  if (value === null || value === undefined || value === '') return '—'
+  const dict = dictOptions('FIN_PLAN_NODE')
+  return (dict.find(item => Number(item.value) === Number(value))?.label) || fallbackNodeTypes[Number(value)] || '—'
+}
+const nodeTypeText = computed(() => nodeTypeLabel(detail.value?.flow?.nodeType))
 const bankText = computed(() => {
   const flow = detail.value?.flow || {}
   if (!flow.bankName && !flow.bankAccount) return '—'

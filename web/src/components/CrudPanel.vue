@@ -22,27 +22,40 @@
 
     <div class="table-toolbar">
       <el-input
+        v-if="!config.hideKeywordSearch"
         v-model="keyword"
         class="search-input"
         clearable
-        :placeholder="'搜索' + config.title"
+        :placeholder="config.searchPlaceholder || ('搜索' + config.title)"
         @keyup.enter="search"
       />
       <template v-for="field in config.filters || []" :key="field.prop">
-        <el-select
-          v-if="field.type === 'select'"
-          v-model="filterValues[field.prop]"
-          class="ledger-filter"
-          clearable
-          :placeholder="field.label"
-        >
-          <el-option
-            v-for="option in resolveOptions(field)"
-            :key="option.value"
-            :label="option.label"
-            :value="option.value"
+        <div v-if="field.type === 'select'" class="filter-field">
+          <span class="filter-label">{{ field.label }}</span>
+          <el-select
+            v-model="filterValues[field.prop]"
+            class="ledger-filter"
+            clearable
+            :placeholder="field.placeholder || ('请选择' + field.label)"
+          >
+            <el-option
+              v-for="option in resolveOptions(field)"
+              :key="option.value"
+              :label="option.label"
+              :value="option.value"
+            />
+          </el-select>
+        </div>
+        <div v-else-if="field.type === 'input'" class="filter-field">
+          <span class="filter-label">{{ field.label }}</span>
+          <el-input
+            v-model="filterValues[field.prop]"
+            class="ledger-filter"
+            clearable
+            :placeholder="field.placeholder || ('请输入' + field.label)"
+            @keyup.enter="search"
           />
-        </el-select>
+        </div>
         <el-switch
           v-else-if="field.type === 'switch'"
           v-model="filterValues[field.prop]"
@@ -200,7 +213,7 @@
     <el-form :model="form" label-position="top">
       <div class="form-grid">
         <el-form-item
-          v-for="field in config.fields"
+          v-for="field in visibleFormFields"
           :key="field.prop"
           :label="fieldLabel(field)"
           :required="field.required && !isAutoCodeField(field)"
@@ -222,6 +235,9 @@
             v-model="form[field.prop]"
             filterable
             clearable
+            :multiple="!!field.multiple"
+            collapse-tags
+            collapse-tags-tooltip
             :disabled="isFieldDisabled(field)"
             :loading="lookupLoading"
             style="width: 100%"
@@ -292,6 +308,7 @@
             clearable
             :disabled="isFieldDisabled(field)"
             :placeholder="'请输入' + fieldLabel(field)"
+            @change="onFieldChange(field, form[field.prop])"
           />
         </el-form-item>
       </div>
@@ -464,7 +481,7 @@ import StaffRoleDialog from './StaffRoleDialog.vue'
 import BankAccountEditor from './BankAccountEditor.vue'
 import LookupPickerDialog from './LookupPickerDialog.vue'
 import RowQrDialog from './RowQrDialog.vue'
-import { hasPermission } from '../utils/auth'
+import { getPermissions, getStoredUser, hasPermission } from '../utils/auth'
 import { permissionResource } from '../utils/permissions'
 import { FIN_FLOW_STATUS, FIN_FLOW_TYPE, ORDER_STATUS, PERMISSION_ACTION } from '../constants/business'
 
@@ -475,6 +492,13 @@ const router = useRouter()
 const route = useRoute()
 const currentResource = computed(() => permissionResource(route.path, route.query))
 const canAction = action => hasPermission(currentResource.value, action)
+// 仅系统管理员角色可以授权员工角色；前端隐藏无权限字段，后端仍会二次校验。
+const isAdminUser = () => {
+  const roles = getStoredUser()?.roles || []
+  return roles.map(item => String(item).toUpperCase()).includes('ADMIN') || getPermissions().includes('*:*')
+}
+const visibleFormFields = computed(() => (props.config.fields || [])
+  .filter(field => !field.adminOnly || isAdminUser()))
 
 // 单位、供应商在同一新增/编辑弹框内维护多条银行账户。
 const supportsOwnerBanks = computed(() => ['units', 'suppliers'].includes(props.config.key))
@@ -737,10 +761,16 @@ async function submitSelectedBills() {
 // rowActionPermission 为 approve 时，操作按钮改由审批权限控制（如报工的确认/退回）。
 const rowActionPermission = computed(() =>
   props.config.rowActionPermission === 'approve' ? PERMISSION_ACTION.APPROVE : PERMISSION_ACTION.EDIT)
+function isAutoStockFlow(row) {
+  if (props.config.key !== 'stock-flows' || !row) return false
+  const sourceType = Number(row.sourceType)
+  return (sourceType >= 1 && sourceType <= 5) || !!row.sourceNo
+}
 function rowActions(row) {
   const list = []
+  const autoFlow = isAutoStockFlow(row)
   if (props.config.detailPath) list.push({ key: 'detail', text: '查看详情', btn: 'primary' })
-  if (!props.config.hideEdit && canAction(PERMISSION_ACTION.EDIT)) list.push({ key: 'edit', text: '编辑', btn: 'primary' })
+  if (!props.config.hideEdit && canAction(PERMISSION_ACTION.EDIT) && !autoFlow) list.push({ key: 'edit', text: '编辑', btn: 'primary' })
   // 声明了 qrFields 的模块，每行都能把本行数据生成二维码。
   if (Array.isArray(props.config.qrFields) && props.config.qrFields.length && canAction(PERMISSION_ACTION.VIEW)) {
     list.push({ key: 'qr', text: props.config.qrButtonText || '二维码', btn: 'primary' })
@@ -751,6 +781,7 @@ function rowActions(row) {
   }
   for (const action of (canAction(rowActionPermission.value) ? props.config.rowActions || [] : [])) {
     if (action.visible && !action.visible(row)) continue
+    if (action.adminOnly && !isAdminUser()) continue
     list.push({ key: action.key, text: typeof action.text === 'function' ? action.text(row) : action.text, btn: action.btn || 'primary' })
   }
   if (isStageTaskPanel.value) {
@@ -758,18 +789,22 @@ function rowActions(row) {
       list.push({ key: action.key, text: action.text, btn: action.btn })
     }
   }
-  if (!props.config.hideDelete && canAction(PERMISSION_ACTION.DELETE)) list.push({ key: 'remove', text: '删除', btn: 'danger' })
+  if (!props.config.hideDelete && canAction(PERMISSION_ACTION.DELETE) && !autoFlow) list.push({ key: 'remove', text: '删除', btn: 'danger' })
   return list
 }
 
 const rowHandlers = {
   detail: openDetail,
+  // 采购订单列表「到货」操作：跳到详情页并自动打开到货弹框。
+  arrive: row => router.push(props.config.detailPath.replace(':id', row.id) + '?action=arrive'),
   edit: openEdit,
   qr: row => openRowQr(row),
   permission: openRolePermission,
   roles: openStaffRoles,
   resetPassword,
+  resign: resignStaff,
   confirmFinanceFlow: row => confirmFinanceFlow(row),
+  confirmStockFlow: row => confirmStockFlow(row),
   confirmReport: row => confirmReport(row),
   rejectReport: row => rejectReport(row),
   revokeConfirmReport: row => revokeConfirmReport(row),
@@ -793,6 +828,8 @@ const rowHandlers = {
 
 // 顶部工具条按钮同样走配置：模块在配置里声明 toolbarActions，这里只登记处理函数。
 const toolbarHandlers = {
+  batchConfirmStockFlows,
+  batchDeleteStockFlows,
   generateWageBillsByMonth,
   batchConfirmReports,
   generateWageBillsByOrder: openGenerateBillsByOrder,
@@ -963,6 +1000,85 @@ async function confirmFinanceFlow(row) {
   }
 }
 
+// 确认出入库：按流水方向对整张出入库单过账（出库校验库存并扣减，入库增加库存）。
+async function confirmStockFlow(row) {
+  const isOut = Number(row.direction) === 2
+  const actionText = isOut ? '确认出库' : '确认入库'
+  try {
+    await ElMessageBox.confirm(
+      isOut
+        ? `确认出库单 ${row.flowNo || ''}？将按明细校验库存并整单扣减，库存不足会整单拦截。`
+        : `确认入库单 ${row.flowNo || ''}？确认后将增加对应仓库库存并记账。`,
+      actionText,
+      { type: 'warning', confirmButtonText: actionText }
+    )
+    const response = await http.post(`/st/flows/${encodeURIComponent(row.flowNo)}/confirm`)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || `${actionText}失败`)
+    ElMessage.success(`${actionText}成功`)
+    await load()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error(error?.response?.data?.message || error?.message || `${actionText}失败`)
+    }
+  }
+}
+
+// 批量确认出入库：勾选多行后按出入库单号去重，一次提交整批过账（任一单失败整批回滚）。
+async function batchConfirmStockFlows() {
+  const selected = selectedRows.value || []
+  if (!selected.length) return ElMessage.warning('请先勾选要确认的出入库单')
+  const pending = selected.filter(row => Number(row.status) === 10)
+  const flowNos = [...new Set(pending.map(row => row.flowNo).filter(Boolean))]
+  if (!flowNos.length) return ElMessage.warning('选中的单据中没有「待确认」的出入库单')
+  try {
+    await ElMessageBox.confirm(
+      `确认选中的 ${flowNos.length} 张待确认出入库单？出库单将整单校验库存并扣减，入库单将增加库存并记账。`,
+      '批量确认出入库',
+      { type: 'warning', confirmButtonText: '批量确认' }
+    )
+  } catch { return }
+  try {
+    const response = await http.post('/st/flows/batch-confirm', flowNos)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '批量确认失败')
+    ElMessage.success(`已确认 ${flowNos.length} 张出入库单`)
+    selectedRows.value = []
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error?.message || '批量确认失败')
+  }
+}
+
+// 批量删除：只允许删除手工新增的出入库单，自动生成的单据自动跳过。
+async function batchDeleteStockFlows() {
+  const selected = selectedRows.value || []
+  if (!selected.length) return ElMessage.warning('请先勾选要删除的出入库单')
+  const deletable = selected.filter(row => !isAutoStockFlow(row))
+  if (!deletable.length) return ElMessage.warning('选中的都是自动生成的出入库单，不能删除')
+  const skipped = selected.length - deletable.length
+  try {
+    await ElMessageBox.confirm(
+      `确认删除选中的 ${deletable.length} 张手工出入库单？${skipped ? `另有 ${skipped} 张自动生成单据会自动跳过。` : ''}`,
+      '批量删除',
+      { type: 'warning', confirmButtonText: '批量删除' }
+    )
+  } catch { return }
+  let success = 0
+  const errors = []
+  for (const row of deletable) {
+    try {
+      const response = await deleteOne(props.config.api, row.id)
+      if (response.data?.code === 0) success += 1
+      else errors.push(response.data?.message || `${row.flowNo || row.id} 删除失败`)
+    } catch (error) {
+      errors.push(error?.response?.data?.message || error?.message || `${row.flowNo || row.id} 删除失败`)
+    }
+  }
+  if (success) ElMessage.success(`已删除 ${success} 张手工出入库单`)
+  if (errors.length) ElMessage.warning(`${errors.length} 张删除失败：${errors[0]}`)
+  selectedRows.value = []
+  await load()
+}
+
 // 复制款式：后台按源款式连同工序、所需物料生成一条新记录，随后进入新记录详情页继续修改。
 async function copyStyle(row) {
   const label = [row.styleCode, row.styleName].filter(Boolean).join(' ')
@@ -1028,6 +1144,7 @@ const disabledFieldsByKey = {
 }
 const isFieldDisabled = field => {
   if (field.disabled) return true
+  if (field.enabledWhen && !field.enabledWhen(form)) return true
   return (disabledFieldsByKey[props.config.key] || []).includes(field.prop)
 }
 const isDeptLeaderField = field => props.config.key === 'depts' && field.prop === 'leaderStaffId'
@@ -1241,7 +1358,8 @@ function splitMultiValue(value) {
 function resetForm(row) {
   Object.keys(form).forEach(key => delete form[key])
   props.config.fields.forEach(field => {
-    const raw = row?.[field.prop] ?? field.default ?? null
+    const defaultValue = typeof field.default === 'function' ? field.default() : field.default
+    const raw = row?.[field.prop] ?? defaultValue ?? null
     form[field.prop] = field.multiple ? splitMultiValue(raw) : raw
   })
   Object.assign(form, props.config.fixedValues || {})
@@ -1272,6 +1390,18 @@ function openEdit(row) {
   }
   editingId.value = row.id
   resetForm(row)
+  // 员工编辑页面从关系数据回填多部门、多角色选择。
+  if (props.config.key === 'staffs') {
+    const deptIds = lookupRecords('staffDepts')
+      .filter(item => Number(item.staffId) === Number(row.id) && Number(item.status) === 1)
+      .map(item => Number(item.deptId))
+    form.deptIds = deptIds.length ? deptIds : (row.deptId ? [Number(row.deptId)] : [])
+    form.roleIds = isAdminUser()
+      ? lookupRecords('staffRoles')
+        .filter(item => Number(item.staffId) === Number(row.id) && Number(item.status) === 1)
+        .map(item => Number(item.roleId))
+      : []
+  }
   bankRows.value = []
   dialogVisible.value = true
   if (supportsOwnerBanks.value) loadOwnerBanks(row.id)
@@ -1319,10 +1449,50 @@ function openStaffRoles(row) {
   activeStaff.value = row
   staffRoleVisible.value = true
 }
+// 办理离职：二次确认后调用后台接口，状态改为离职并冻结部门、角色和权限关系。
+async function resignStaff(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确认将员工「${row.staffName}」设为离职吗？离职后其部门、角色及权限关系将全部冻结，且无法登录系统。`,
+      '办理离职',
+      { type: 'warning', confirmButtonText: '确认离职', cancelButtonText: '取消' }
+    )
+    const response = await http.post(`/ct/staffs/${row.id}/resign`)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '办理离职失败')
+    ElMessage.success('已办理离职，相关权限关系已冻结')
+    await Promise.all([loadReferences(), load()])
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error(error?.response?.data?.message || error.message || '办理离职失败')
+    }
+  }
+}
+// 当前日期（yyyy-MM-dd），用于员工离职日期等默认当天字段。
+function localTodayText() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+// 新增员工时按姓名拼音自动填充登录名，仅在登录名仍为空时填充，不覆盖用户手填。
+async function fillStaffLoginName() {
+  if (props.config.key !== 'staffs' || editingId.value || form.loginName || !form.staffName) return
+  try {
+    const response = await http.get('/ct/staffs/pinyin', { params: { name: form.staffName } })
+    const pinyin = response.data?.code === 0 ? response.data?.data : ''
+    if (pinyin && !form.loginName) form.loginName = pinyin
+  } catch {
+    // 拼音预览失败时保留手工填写
+  }
+}
 // 处理字段联动变化，并自动刷新关联选项。
 function onFieldChange(field, value) {
   if (field.prop === 'subjectType') form.subjectId = null
   if (field.prop === 'ownerType') form.ownerId = null
+  // 工资构成切到计件工时清空工资（计件工按报工核算，不填固定工资）
+  if (field.prop === 'salaryType' && Number(value) !== 1) form.salary = null
+  if (props.config.key === 'staffs') {
+    if (field.prop === 'status' && Number(value) === 3 && !form.leaveDate) form.leaveDate = localTodayText()
+    if (field.prop === 'staffName') fillStaffLoginName()
+  }
 }
 // 角色或员工关联保存后刷新当前列表展示。
 async function afterRelationSaved() {
@@ -1365,8 +1535,11 @@ async function save() {
   const wasEditing = Boolean(editingId.value)
   // 多选字段提交前把数组拼回逗号分隔字符串，与库内 varchar 存储保持一致。
   const payload = { ...form }
+  // 非管理员不提交角色字段，避免携带旧值误触发后端角色授权校验。
+  if (!isAdminUser()) delete payload.roleIds
   props.config.fields.forEach(field => {
-    if (field.multiple && Array.isArray(payload[field.prop])) {
+    // 关联下拉多选（员工部门、角色）直接提交数组，普通多选仍按逗号字符串落库。
+    if (field.multiple && !field.lookup && Array.isArray(payload[field.prop])) {
       payload[field.prop] = payload[field.prop].join(',')
     }
   })
@@ -1532,6 +1705,19 @@ onMounted(async () => {
 
 .ledger-filter {
   width: 140px;
+}
+
+/* 筛选条件：字段名称放在输入框前面 */
+.filter-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.filter-label {
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+  white-space: nowrap;
 }
 
 .ledger-switch {

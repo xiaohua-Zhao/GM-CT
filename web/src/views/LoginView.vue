@@ -27,7 +27,7 @@
 
         <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @keyup.enter="submit">
           <el-form-item label="登录账号" prop="loginName">
-            <el-input v-model="form.loginName" size="large" clearable autocomplete="username" placeholder="请输入登录名，例如 chenzhiyuan">
+            <el-input v-model="form.loginName" size="large" clearable autocomplete="username" placeholder="登录名 / 手机号 / 姓名 / 身份证号">
               <template #prefix><el-icon><User /></el-icon></template>
             </el-input>
           </el-form-item>

@@ -152,7 +152,9 @@ public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
         if (rows.isEmpty()) {
             throw new BusinessValidationException("该订单没有已确认的报工，无法生成工资单");
         }
-        String period = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"));
+        // 订单结算工资单归入当前双月发薪周期（1-2月、3-4月…11-12月），财务工资单按周期展示
+        com.chengtai.fashionmgmt.module.wg.support.WageCycle cycle =
+                com.chengtai.fashionmgmt.module.wg.support.WageCycle.current();
         BigDecimal totalAmount = BigDecimal.ZERO;
         BigDecimal totalQty = BigDecimal.ZERO;
         List<String> billNos = new ArrayList<>();
@@ -166,7 +168,8 @@ public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
             BigDecimal piece = toDecimal(row.get("amount_piece")).setScale(2, RoundingMode.HALF_UP);
             WgBill bill = new WgBill();
             bill.setBillNo(codeGeneratorService.generate("WAGE_BILL").getPreviewCode());
-            bill.setPeriod(period);
+            bill.setPeriod(cycle.getStart());
+            bill.setPeriodEnd(cycle.getEnd());
             bill.setBillType(2);
             bill.setOrderId(orderId);
             bill.setBizKey("O|" + orderId + "|" + staffId);
@@ -223,6 +226,9 @@ public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
         for (WgBill bill : bills) {
             if (!BizEnums.WageBillStatus.DRAFT.matches(bill.getStatus())) {
                 throw new BusinessValidationException("工资单「" + bill.getBillNo() + "」不是草稿状态，不能重复提交");
+            }
+            if (Integer.valueOf(1).equals(bill.getBillType()) && bill.getPeriodEnd() != null) {
+                throw new BusinessValidationException("工资单「" + bill.getBillNo() + "」是双月管理工资单，请在财务工资单页面处理");
             }
             total = total.add(toDecimal(bill.getAmountPayable()));
         }

@@ -79,9 +79,28 @@ public class AuthServiceImpl implements AuthService {
         long startNanos = System.nanoTime();
         String loginName = request.getLoginName() == null ? "" : request.getLoginName().trim();
 
-        CtStaff staff = staffMapper.selectOne(new LambdaQueryWrapper<CtStaff>()
-                .eq(CtStaff::getLoginName, loginName)
-                .last("LIMIT 1"));
+        // 登录账号支持登录名、手机号、姓名、身份证号四种方式，优先级：登录名 > 手机号 > 身份证号 > 姓名。
+        List<CtStaff> candidates = staffMapper.selectList(new LambdaQueryWrapper<CtStaff>()
+                .and(w -> w.eq(CtStaff::getLoginName, loginName)
+                        .or().eq(CtStaff::getPhone, loginName)
+                        .or().eq(CtStaff::getStaffName, loginName)
+                        .or().eq(CtStaff::getIdCard, loginName))
+                .last("LIMIT 20"));
+        CtStaff staff = candidates.stream().filter(s -> loginName.equals(s.getLoginName())).findFirst().orElse(null);
+        if (staff == null) {
+            staff = candidates.stream().filter(s -> loginName.equals(s.getPhone())).findFirst().orElse(null);
+        }
+        if (staff == null) {
+            staff = candidates.stream().filter(s -> loginName.equals(s.getIdCard())).findFirst().orElse(null);
+        }
+        if (staff == null) {
+            List<CtStaff> byName = candidates.stream().filter(s -> loginName.equals(s.getStaffName())).collect(Collectors.toList());
+            if (byName.size() > 1) {
+                failLogin(null, null, loginName, "AUTH_ACCOUNT_AMBIGUOUS", "姓名匹配到多个员工", httpRequest, startNanos);
+                throw new AuthException("姓名对应多个账号，请使用登录名、手机号或身份证号登录");
+            }
+            if (byName.size() == 1) staff = byName.get(0);
+        }
 
         if (staff == null) {
             failLogin(null, null, loginName, "AUTH_ACCOUNT_NOT_FOUND", "登录账号不存在", httpRequest, startNanos);

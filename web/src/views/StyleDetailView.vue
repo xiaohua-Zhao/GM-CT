@@ -6,11 +6,13 @@
         <h1 class="page-title">{{ isNew ? '新增款式' : [form.styleCode, form.styleName].filter(Boolean).join(' ') || '款式详情' }}</h1>
         <p class="page-desc">主档、报价、工序、用料都在这一页维护；工序工价直接决定生产计划与计件工资的取价依据。</p>
       </div>
-      <div class="page-actions">
-        <el-button @click="goBack">返回列表</el-button>
-        <el-button v-if="isNew" type="primary" :loading="savingHeader" @click="createStyleAndOpen">保存并维护</el-button>
-        <el-button v-else type="primary" :loading="savingHeader" @click="saveHeader">保存主档</el-button>
       </div>
+
+    <!-- 操作栏吸顶：页面下滑时返回列表、保存主档按钮仍可见 -->
+    <div class="sticky-action-bar">
+      <el-button @click="goBack">返回列表</el-button>
+      <el-button v-if="isNew" type="primary" :loading="savingHeader" @click="createStyleAndOpen">保存并维护</el-button>
+      <el-button v-else type="primary" :loading="savingHeader" @click="saveHeader">保存主档</el-button>
     </div>
 
     <!-- 01 主档 -->
@@ -867,6 +869,7 @@ onMounted(load)
 
 <style scoped>
 .style-detail{padding-bottom:32px}
+.sticky-action-bar{position:sticky;top:0;z-index:30;display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border:1px solid #e4e7ed;border-radius:10px;background:rgba(255,255,255,.97);box-shadow:0 2px 10px rgba(31,58,95,.08)}
 .order-breadcrumb{margin:0 0 7px;color:#2b6cb0;font-size:12px}
 .detail-section{margin-bottom:14px}
 .detail-section-title{display:flex;align-items:center;gap:12px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #edf0f4}

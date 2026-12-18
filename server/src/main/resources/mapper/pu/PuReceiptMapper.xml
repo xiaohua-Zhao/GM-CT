@@ -14,7 +14,7 @@
         SELECT <include refid="ReceiptColumns"/>
         FROM ct_gm.t_pu_receipt r
         WHERE r.is_del = 0
-          AND r.status = 1
+          AND r.status = 10
           AND r.auto_confirm_status = 0
           AND r.auto_confirm_deadline IS NOT NULL
           AND r.auto_confirm_deadline &lt;= NOW()
@@ -29,7 +29,7 @@
             updated_at = NOW()
         WHERE receipt_id = #{id}
           AND is_del = 0
-          AND status = 1
+          AND status = 10
           AND auto_confirm_status = 0
     </update>
 
@@ -41,4 +41,96 @@
         WHERE receipt_id = #{id}
           AND is_del = 0
     </update>
+
+    <!-- 到货记录分页：关联采购单/供应商/仓库/验收人，并汇总到货明细数量。 -->
+    <select id="pageRecords" resultType="com.chengtai.fashionmgmt.module.pu.dto.PuReceiptRecordVO">
+        SELECT
+            r.receipt_id AS id,
+            r.receipt_no AS receiptNo,
+            r.po_id AS poId,
+            po.po_no AS poNo,
+            r.supplier_id AS supplierId,
+            sup.sup_name AS supplierName,
+            r.warehouse_id AS warehouseId,
+            wh.wh_name AS warehouseName,
+            r.receipt_date AS receiptDate,
+            r.status AS status,
+            r.confirm_mode AS confirmMode,
+            r.inspector_id AS inspectorId,
+            staff.staff_name AS inspectorName,
+            COALESCE(agg.item_count, 0) AS itemCount,
+            COALESCE(agg.qty_total, 0) AS qtyTotal,
+            COALESCE(agg.qty_pass_total, 0) AS qtyPassTotal,
+            COALESCE(agg.qty_reject_total, 0) AS qtyRejectTotal,
+            r.stock_in_no AS stockInNo,
+            r.remark AS remark,
+            r.confirmed_at AS confirmedAt,
+            r.auto_confirm_deadline AS autoConfirmDeadline,
+            r.created_at AS createdAt
+        FROM ct_gm.t_pu_receipt r
+        LEFT JOIN ct_gm.t_pu_order po ON po.po_id = r.po_id AND po.is_del = 0
+        LEFT JOIN ct_gm.t_sys_supplier sup ON sup.supplier_id = r.supplier_id AND sup.is_del = 0
+        LEFT JOIN ct_gm.t_st_warehouse wh ON wh.warehouse_id = r.warehouse_id AND wh.is_del = 0
+        LEFT JOIN ct_gm.t_ct_staff staff ON staff.staff_id = r.inspector_id AND staff.is_del = 0
+        LEFT JOIN (
+            SELECT ri.receipt_id,
+                   COUNT(1) AS item_count,
+                   COALESCE(SUM(ri.qty), 0) AS qty_total,
+                   COALESCE(SUM(ri.qty_pass), 0) AS qty_pass_total,
+                   COALESCE(SUM(ri.qty_reject), 0) AS qty_reject_total
+            FROM ct_gm.t_pu_receipt_item ri
+            WHERE ri.is_del = 0
+            GROUP BY ri.receipt_id
+        ) agg ON agg.receipt_id = r.receipt_id
+        WHERE r.is_del = 0
+        <if test="keyword != null and keyword != ''">
+            AND (
+                r.receipt_no LIKE CONCAT('%', #{keyword}, '%')
+                OR po.po_no LIKE CONCAT('%', #{keyword}, '%')
+                OR sup.sup_name LIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+        <if test="status != null">
+            AND r.status = #{status}
+        </if>
+        <if test="supplierId != null">
+            AND r.supplier_id = #{supplierId}
+        </if>
+        <if test="dateFrom != null and dateFrom != ''">
+            AND r.receipt_date &gt;= #{dateFrom}
+        </if>
+        <if test="dateTo != null and dateTo != ''">
+            AND r.receipt_date &lt;= #{dateTo}
+        </if>
+        <include refid="com.chengtai.fashionmgmt.common.DataScopeSql.Filter"/>
+        ORDER BY r.receipt_id DESC
+    </select>
+
+    <!-- 按采购单查全部到货单，最近到货在前。 -->
+    <select id="listByPoId" resultType="com.chengtai.fashionmgmt.module.pu.entity.PuReceipt">
+        SELECT <include refid="ReceiptColumns"/>
+        FROM ct_gm.t_pu_receipt r
+        WHERE r.is_del = 0
+          AND r.po_id = #{poId}
+          AND (r.status IS NULL OR r.status &lt;&gt; 90)
+        ORDER BY r.receipt_id DESC
+    </select>
+
+    <!-- 采购单下的到货单总数（未作废）。 -->
+    <select id="countByPoId" resultType="int">
+        SELECT COUNT(1)
+        FROM ct_gm.t_pu_receipt r
+        WHERE r.is_del = 0
+          AND r.po_id = #{poId}
+          AND (r.status IS NULL OR r.status &lt;&gt; 90)
+    </select>
+
+    <!-- 采购单下待入库确认(status=10)的到货单数量。 -->
+    <select id="countPendingByPoId" resultType="int">
+        SELECT COUNT(1)
+        FROM ct_gm.t_pu_receipt r
+        WHERE r.is_del = 0
+          AND r.po_id = #{poId}
+          AND r.status = 10
+    </select>
 </mapper>

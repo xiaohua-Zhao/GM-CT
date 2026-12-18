@@ -32,6 +32,8 @@ public class FinSourceOption {
     private BigDecimal amountTax;
     /** 单据状态 */
     private Integer status;
-    /** 已存在的有效应收/应付流水号；为空表示尚未生成 */
+    /** 最新一条有效应收/应付流水号；为空表示尚未生成 */
     private String ledgerNo;
+    /** 该单据已存在的有效应收/应付笔数（允许同一单据多笔应收/应付） */
+    private Integer ledgerCount;
 }

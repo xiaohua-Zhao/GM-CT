@@ -10,4 +10,19 @@ import java.util.List;
 public interface PuOrderService extends BaseService<PuOrder> {
     /** 查询采购单可关联订单：评审可做且尚未进入生产中。 */
     List<OdOrder> listEligibleOrders(String customerKeyword, String orderNoKeyword, String orderNameKeyword);
+
+    /** 流程 A：提交（或重新提交）评审，指定评审人，状态回到 10 待评审。 */
+    PuOrder submitReview(Long id, Long reviewerId);
+
+    /** 流程 B：采购员/创建人本人直接评审通过，状态 20 评审通过（采购中）。 */
+    PuOrder selfApprove(Long id);
+
+    /** 评审人评审：result=1 通过（20），result=2 不通过（15，必须填写原因）。 */
+    PuOrder review(Long id, Integer result, String reason);
+
+    /** 撤回已提交的评审（10 且未评审前），清空指定评审人。 */
+    PuOrder withdrawReview(Long id);
+
+    /** 关闭采购单：10/15/20 且无到货记录时 → 90 已关闭。 */
+    PuOrder close(Long id);
 }

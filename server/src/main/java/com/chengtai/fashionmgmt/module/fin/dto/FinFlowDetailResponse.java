@@ -12,4 +12,6 @@ public class FinFlowDetailResponse {
     private FinFlow flow; // 应收/应付流水
     private List<FinFlow> receipts; // 收款/付款核销记录
     private List<FinInvoice> invoices; // 发票记录
+    private List<FinPlanFlowRelationView> plans; // 关联的收付款计划（应收/应付）
+    private String settleNo; // 关联结算单号（应收/应付）
 }

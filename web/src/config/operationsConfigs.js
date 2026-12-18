@@ -419,6 +419,7 @@ export const operationsConfigs = [
       { "prop": "flowNo", "label": "应收单号", "width": 140 },
       { "prop": "partnerName", "label": "客户", "width": 150 },
       { "prop": "flowCategory", "label": "应收类别", "width": 110, "type": "option", "options": "DICT:FIN_AR_CATEGORY" },
+      { "prop": "nodeType", "label": "款项类型", "width": 120, "type": "option", "options": "DICT:FIN_PLAN_NODE" },
       { "prop": "sourceNo", "label": "来源单号", "width": 140 },
       { "prop": "bizDate", "label": "业务日期", "width": 110 },
       { "prop": "dueDate", "label": "到期日", "width": 110 },
@@ -430,6 +431,7 @@ export const operationsConfigs = [
       { "prop": "balance", "label": "未收余额", "width": 110, "type": "money" },
       { "prop": "settleStatus", "label": "结清状态", "width": 110, "type": "option", "options": "ENUM:FIN_FLOW_SETTLE_STATUS" },
       { "prop": "salesmanName", "label": "业务员", "width": 100 },
+      { "prop": "description", "label": "描述", "minWidth": 150 },
       { "prop": "remark", "label": "备注", "minWidth": 160 }
     ],
     "fields": []
@@ -465,6 +467,7 @@ export const operationsConfigs = [
       { "prop": "flowNo", "label": "应付单号", "width": 140 },
       { "prop": "partnerName", "label": "供应商", "width": 150 },
       { "prop": "flowCategory", "label": "应付类别", "width": 110, "type": "option", "options": "DICT:FIN_AP_CATEGORY" },
+      { "prop": "nodeType", "label": "款项类型", "width": 120, "type": "option", "options": "DICT:FIN_PLAN_NODE" },
       { "prop": "sourceNo", "label": "来源单号", "width": 140 },
       { "prop": "bizDate", "label": "业务日期", "width": 110 },
       { "prop": "dueDate", "label": "到期日", "width": 110 },
@@ -478,6 +481,7 @@ export const operationsConfigs = [
       { "prop": "invoiceNo", "label": "发票号", "width": 140 },
       { "prop": "salesmanName", "label": "采购员", "width": 100 },
       { "prop": "status", "label": "审核状态", "width": 110, "type": "option", "options": "ENUM:FIN_FLOW_STATUS" },
+      { "prop": "description", "label": "描述", "minWidth": 150 },
       { "prop": "remark", "label": "备注", "minWidth": 160 }
     ],
     "fields": []
@@ -738,6 +742,12 @@ export const operationsConfigs = [
         "type": "money"
       },
       {
+        "prop": "performance",
+        "label": "绩效",
+        "width": 110,
+        "type": "money"
+      },
+      {
         "prop": "amountPayable",
         "label": "应发金额",
         "width": 110,
@@ -809,6 +819,12 @@ export const operationsConfigs = [
       {
         "prop": "amountTime",
         "label": "底薪/月薪",
+        "type": "number",
+        "precision": 2
+      },
+      {
+        "prop": "performance",
+        "label": "绩效",
         "type": "number",
         "precision": 2
       },
@@ -1479,11 +1495,21 @@ export const operationsConfigs = [
     "autoCodeField": "flowNo",
     "codeBizType": "STOCK_FLOW",
     "description": "维护材料与成品出入库、批次和来源信息",
+    "selectable": true,
+    "toolbarActions": [
+      { "key": "batchConfirmStockFlows", "text": "批量确认出入库", "btn": "success", "plain": true },
+      { "key": "batchDeleteStockFlows", "text": "批量删除", "btn": "danger", "plain": true }
+    ],
     "columns": [
       {
         "prop": "flowNo",
         "label": "出入库单号",
         "width": 130
+      },
+      {
+        "prop": "sourceNo",
+        "label": "关联单据",
+        "width": 150
       },
       {
         "prop": "direction",
@@ -1547,15 +1573,10 @@ export const operationsConfigs = [
     ],
     "rowActions": [
       {
-        "key": "confirm-flow",
-        "label": "确认出入库",
-        "type": "success",
-        "visibleWhen": {
-          "prop": "status",
-          "value": 0
-        },
-        "confirmText": "确认后按单据方向过账：出库将校验库存并扣减（不足整单拦截），入库将增加库存。是否继续？",
-        "apiTemplate": "/st/flows/{flowNo}/confirm"
+        "key": "confirmStockFlow",
+        "text": row => Number(row.direction) === 2 ? '确认出库' : '确认入库',
+        "btn": "success",
+        "visible": row => Number(row.status) === 10
       }
     ],
     "fields": [
@@ -1660,11 +1681,12 @@ export const operationsConfigs = [
         "prop": "sourceType",
         "label": "来源类型",
         "type": "select",
-        "options": "DICT:STOCK_SOURCE_TYPE"
+        "options": "DICT:STOCK_SOURCE_TYPE",
+        "default": 6
       },
       {
         "prop": "sourceNo",
-        "label": "来源单号",
+        "label": "关联单据",
         "type": "input"
       },
       {
@@ -1695,7 +1717,8 @@ export const operationsConfigs = [
         "prop": "status",
         "label": "记账状态",
         "type": "select",
-        "options": "ENUM:STOCK_FLOW_STATUS"
+        "options": "ENUM:STOCK_FLOW_STATUS",
+        "default": 10
       },
       {
         "prop": "remark",

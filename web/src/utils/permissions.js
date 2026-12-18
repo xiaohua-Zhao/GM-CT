@@ -16,7 +16,7 @@ const WORKSPACE_TABS = {
   '/organization': ['depts', 'pages', 'roles', 'staffs', 'staff-depts', 'staff-roles', 'dept-roles', 'permissions'],
   '/purchases': ['purchase-orders', 'purchase-receipts'],
   '/misc': ['misc-orders', 'misc-order-items'],
-  '/finance': ['finance-settles', 'finance-receivables', 'finance-payables', 'finance-reimbursements', 'finance-flows', 'finance-plans', 'finance-invoices'],
+  '/finance': ['finance-settles', 'finance-receivables', 'finance-payables', 'finance-reimbursements', 'finance-wage-bills', 'finance-flows', 'finance-plans', 'finance-invoices'],
   '/wage': ['wage-my-report', 'wage-report-entry', 'wage-reports', 'wage-bills', 'wage-batches', 'wage-payment-items'],
   '/warehouse': ['warehouses', 'stocks', 'stock-flows'],
   '/equipment': ['devices', 'device-logs'],

@@ -42,6 +42,7 @@ import WageReportEntryView from './WageReportEntryView.vue'
 import MyReportView from './MyReportView.vue'
 import PurchaseReceiptView from './PurchaseReceiptView.vue'
 import ReimbursementView from './ReimbursementView.vue'
+import FinanceWageView from './FinanceWageView.vue'
 import SysConfigView from './SysConfigView.vue'
 import { getWorkspaceConfig, workspaceDefinitions } from '../config/workspaceConfigs'
 import { allowedWorkspaceTabs } from '../utils/permissions'
@@ -56,6 +57,7 @@ const customViews = {
   'wage-report-entry': WageReportEntryView,
   'purchase-receipts': PurchaseReceiptView,
   'finance-reimbursements': ReimbursementView,
+  'finance-wage-bills': FinanceWageView,
   'sys-config': SysConfigView
 }
 

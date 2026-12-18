@@ -5,7 +5,7 @@
         【模块】财务（fin）- 新增应收/应付时的关联单据选择器
         【说明】应收关联订单（t_od_order + t_sys_unit），应付关联采购单（t_pu_order + t_sys_supplier）；
                 关键字同时匹配往来对象编码、往来对象名称、单据号；
-                ledger_no 子查询返回该单据已存在的有效应收/应付流水号，为空表示可新增。
+                ledger_no 子查询返回该单据最新一条有效应收/应付流水号，ledger_count 返回已有笔数（同一单据允许多笔）。
     -->
     <!-- 用途：应收新增弹窗选择订单，仅列出已审核（status >= 20）的订单。 -->
     <select id="pageOrderSources" resultType="com.chengtai.fashionmgmt.module.fin.dto.FinSourceOption">
@@ -31,7 +31,16 @@
                   AND f.is_del = 0
                 ORDER BY f.fin_flow_id DESC
                 LIMIT 1
-            ) AS ledger_no
+            ) AS ledger_no,
+            (
+                SELECT COUNT(*)
+                FROM ct_gm.t_fin_flow f
+                WHERE f.flow_type = 1
+                  AND f.source_type = 1
+                  AND f.source_id = o.order_id
+                  AND f.status != 3
+                  AND f.is_del = 0
+            ) AS ledger_count
         FROM ct_gm.t_od_order o
         LEFT JOIN ct_gm.t_sys_unit u ON u.unit_id = o.unit_id AND u.is_del = 0
         WHERE o.is_del = 0
@@ -46,7 +55,7 @@
         ORDER BY o.order_date DESC, o.order_id DESC
     </select>
 
-    <!-- 用途：应付新增弹窗选择采购单，仅列出已审及之后状态（2已审 3部分到货 4已到货 5已入库）。 -->
+    <!-- 用途：应付新增弹窗选择采购单，仅列出已评审通过及之后状态（20评审通过 30部分到货 40已到货 50已入库）。 -->
     <select id="pagePurchaseSources" resultType="com.chengtai.fashionmgmt.module.fin.dto.FinSourceOption">
         SELECT
             p.po_id AS id,
@@ -70,11 +79,20 @@
                   AND f.is_del = 0
                 ORDER BY f.fin_flow_id DESC
                 LIMIT 1
-            ) AS ledger_no
+            ) AS ledger_no,
+            (
+                SELECT COUNT(*)
+                FROM ct_gm.t_fin_flow f
+                WHERE f.flow_type = 2
+                  AND f.source_type = 2
+                  AND f.source_id = p.po_id
+                  AND f.status != 3
+                  AND f.is_del = 0
+            ) AS ledger_count
         FROM ct_gm.t_pu_order p
         LEFT JOIN ct_gm.t_sys_supplier s ON s.supplier_id = p.supplier_id AND s.is_del = 0
         WHERE p.is_del = 0
-          AND p.status IN (2, 3, 4, 5)
+          AND p.status IN (20, 30, 40, 50)
         <if test="keyword != null and keyword != ''">
             AND (
                 p.po_no LIKE CONCAT('%', #{keyword}, '%')
@@ -83,5 +101,33 @@
             )
         </if>
         ORDER BY p.po_date DESC, p.po_id DESC
+    </select>
+
+    <!-- 用途：新增应收/应付时选择结算单，仅列出同一往来对象名下未作废的结算单（待确认/已确认/部分收付/已结清）。 -->
+    <select id="listSettleOptions" resultType="com.chengtai.fashionmgmt.module.fin.dto.FinSettleOption">
+        SELECT
+            s.fin_settle_id AS id,
+            s.settle_no AS settle_no,
+            s.settle_type AS settle_type,
+            s.partner_id AS partner_id,
+            s.partner_name AS partner_name,
+            s.settle_date AS settle_date,
+            s.settle_amount AS settle_amount,
+            s.paid_amount AS paid_amount,
+            s.flow_cnt AS flow_cnt,
+            s.status AS status,
+            s.remark AS remark
+        FROM ct_gm.t_fin_settle s
+        WHERE s.is_del = 0
+          AND s.status != 5
+          AND s.settle_type IN
+          <foreach collection="settleTypes" item="type" open="(" separator="," close=")">#{type}</foreach>
+        <if test="partnerId != null">
+            AND s.partner_id = #{partnerId}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (s.settle_no LIKE CONCAT('%', #{keyword}, '%') OR s.partner_name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY s.settle_date DESC, s.fin_settle_id DESC
     </select>
 </mapper>

@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" :title="dialogTitle" width="560px" destroy-on-close append-to-body>
+  <el-dialog v-model="visible" :title="dialogTitle" width="760px" destroy-on-close append-to-body>
     <el-form label-width="100px">
       <el-form-item :label="sourceLabel" required>
         <el-input
@@ -44,6 +44,11 @@
           <el-option v-for="item in categoryOptions" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
       </el-form-item>
+      <el-form-item label="款项类型">
+        <el-select v-model="form.nodeType" clearable placeholder="选填，如定金/进度款/尾款" style="width:100%">
+          <el-option v-for="item in nodeTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </el-form-item>
       <el-form-item label="未税金额" required>
         <el-input-number v-model="form.amount" :min="0.01" :precision="2" :step="100" style="width:100%" />
       </el-form-item>
@@ -64,12 +69,69 @@
       <el-form-item label="到期日期">
         <el-date-picker v-model="form.dueDate" type="date" value-format="YYYY-MM-DD" style="width:100%" />
       </el-form-item>
-      <el-form-item label="备注">
-        <el-input v-model="form.remark" type="textarea" :rows="2" maxlength="100" placeholder="选填" />
+      <el-form-item label="关联结算单">
+        <el-select
+          v-model="form.finSettleId"
+          clearable
+          filterable
+          :disabled="!form.sourceId"
+          :placeholder="settleOptions.length ? '选填，可关联同一往来对象名下已有结算单' : '该往来对象暂无未作废的结算单'"
+          style="width:100%"
+        >
+          <el-option
+            v-for="item in settleOptions"
+            :key="item.id"
+            :label="settleLabel(item)"
+            :value="item.id"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="收付款计划">
+        <div class="plan-box">
+          <el-table
+            v-if="planOptions.length"
+            :data="planOptions"
+            row-key="id"
+            size="small"
+            border
+            max-height="190"
+            @selection-change="onPlanSelectionChange"
+          >
+            <el-table-column type="selection" width="42" />
+            <el-table-column prop="planNo" label="计划单号" width="140" />
+            <el-table-column label="款项类型" width="110">
+              <template #default="{ row }">{{ nodeTypeLabel(row.nodeType) }}</template>
+            </el-table-column>
+            <el-table-column prop="planDate" label="计划日期" width="100" />
+            <el-table-column label="计划金额" width="100" align="right">
+              <template #default="{ row }">¥{{ money(row.planAmount) }}</template>
+            </el-table-column>
+            <el-table-column label="本次分配" width="135">
+              <template #default="{ row }">
+                <el-input-number
+                  v-model="row.allocatedAmount"
+                  :min="0.01"
+                  :precision="2"
+                  :step="100"
+                  :disabled="!selectedPlanIds.includes(row.id)"
+                  size="small"
+                  controls-position="right"
+                  style="width:112px"
+                />
+              </template>
+            </el-table-column>
+          </el-table>
+          <span v-else class="plan-empty">
+            {{ form.sourceId ? '该' + sourceLabel + '暂无' + (isReceivable ? '收' : '付') + '款计划，可先到“收付款计划”维护' : '选择' + sourceLabel + '后可勾选其名下收付款计划并填分配金额（可选）' }}
+          </span>
+        </div>
+      </el-form-item>
+      <el-form-item label="描述">
+        <el-input v-model="form.description" type="textarea" :rows="2" maxlength="200" placeholder="选填，如：首付款、月底结清尾款" />
       </el-form-item>
     </el-form>
     <div class="fin-after-tip">
-      价税合计：{{ money(taxTotal) }}（未税 {{ money(form.amount) }} + 税额 {{ money(taxAmount) }}）
+      价税合计：¥{{ money(taxTotal) }}（未税 ¥{{ money(form.amount) }} + 税额 ¥{{ money(taxAmount) }}）
       <span v-if="creditDays"> · 账期 {{ creditDays }} 天</span>
     </div>
     <template #footer>
@@ -89,6 +151,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import http from '../api/http'
+import { dictOptions } from '../utils/options'
 import FinSourcePickerDialog from './FinSourcePickerDialog.vue'
 
 const props = defineProps({
@@ -106,6 +169,9 @@ const partnerLoading = ref(false)
 const pickerVisible = ref(false)
 const selectedSource = ref(null)
 const bankOptions = ref([])
+const settleOptions = ref([])
+const planOptions = ref([])
+const selectedPlanIds = ref([])
 const creditDays = ref(30)
 
 const receivableCategories = [
@@ -121,20 +187,39 @@ const payableCategories = [
   { value: 5, label: '费用' },
   { value: 6, label: '其他' }
 ]
+// 款项类型兜底（与公共字典 FIN_PLAN_NODE 一致），字典加载后以字典为准
+const fallbackNodeTypes = [
+  { value: 1, label: '定金/预付' },
+  { value: 2, label: '进度款/到货款' },
+  { value: 3, label: '尾款' },
+  { value: 4, label: '补款' },
+  { value: 5, label: '质保金' },
+  { value: 6, label: '检查/服务费' },
+  { value: 7, label: '首款' },
+  { value: 8, label: '中间款' },
+  { value: 9, label: '物料费用' }
+]
 const baseTaxRates = [0, 0.01, 0.03, 0.06, 0.07, 0.09, 0.13]
+const settleStatusTexts = { 1: '待确认', 2: '已确认', 3: '部分收付', 4: '已结清' }
 
 const form = reactive({
   sourceId: null, partnerName: '', contactName: '', contactPhone: '', bankId: null,
-  flowCategory: 1, amount: 0, taxRate: 0,
-  bizDate: today(), dueDate: addDays(today(), 30), remark: ''
+  flowCategory: 1, nodeType: null, amount: 0, taxRate: 0,
+  bizDate: today(), dueDate: addDays(today(), 30),
+  finSettleId: null, description: ''
 })
 
 const isReceivable = computed(() => props.flowType === 1)
 const dialogTitle = computed(() => isReceivable.value ? '新增应收' : '新增应付')
 const sourceLabel = computed(() => isReceivable.value ? '关联订单' : '关联采购单')
+const sourceShortLabel = computed(() => isReceivable.value ? '订单' : '采购单')
 const partnerLabel = computed(() => isReceivable.value ? '客户' : '供应商')
 const categoryLabel = computed(() => isReceivable.value ? '应收类别' : '应付类别')
 const categoryOptions = computed(() => isReceivable.value ? receivableCategories : payableCategories)
+const nodeTypeOptions = computed(() => {
+  const dict = dictOptions('FIN_PLAN_NODE')
+  return dict.length ? dict : fallbackNodeTypes
+})
 const taxRateOptions = computed(() => {
   const rates = [...baseTaxRates]
   const current = Number(form.taxRate || 0)
@@ -161,11 +246,21 @@ function addDays(dateStr, days) {
 function onBizDateChange(value) {
   if (value) form.dueDate = addDays(value, creditDays.value || 30)
 }
+function nodeTypeLabel(value) {
+  if (value === null || value === undefined || value === '') return '—'
+  return nodeTypeOptions.value.find(item => Number(item.value) === Number(value))?.label || '—'
+}
+function settleLabel(item) {
+  const status = settleStatusTexts[Number(item.status)] || '—'
+  return [item.settleNo, item.settleDate, '¥' + money(item.settleAmount), status].filter(Boolean).join(' · ')
+}
 const sourceDisplay = computed(() => {
   if (!selectedSource.value) return ''
   const row = selectedSource.value
   const partner = form.partnerName || row.partnerName || ''
-  return [row.sourceNo, partner].filter(Boolean).join(' · ')
+  const count = Number(row.ledgerCount || 0)
+  return [row.sourceNo, partner, count > 0 ? `已有 ${count} 笔${isReceivable.value ? '应收' : '应付'}` : '']
+    .filter(Boolean).join(' · ')
 })
 
 function openPicker() {
@@ -183,13 +278,52 @@ function bankLabel(bank) {
   return (bank.bankName || bank.accountName || '账户') + tail + (Number(bank.isDefault) === 1 ? '（默认）' : '')
 }
 
-// 选定订单/采购单后，带出往来对象、类别、金额、税率、账期、联系人及默认银行账户
+function onPlanSelectionChange(rows) {
+  selectedPlanIds.value = rows.map(row => row.id)
+}
+
+// 关联单据名下可选的收付款计划（应收取收款计划、应付取付款计划）
+async function loadPlans(sourceId) {
+  planOptions.value = []
+  selectedPlanIds.value = []
+  if (!sourceId) return
+  try {
+    const url = isReceivable.value ? `/fin/plans/by-order/${sourceId}` : `/fin/plans/by-purchase/${sourceId}`
+    const response = await http.get(url)
+    const direction = isReceivable.value ? 1 : 2
+    planOptions.value = (response.data?.data || [])
+      .filter(plan => Number(plan.direction) === direction)
+      .map(plan => ({ ...plan, allocatedAmount: Number(plan.planAmount || 0) }))
+  } catch {
+    planOptions.value = []
+  }
+}
+
+// 同一往来对象名下未作废的结算单
+async function loadSettlements(partnerId) {
+  settleOptions.value = []
+  if (!partnerId) return
+  try {
+    const response = await http.get('/fin/ledger-settlements', {
+      params: { type: props.flowType, partnerId }
+    })
+    settleOptions.value = response.data?.data || []
+  } catch {
+    settleOptions.value = []
+  }
+}
+
+// 选定订单/采购单后，带出往来对象、类别、金额、税率、账期、联系人、默认银行账户、收付款计划与结算单
 async function applySource(source) {
   form.partnerName = source.partnerName || ''
   form.contactName = ''
   form.contactPhone = ''
   form.bankId = null
+  form.finSettleId = null
   bankOptions.value = []
+  settleOptions.value = []
+  planOptions.value = []
+  selectedPlanIds.value = []
   creditDays.value = 30
   if (!source) return
   partnerLoading.value = true
@@ -225,6 +359,7 @@ async function applySource(source) {
     const defaultBank = banks.find(b => Number(b.isDefault) === 1) || banks[0]
     form.bankId = defaultBank ? defaultBank.id : null
     form.dueDate = addDays(form.bizDate, creditDays.value)
+    await Promise.all([loadPlans(source.id), loadSettlements(partnerId)])
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || error.message || '带出客户档案失败')
   } finally {
@@ -248,12 +383,17 @@ watch(() => props.modelValue, async open => {
   form.contactPhone = ''
   form.bankId = null
   form.flowCategory = isReceivable.value ? 1 : 6
+  form.nodeType = null
   form.amount = 0
   form.taxRate = 0
   form.bizDate = today()
   form.dueDate = addDays(form.bizDate, 30)
-  form.remark = ''
+  form.finSettleId = null
+  form.description = ''
   bankOptions.value = []
+  settleOptions.value = []
+  planOptions.value = []
+  selectedPlanIds.value = []
   creditDays.value = 30
 })
 
@@ -266,6 +406,12 @@ async function save() {
     ElMessage.warning('未税金额必须大于 0')
     return
   }
+  const selectedPlans = planOptions.value.filter(plan => selectedPlanIds.value.includes(plan.id))
+  const invalidPlan = selectedPlans.find(plan => !(Number(plan.allocatedAmount) > 0))
+  if (invalidPlan) {
+    ElMessage.warning(`计划「${invalidPlan.planNo}」的本次分配金额必须大于 0`)
+    return
+  }
   const bank = bankOptions.value.find(b => Number(b.id) === Number(form.bankId))
   saving.value = true
   try {
@@ -273,6 +419,7 @@ async function save() {
     const response = await http.post(api, {
       sourceId: form.sourceId,
       flowCategory: form.flowCategory,
+      nodeType: form.nodeType || null,
       amount: Number(form.amount),
       taxRate: Number(form.taxRate || 0),
       bizDate: form.bizDate,
@@ -281,7 +428,12 @@ async function save() {
       contactPhone: form.contactPhone || '',
       bankName: bank ? (bank.bankName || '') : '',
       bankAccount: bank ? (bank.accountNo || '') : '',
-      remark: form.remark
+      description: form.description || '',
+      finSettleId: form.finSettleId || null,
+      planAllocations: selectedPlans.map(plan => ({
+        finPlanId: plan.id,
+        allocatedAmount: Number(plan.allocatedAmount)
+      }))
     })
     if (response.data?.code !== 0) throw new Error(response.data?.message || '新增失败')
     ElMessage.success(isReceivable.value ? '应收已新增' : '应付已新增')
@@ -295,7 +447,7 @@ async function save() {
 }
 
 function money(value) {
-  return '¥' + Number(value || 0).toFixed(2)
+  return Number(value || 0).toFixed(2)
 }
 </script>
 
@@ -303,4 +455,6 @@ function money(value) {
 .fin-after-tip{margin:0 0 4px 100px;color:#52657c;font-size:13px}
 .source-trigger :deep(.el-input__wrapper){cursor:pointer}
 .source-trigger :deep(.el-input__inner){cursor:pointer}
+.plan-box{width:100%}
+.plan-empty{display:block;color:#909399;font-size:12px;line-height:22px}
 </style>

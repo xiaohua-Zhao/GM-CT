@@ -7,13 +7,18 @@ import com.chengtai.fashionmgmt.common.Result;
 import com.chengtai.fashionmgmt.module.fin.dto.FinProgressResponse;
 import com.chengtai.fashionmgmt.module.fin.service.FinFlowService;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
+import com.chengtai.fashionmgmt.module.pu.dto.PuReviewRequest;
 import com.chengtai.fashionmgmt.module.pu.entity.PuOrder;
 import com.chengtai.fashionmgmt.module.pu.service.PuOrderService;
+import com.chengtai.fashionmgmt.module.pu.service.PuReceiptService;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,8 +35,59 @@ import java.util.List;
 @RequiredArgsConstructor
 public class PuOrderController extends BaseCrudController<PuOrder> {
     private final PuOrderService service;
+    private final PuReceiptService receiptService;
     private final FinFlowService finFlowService;
     private final BusinessLogJson logJson;
+
+    /** 流程 A：提交评审，指定评审人。 */
+    @Operation(summary = "提交评审")
+    @PostMapping("/{id}/submit-review")
+    public Result<PuOrder> submitReview(@PathVariable Long id, @RequestBody(required = false) PuReviewRequest body) {
+        log.info("[PU_ORDER][SUBMIT_REVIEW][IN] id={} body={}", id, logJson.toJson(body));
+        PuOrder result = service.submitReview(id, body == null ? null : body.getReviewerId());
+        return Result.success("已提交评审", result);
+    }
+
+    /** 流程 B：本人直接评审通过，进入采购中。 */
+    @Operation(summary = "本人直接评审通过")
+    @PostMapping("/{id}/self-approve")
+    public Result<PuOrder> selfApprove(@PathVariable Long id) {
+        log.info("[PU_ORDER][SELF_APPROVE][IN] id={}", id);
+        return Result.success("评审通过，已进入采购中", service.selfApprove(id));
+    }
+
+    /** 评审人评审：通过或填写原因不通过。 */
+    @Operation(summary = "评审人评审")
+    @PostMapping("/{id}/review")
+    public Result<PuOrder> review(@PathVariable Long id, @RequestBody PuReviewRequest body) {
+        log.info("[PU_ORDER][REVIEW][IN] id={} body={}", id, logJson.toJson(body));
+        PuOrder result = service.review(id, body == null ? null : body.getResult(), body == null ? null : body.getReason());
+        return Result.success(Integer.valueOf(2).equals(body == null ? null : body.getResult()) ? "评审不通过，已退回修改" : "评审通过，已进入采购中", result);
+    }
+
+    /** 撤回已提交的评审。 */
+    @Operation(summary = "撤回评审")
+    @PostMapping("/{id}/withdraw-review")
+    public Result<PuOrder> withdrawReview(@PathVariable Long id) {
+        log.info("[PU_ORDER][WITHDRAW_REVIEW][IN] id={}", id);
+        return Result.success("已撤回评审", service.withdrawReview(id));
+    }
+
+    /** 关闭采购单（仅评审阶段且无到货记录）。 */
+    @Operation(summary = "关闭采购单")
+    @PostMapping("/{id}/close")
+    public Result<PuOrder> close(@PathVariable Long id) {
+        log.info("[PU_ORDER][CLOSE][IN] id={}", id);
+        return Result.success("采购单已关闭", service.close(id));
+    }
+
+    /** 手动确认到货完成（部分到货且无待入库确认的到货单时）。 */
+    @Operation(summary = "确认到货完成")
+    @PostMapping("/{id}/arrive-finish")
+    public Result<PuOrder> arriveFinish(@PathVariable Long id) {
+        log.info("[PU_ORDER][ARRIVE_FINISH][IN] id={}", id);
+        return Result.success("已确认到货完成", receiptService.finishArrival(id));
+    }
 
     /** 查询采购单可关联订单：评审可做且尚未进入生产中。 */
     @GetMapping("/eligible-orders")

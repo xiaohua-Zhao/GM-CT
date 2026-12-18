@@ -263,17 +263,19 @@ const businessConfigs = [
   {
     key: 'purchase-orders', path: '/purchase-orders', title: '采购订单', api: '/pu/orders', keywordField: 'poNo', autoCodeField: 'poNo', codeBizType: 'PURCHASE',
     createMode: 'page', createPath: '/purchases/new', createLabel: '新增采购订单', detailPath: '/purchases/:id', hideEdit: true,
+    rowActions: [
+      { key: 'arrive', text: '到货', btn: 'success', visible: row => [20, 30].includes(Number(row.status)) && !row.arriveFinishMode }
+    ],
     description: '维护采购供应商、采购类型、金额和到货进度',
     lookupKeys: ['suppliers', 'staffs', 'depts', 'orders', 'prodPlans'],
     columns: [
       { prop: 'poNo', label: '采购单号', width: 150 }, { prop: 'supplierId', label: '供应商', width: 160, type: 'lookup', lookup: 'suppliers' },
+      { prop: 'status', label: '状态', width: 100, type: 'option', options: 'ENUM:PURCHASE_STATUS' },
       { prop: 'sourceType', label: '需求来源', width: 100, type: 'option', options: 'ENUM:PURCHASE_SOURCE_TYPE' },
       { prop: 'orderId', label: '关联订单', width: 145, type: 'lookup', lookup: 'orders' },
       { prop: 'poType', label: '采购类型', width: 95, type: 'option', options: 'DICT:PURCHASE_TYPE' },
       { prop: 'poDate', label: '采购日期', width: 110 }, { prop: 'expectArriveDate', label: '预计到货', width: 110 },
       { prop: 'qtyTotal', label: '采购数量', width: 95 }, { prop: 'amount', label: '采购金额', width: 110, type: 'money' },
-      { prop: 'qtyReceived', label: '已到货', width: 90 },
-      { prop: 'status', label: '状态', width: 100, type: 'option', options: 'ENUM:PURCHASE_STATUS' },
       { prop: 'buyerId', label: '采购员', width: 120, type: 'lookup', lookup: 'staffs' },
       { prop: 'currency', label: '币种', width: 75 },
       { prop: 'updatedAt', label: '更新时间', width: 160, type: 'datetime' }
@@ -293,7 +295,7 @@ const businessConfigs = [
       { prop: 'taxRate', label: '税率', type: 'number', default: 0.13, precision: 4 },
       { prop: 'amountTax', label: '价税合计', type: 'number', default: 0, precision: 2 },
       { prop: 'qtyReceived', label: '已到货数量', type: 'number', default: 0, precision: 2 },
-      { prop: 'status', label: '采购状态', type: 'select', options: 'ENUM:PURCHASE_STATUS', default: 1 },
+      { prop: 'status', label: '采购状态', type: 'select', options: 'ENUM:PURCHASE_STATUS', default: 10 },
       { prop: 'stockInNo', label: '汇总入库单号', type: 'input' },
       { prop: 'buyerId', label: '采购员', type: 'number' },
       { prop: 'currency', label: '币种', type: 'input', default: 'CNY' },
@@ -362,8 +364,11 @@ const columnOverrides = {
     { prop: 'gender', label: '性别', width: 75, type: 'option', options: 'DICT:GENDER' },
     { prop: 'phone', label: '电话', width: 130 },
     { prop: 'deptId', label: '所属部门', width: 130, type: 'lookup', lookup: 'depts' },
-    { prop: 'supervisorId', label: '上级审核人', width: 130, type: 'lookup', lookup: 'reimburseSupervisors' },
     { prop: 'post', label: '岗位', width: 120 },
+    { prop: 'salaryType', label: '工资构成', width: 110, type: 'option', options: [{ value: 1, label: '底薪+绩效' }, { value: 2, label: '计件工' }] },
+    { prop: 'salary', label: '工资', width: 100, type: 'money' },
+    { prop: 'hireDate', label: '入职日期', width: 110 },
+    { prop: 'leaveDate', label: '离职日期', width: 110 },
     { prop: 'roleNames', label: '关联角色', minWidth: 160, type: 'compute', compute: 'staffRoleNames' },
     statusColumn
   ],
@@ -570,7 +575,7 @@ const descriptionOverrides = {
 
 const lookupKeys = {
   depts: ['depts', 'staffs', 'staffDepts'],
-  staffs: ['depts', 'reimburseSupervisors', 'roles', 'staffRoles', 'staffDepts'],
+  staffs: ['depts', 'roles', 'staffRoles', 'staffDepts'],
   roles: ['pages', 'permissions', 'staffRoles'],
   pages: ['pages'],
   'staff-depts': ['staffs', 'depts'],
@@ -635,12 +640,13 @@ export const workspaceDefinitions = {
   },
   finance: {
     title: '财务管理',
-    description: '统一维护报账、应收应付、资金流水、收付款计划和发票',
+    description: '统一维护报账、应收应付、工资单、资金流水、收付款计划和发票',
     tabs: [
       { key: 'finance-settles', label: '结算管理', icon: 'Tickets' },
       { key: 'finance-receivables', label: '应收管理', icon: 'CreditCard' },
       { key: 'finance-payables', label: '应付管理', icon: 'Document' },
       { key: 'finance-reimbursements', label: '报账管理', icon: 'Tickets' },
+      { key: 'finance-wage-bills', label: '工资单', icon: 'Document' },
       { key: 'finance-flows', label: '资金流水', icon: 'CreditCard' },
       { key: 'finance-plans', label: '收付款计划', icon: 'Document' },
       { key: 'finance-invoices', label: '发票管理', icon: 'Files' }

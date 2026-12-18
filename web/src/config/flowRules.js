@@ -78,7 +78,7 @@ export const FLOWS = {
   // 采购订单：待审(1) → 已审(2) → 部分到货(3) → 已到货(4) → 已入库(5)；取消(6)
   PURCHASE: {
     enumKey: 'PURCHASE_STATUS',
-    tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'warning', 5: 'success', 6: 'info' },
+    tag: { 10: 'info', 15: 'danger', 20: 'primary', 30: 'warning', 40: 'warning', 50: 'success', 90: 'info' },
     actions: []
   }
 }

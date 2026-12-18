@@ -39,7 +39,6 @@
           <el-form-item label="采购日期" prop="poDate"><el-date-picker v-model="form.poDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
           <el-form-item label="预计到货"><el-date-picker v-model="form.expectArriveDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
           <el-form-item label="汇总入库单号"><el-input v-model="form.stockInNo" disabled placeholder="入库后由仓储回写" /></el-form-item>
-          <el-form-item label="币种"><el-input v-model="form.currency" disabled /></el-form-item>
         </div>
       </section>
 
@@ -48,7 +47,11 @@
         <div class="grid3">
           <el-form-item label="采购数量"><el-input-number v-model="form.qtyTotal" :min="0" :precision="2" disabled style="width:100%" /></el-form-item>
           <el-form-item label="采购金额"><el-input-number v-model="form.amount" :min="0" :precision="2" disabled style="width:100%" /></el-form-item>
-          <el-form-item label="税率(%)"><el-input-number v-model="taxRatePercent" :min="0" :max="100" :precision="2" style="width:100%" /></el-form-item>
+          <el-form-item label="税率(%)">
+            <el-select v-model="taxRatePercent" filterable allow-create default-first-option placeholder="请选择税率" style="width:100%">
+              <el-option v-for="rate in taxRatePercentOptions" :key="rate" :label="rate + '%'" :value="rate" />
+            </el-select>
+          </el-form-item>
           <el-form-item label="价税合计"><el-input-number v-model="form.amountTax" :min="0" :precision="2" disabled style="width:100%" /></el-form-item>
           <el-form-item label="已到货数量"><div class="picker-field"><el-input-number v-model="form.qtyReceived" :min="0" :precision="2" disabled style="width:100%" /><span class="progress-tip">{{ receivedProgress }}</span></div></el-form-item>
           <el-form-item label="采购状态"><el-select v-model="form.status" disabled style="width:100%"><el-option v-for="item in purchaseStatusOptions" :key="item.value" :label="item.label" :value="item.value" /></el-select></el-form-item>
@@ -106,10 +109,10 @@
         <el-form-item label="颜色"><el-input v-model="itemForm.color" disabled /></el-form-item>
         <el-form-item label="单位"><el-input v-model="itemForm.unit" disabled /></el-form-item>
         <el-form-item label="部位"><el-input v-model="itemForm.part" placeholder="整件/前片/后片/领/袖/口袋" /></el-form-item>
-        <el-form-item label="数量" required><el-input-number v-model="itemForm.qty" :min="0.01" :precision="2" style="width:100%" @change="syncItemAmount" /></el-form-item>
-        <el-form-item label="单价"><el-input-number v-model="itemForm.price" :min="0" :precision="4" style="width:100%" @change="syncItemAmount" /></el-form-item>
-        <el-form-item label="金额"><el-input-number v-model="itemForm.amount" :min="0" :precision="2" disabled style="width:100%" /></el-form-item>
-        <el-form-item label="行税率(%)"><el-input-number v-model="itemTaxRatePercent" :min="0" :max="100" :precision="2" style="width:100%" /></el-form-item>
+        <el-form-item label="数量" required><el-input-number v-model="itemForm.qty" :min="0.01" :precision="2" :controls="false" placeholder="请输入数量" style="width:100%" @change="syncItemAmount" /></el-form-item>
+        <el-form-item label="单价"><el-input-number v-model="itemForm.price" :min="0" :precision="4" :controls="false" placeholder="请输入单价" style="width:100%" @change="syncItemAmount" /></el-form-item>
+        <el-form-item label="金额"><el-input-number v-model="itemForm.amount" :min="0" :precision="2" :controls="false" disabled style="width:100%" /></el-form-item>
+        <el-form-item label="行税率(%)"><el-input :model-value="percent(form.taxRate)" disabled /></el-form-item>
         <el-form-item label="行交期"><el-date-picker v-model="itemForm.arriveDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item>
         <el-form-item label="已到货"><el-input-number v-model="itemForm.qtyReceived" :min="0" :precision="2" disabled style="width:100%" /></el-form-item>
         <el-form-item label="批次/缸号"><el-input v-model="itemForm.batchNo" disabled placeholder="到货入库后回写" /></el-form-item>
@@ -158,7 +161,7 @@ const today = () => new Date().toLocaleDateString('sv-SE')
 const form = reactive({
   poNo: '', supplierId: null, sourceType: 1, orderId: null, prodPlanId: null,
   deptId: null, buyerId: null, poType: 1, poDate: today(), expectArriveDate: null,
-  qtyTotal: 0, amount: 0, taxRate: 0.13, amountTax: 0, qtyReceived: 0, status: 1,
+  qtyTotal: 0, amount: 0, taxRate: 0.13, amountTax: 0, qtyReceived: 0, status: 10,
   stockInNo: '', currency: 'CNY', auditBy: null, auditTime: null, remark: ''
 })
 const rules = {
@@ -171,7 +174,7 @@ const purchaseTypeOptions = computed(() => {
 })
 const purchaseStatusOptions = computed(() => {
   const rows = enumOptions('PURCHASE_STATUS')
-  return rows.length ? rows : [{ value: 1, label: '待审' }, { value: 2, label: '已审' }, { value: 3, label: '部分到货' }, { value: 4, label: '已到货' }, { value: 5, label: '已入库' }, { value: 6, label: '取消' }]
+  return rows.length ? rows : [{ value: 10, label: '待评审' }, { value: 15, label: '待重新评审' }, { value: 20, label: '评审通过' }, { value: 30, label: '部分到货' }, { value: 40, label: '已到货' }, { value: 50, label: '已入库' }, { value: 90, label: '已关闭' }]
 })
 const purchaseSourceOptions = computed(() => {
   const rows = enumOptions('PURCHASE_SOURCE_TYPE')
@@ -179,6 +182,8 @@ const purchaseSourceOptions = computed(() => {
 })
 const planNodeOptions = computed(() => dictOptions('FIN_PLAN_NODE'))
 const planStatusOptions = computed(() => enumOptions('FIN_PLAN_STATUS'))
+// 税率下拉：常用增值税率，允许手工输入其他税率。
+const taxRatePercentOptions = [0, 1, 3, 5, 6, 9, 13]
 const taxRatePercent = computed({
   get: () => Number(((form.taxRate ?? 0.13) * 100).toFixed(2)),
   set: value => {
@@ -359,7 +364,8 @@ function applyMaterialToItem(material) {
   itemForm.color = material.color || ''
   itemForm.unit = material.unit || '米'
   itemForm.price = Number(material.stdPrice || 0)
-  itemForm.taxRate = Number(material.taxRate ?? form.taxRate ?? 0.13)
+  // 行税率跟随采购主单税率，不再带出物料自身税率。
+  itemForm.taxRate = form.taxRate ?? 0.13
   syncItemAmount()
 }
 
@@ -368,16 +374,18 @@ function openItemCreate() {
   Object.keys(itemForm).forEach(key => delete itemForm[key])
   Object.assign(itemForm, {
     _key: 'item-' + seq++, materialId: null, materialCode: '', materialName: '', spec: '', color: '',
-    part: '整件', unit: '米', qty: 0, price: 0, amount: 0, taxRate: form.taxRate ?? 0.13,
+    // 数量、单价不预置默认值，避免误提交 0.01 等占位数据。
+    part: '整件', unit: '米', qty: null, price: null, amount: 0, taxRate: form.taxRate ?? 0.13,
     qtyReceived: 0, arriveDate: '', batchNo: '', remark: ''
   })
   itemDialog.value = true
 }
 
+// 编辑明细时行税率仍跟随采购主单税率。
 function openItemEdit(row) {
   itemEditingKey.value = row._key
   Object.keys(itemForm).forEach(key => delete itemForm[key])
-  Object.assign(itemForm, row)
+  Object.assign(itemForm, row, { taxRate: form.taxRate ?? 0.13 })
   itemDialog.value = true
 }
 
@@ -394,6 +402,8 @@ function syncDraftTotals() {
 function saveDraftItem() {
   if (!itemForm.materialId) return ElMessage.warning('请选择物料')
   if (Number(itemForm.qty || 0) <= 0) return ElMessage.warning('采购数量必须大于0')
+  // 保存时行税率统一取采购主单税率。
+  itemForm.taxRate = form.taxRate ?? 0.13
   syncItemAmount()
   const copy = JSON.parse(JSON.stringify(itemForm))
   const index = draftItems.value.findIndex(item => item._key === itemEditingKey.value)

@@ -3,6 +3,19 @@ const commonColumns = [
   { prop: 'updatedAt', label: '更新时间', width: 170 }
 ]
 
+// 身份证号：15 位或 18 位（末位可为 X）
+const ID_CARD_PATTERN = '^(?:[1-9]\\d{5}(?:18|19|20)\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])\\d{3}[\\dXx]|\\d{15})$'
+// 工资构成选项：底薪+绩效可填写工资，计件工按报工计件核算
+const SALARY_TYPE_OPTIONS = [
+  { value: 1, label: '底薪+绩效' },
+  { value: 2, label: '计件工' }
+]
+// 默认日期（yyyy-MM-dd），用于入职日期等默认当天字段
+function todayText() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export const crudConfigs = [
   {    key: 'depts', path: '/ct/depts', title: '部门管理', group: '组织权限',
     api: '/ct/depts', keywordField: 'deptName', description: '操作 t_ct_dept，维护部门编码、层级和负责人',
@@ -28,26 +41,35 @@ export const crudConfigs = [
   },
   {    key: 'staffs', path: '/ct/staffs', title: '人员管理', group: '组织权限',
     api: '/ct/staffs', keywordField: 'staffName', description: '操作 t_ct_staff，维护工号、岗位和部门',
-    rowActions: [{ key: 'roles', text: '角色', btn: 'warning' }], operationWidth: 190,
+    rowActions: [
+      { key: 'roles', text: '角色', btn: 'warning', adminOnly: true },
+      { key: 'resign', text: '离职', btn: 'danger', visible: row => [1, 2].includes(Number(row.status)) }
+    ], operationWidth: 250,
     columns: [
       { prop: 'staffCode', label: '工号', width: 110 }, { prop: 'staffName', label: '姓名', width: 110 },
       { prop: 'loginName', label: '登录名', width: 120 }, { prop: 'gender', label: '性别', width: 80, type: 'option', options: 'DICT:GENDER' },
       { prop: 'phone', label: '电话', width: 140 }, { prop: 'deptId', label: '部门ID', width: 90 },
-      { prop: 'supervisorId', label: '上级审核人ID', width: 110 },
-      { prop: 'post', label: '岗位', width: 120 }, ...commonColumns
+      { prop: 'post', label: '岗位', width: 120 },
+      { prop: 'salaryType', label: '工资构成', width: 110, type: 'option', options: SALARY_TYPE_OPTIONS },
+      { prop: 'salary', label: '工资', width: 100, type: 'money' },
+      { prop: 'hireDate', label: '入职日期', width: 110 }, { prop: 'leaveDate', label: '离职日期', width: 110 },
+      ...commonColumns
     ],
     fields: [
       { prop: 'staffCode', label: '工号', type: 'input', required: true },
       { prop: 'staffName', label: '姓名', type: 'input', required: true },
+      { prop: 'idCard', label: '身份证号', type: 'input', pattern: ID_CARD_PATTERN, patternMessage: '身份证号格式不正确（应为15位或18位）' },
       { prop: 'loginName', label: '登录名', type: 'input' },
       { prop: 'gender', label: '性别', type: 'select', options: 'DICT:GENDER' },
       { prop: 'phone', label: '电话', type: 'input' },
-      { prop: 'deptId', label: '部门ID', type: 'number' },
-      { prop: 'supervisorId', label: '上级审核人', type: 'lookup', lookup: 'reimburseSupervisors' },
+      { prop: 'deptIds', label: '所属部门', type: 'lookup', lookup: 'depts', multiple: true },
+      { prop: 'roleIds', label: '角色', type: 'lookup', lookup: 'roles', multiple: true, adminOnly: true },
       { prop: 'post', label: '岗位', type: 'input' },
+      { prop: 'salaryType', label: '工资构成', type: 'select', options: SALARY_TYPE_OPTIONS, default: 1 },
+      { prop: 'salary', label: '工资', type: 'number', precision: 2, enabledWhen: form => Number(form.salaryType) === 1 },
       { prop: 'status', label: '状态', type: 'select', options: 'ENUM:STAFF_STATUS', default: 1 },
-      { prop: 'hireDate', label: '入职日期', type: 'input' },
-      { prop: 'leaveDate', label: '离职日期', type: 'input' },
+      { prop: 'hireDate', label: '入职日期', type: 'date', default: todayText, disabled: true },
+      { prop: 'leaveDate', label: '离职日期', type: 'date' },
       { prop: 'remark', label: '备注', type: 'textarea' }
     ]
   },
@@ -154,8 +176,13 @@ export const crudConfigs = [
     ]
   },
   {    key: 'commons', path: '/sys/commons', title: '公共信息', group: '基础资料',
-    api: '/sys/commons', keywordField: 'dictName', description: '操作 t_sys_common，维护颜色、尺码和面料字典',
+    api: '/sys/commons', keywordField: 'dictName', hideKeywordSearch: true, description: '操作 t_sys_common，维护颜色、尺码和面料字典',
     reloadOptionsOnMount: true,
+    filters: [
+      { prop: 'dictType', label: '字典类型', type: 'input', placeholder: '请输入字典类型' },
+      { prop: 'dictCode', label: '字典编码', type: 'input', placeholder: '请输入字典编码' },
+      { prop: 'dictName', label: '字典名称', type: 'input', placeholder: '请输入字典名称' }
+    ],
     columns: [
       { prop: 'dictType', label: '字典类型', width: 120 }, { prop: 'dictCode', label: '字典编码', width: 120 },
       { prop: 'dictName', label: '字典名称', width: 150 }, { prop: 'extValue', label: '扩展值', width: 150 },

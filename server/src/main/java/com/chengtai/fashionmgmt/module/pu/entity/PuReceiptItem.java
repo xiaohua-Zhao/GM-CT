@@ -1,6 +1,7 @@
 package com.chengtai.fashionmgmt.module.pu.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.chengtai.fashionmgmt.common.LogicEntity;
@@ -27,4 +28,16 @@ public class PuReceiptItem extends LogicEntity {
     private BigDecimal amount;
     private String batchNo;
     private String remark;
+
+    /** 物料信息（列表查询 JOIN 带出，不落库）。 */
+    @TableField(exist = false)
+    private String materialCode;
+    @TableField(exist = false)
+    private String materialName;
+    @TableField(exist = false)
+    private String spec;
+    @TableField(exist = false)
+    private String color;
+    @TableField(exist = false)
+    private String unit;
 }

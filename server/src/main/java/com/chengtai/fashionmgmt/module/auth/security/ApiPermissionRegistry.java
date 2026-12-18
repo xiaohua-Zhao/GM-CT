@@ -76,6 +76,7 @@ public class ApiPermissionRegistry {
         if (uri.startsWith("/api/fin/flows")) return "/finance?tab=finance-flows";
         if (uri.startsWith("/api/fin/plans")) return "/finance?tab=finance-plans";
         if (uri.startsWith("/api/fin/invoices")) return "/finance?tab=finance-invoices";
+        if (uri.startsWith("/api/wg/finance-wages")) return "/finance?tab=finance-wage-bills";
         if (uri.startsWith("/api/wg/reports/entry-context") || uri.startsWith("/api/wg/reports/batch")) {
             return "/wage?tab=wage-report-entry";
         }

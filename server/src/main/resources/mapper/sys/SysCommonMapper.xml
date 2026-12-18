@@ -54,7 +54,18 @@
         FROM ct_gm.t_sys_common c
         WHERE c.is_del = 0
         <if test="keyword != null and keyword != ''">
-            AND c.${keywordColumn} LIKE CONCAT('%', #{keyword}, '%')
+            AND (c.dict_type LIKE CONCAT('%', #{keyword}, '%')
+                 OR c.dict_code LIKE CONCAT('%', #{keyword}, '%')
+                 OR c.dict_name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        <if test="dictType != null and dictType != ''">
+            AND c.dict_type LIKE CONCAT('%', #{dictType}, '%')
+        </if>
+        <if test="dictCode != null and dictCode != ''">
+            AND c.dict_code LIKE CONCAT('%', #{dictCode}, '%')
+        </if>
+        <if test="dictName != null and dictName != ''">
+            AND c.dict_name LIKE CONCAT('%', #{dictName}, '%')
         </if>
         ORDER BY c.dict_type ASC, c.sort_no ASC, c.dict_id ASC
     </select>

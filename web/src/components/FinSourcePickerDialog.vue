@@ -17,14 +17,15 @@
           v-for="row in records"
           :key="row.id"
           class="picker-card"
-          :class="{ 'is-used': !!row.ledgerNo, 'is-active': selectedId === row.id }"
+          :class="{ 'has-ledger': Number(row.ledgerCount) > 0, 'is-active': selectedId === row.id }"
           @click="choose(row)"
         >
           <div class="card-head">
             <span class="card-no">{{ row.sourceNo }}</span>
             <div class="card-tags">
-              <el-tag v-if="row.ledgerNo" size="small" type="info">已生成{{ ledgerLabel }}</el-tag>
-              <el-tag v-else size="small" type="success">{{ statusText(row.status) }}</el-tag>
+              <el-tag size="small" :type="Number(row.ledgerCount) > 0 ? 'info' : 'success'">
+                {{ Number(row.ledgerCount) > 0 ? '已有 ' + row.ledgerCount + ' 笔' + ledgerLabel : statusText(row.status) }}
+              </el-tag>
             </div>
           </div>
           <div class="card-line">
@@ -39,7 +40,9 @@
             <span class="line-label">日期</span>
             <span class="line-value">{{ row.bizDate || '—' }} · {{ typeText(row.bizType) }}</span>
           </div>
-          <div v-if="row.ledgerNo" class="card-used-tip">已生成{{ ledgerLabel }} {{ row.ledgerNo }}，不能重复新增</div>
+          <div v-if="Number(row.ledgerCount) > 0" class="card-used-tip">
+            最近一笔 {{ ledgerNoText(row) }}，同一{{ sourceLabel }}可继续新增多笔{{ ledgerLabel }}
+          </div>
         </div>
       </div>
     </div>
@@ -143,13 +146,13 @@ function onPageChange(page) {
   current.value = page
   load()
 }
+// 同一订单/采购单允许多笔应收/应付，已有记录的单据仍可选择
 function choose(row) {
-  if (row.ledgerNo) {
-    ElMessage.warning('该' + sourceLabel.value + '已生成' + ledgerLabel.value + ' ' + row.ledgerNo + '，请勿重复新增')
-    return
-  }
   emit('select', row)
   visible.value = false
+}
+function ledgerNoText(row) {
+  return row.ledgerNo || '—'
 }
 
 watch(() => props.modelValue, open => {
@@ -167,8 +170,7 @@ watch(() => props.modelValue, open => {
 .picker-card{border:1px solid #dcdfe6;border-radius:6px;padding:10px 12px;cursor:pointer;background:#fff;transition:border-color .15s,box-shadow .15s}
 .picker-card:hover{border-color:#409eff;box-shadow:0 2px 8px rgba(64,158,255,.15)}
 .picker-card.is-active{border-color:#409eff;background:#f2f8ff}
-.picker-card.is-used{background:#f7f8fa;border-style:dashed;cursor:not-allowed}
-.picker-card.is-used:hover{border-color:#c0c4cc;box-shadow:none}
+.picker-card.has-ledger{background:#fafbfc}
 .card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .card-no{font-weight:600;font-size:14px;color:#1f2d3d}
 .card-line{display:flex;gap:6px;font-size:12px;line-height:22px;color:#52657c}

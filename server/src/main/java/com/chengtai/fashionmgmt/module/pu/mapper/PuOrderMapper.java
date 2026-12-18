@@ -17,6 +17,14 @@ public interface PuOrderMapper extends BaseMapper<PuOrder> {
      */
     int updateBusiness(@Param("entity") PuOrder entity);
     /**
+     * 评审流程回写：状态、评审方式、指定评审人、提交时间、评审人、评审时间、未通过原因。
+     */
+    int updateReview(@Param("entity") PuOrder entity);
+    /**
+     * 到货流程回写：累计到货数量、状态、最近入库单号、到货完成方式与时间。
+     */
+    int updateArrive(@Param("entity") PuOrder entity);
+    /**
      * 检查采购单号是否重复，可排除当前记录自身。
      */
     int countByPoNo(@Param("poNo") String poNo, @Param("excludeId") Long excludeId);

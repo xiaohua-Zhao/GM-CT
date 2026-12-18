@@ -79,6 +79,10 @@
             <when test="withLedgerFields">f.flow_category,</when>
             <otherwise>NULL AS flow_category,</otherwise>
         </choose>
+        <choose>
+            <when test="withLedgerFields">f.node_type,</when>
+            <otherwise>NULL AS node_type,</otherwise>
+        </choose>
         f.partner_type,
         f.partner_id,
         f.partner_name,
@@ -112,6 +116,10 @@
         </choose>
         f.status,
         f.remark,
+        <choose>
+            <when test="withLedgerFields">f.description,</when>
+            <otherwise>NULL AS description,</otherwise>
+        </choose>
         f.created_at,
         f.updated_at,
         f.created_by,
@@ -254,14 +262,15 @@
         WHERE TABLE_SCHEMA = 'ct_gm'
           AND TABLE_NAME = 't_fin_flow'
           AND COLUMN_NAME IN ('flow_category','tax_rate','tax_amount','salesman_id','salesman_name',
-                              'contact_name','contact_phone','bank_name','bank_account')
+                              'contact_name','contact_phone','bank_name','bank_account',
+                              'node_type','description')
     </select>
 
     <!-- 自动生成应收应付时写入流水；扩展列不存在时自动走旧字段。 -->
     <insert id="insertLedgerFlow" useGeneratedKeys="true" keyProperty="flow.id">
         INSERT INTO ct_gm.t_fin_flow (
             dept_id, flow_no, business_key, flow_type,
-            <if test="withLedgerFields">flow_category,</if>
+            <if test="withLedgerFields">flow_category, node_type,</if>
             partner_type, partner_id, partner_name,
             <if test="withLedgerFields">contact_name, contact_phone, bank_name, bank_account,</if>
             source_type, source_id, source_no,
@@ -271,9 +280,10 @@
             account_id, pay_method, invoice_no, operator_id,
             <if test="withLedgerFields">salesman_id, salesman_name,</if>
             invoiced_amount, credit_days, status, remark
+            <if test="withLedgerFields">, description</if>
         ) VALUES (
             #{flow.deptId}, #{flow.flowNo}, #{flow.businessKey}, #{flow.flowType},
-            <if test="withLedgerFields">#{flow.flowCategory},</if>
+            <if test="withLedgerFields">#{flow.flowCategory}, #{flow.nodeType},</if>
             #{flow.partnerType}, #{flow.partnerId}, #{flow.partnerName},
             <if test="withLedgerFields">#{flow.contactName}, #{flow.contactPhone}, #{flow.bankName}, #{flow.bankAccount},</if>
             #{flow.sourceType},
@@ -284,6 +294,7 @@
             #{flow.operatorId},
             <if test="withLedgerFields">#{flow.salesmanId}, #{flow.salesmanName},</if>
             #{flow.invoicedAmount}, #{flow.creditDays}, #{flow.status}, #{flow.remark}
+            <if test="withLedgerFields">, #{flow.description}</if>
         )
     </insert>
 </mapper>

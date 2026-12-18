@@ -2,15 +2,22 @@ package com.chengtai.fashionmgmt.module.ct.controller;
 
 import com.chengtai.fashionmgmt.common.CodeAwareCrudController;
 import com.chengtai.fashionmgmt.common.BaseService;
+import com.chengtai.fashionmgmt.common.Result;
 import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
 import com.chengtai.fashionmgmt.module.ct.service.CtStaffService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 人员管理接口，调用链：Controller -> Service -> Mapper -> t_ct_staff。 */
 @Tag(name = "人员管理")
+@Slf4j
 @RestController
 @RequestMapping("/api/ct/staffs")
 @RequiredArgsConstructor
@@ -46,6 +53,23 @@ public class CtStaffController extends CodeAwareCrudController<CtStaff> {
      */
     @Override
     protected String keywordField() { return "staff_name"; }
+
+    /** 姓名转拼音预览：新增员工时用于默认填充登录名。 */
+    @GetMapping("/pinyin")
+    public Result<String> pinyin(@RequestParam(required = false) String name) {
+        log.info("[CONTROLLER][人员管理][PINYIN][IN] name={}", name);
+        return Result.success(service.previewPinyin(name));
+    }
+
+    /** 办理离职：状态改为离职、离职日期默认当天，并冻结部门、角色及直授权限关系。 */
+    @PostMapping("/{id}/resign")
+    public Result<CtStaff> resign(@PathVariable Long id) {
+        log.info("[CONTROLLER][人员管理][RESIGN][IN] id={}", id);
+        CtStaff result = service.resign(id);
+        log.info("[CONTROLLER][人员管理][RESIGN][OUT] id={} status={} leaveDate={}",
+                id, result.getStatus(), result.getLeaveDate());
+        return Result.success("已办理离职，相关权限已冻结", result);
+    }
 
     /**
      * 返回“员工”模块名称，用于接口日志、Swagger 描述和错误提示。

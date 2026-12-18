@@ -30,3 +30,21 @@ export const updatePurchasePlan = (id, data) => http.put('/fin/plans/' + id, dat
 export const deletePurchasePlan = id => http.delete('/fin/plans/' + id)
 // 查询指定采购订单关联的发票。
 export const getPurchaseInvoices = poId => http.get('/fin/invoices/by-purchase/' + poId)
+// 评审流程 A：提交评审并指定评审人。
+export const submitPurchaseReview = (id, reviewerId) => http.post('/pu/orders/' + id + '/submit-review', { reviewerId })
+// 评审流程 B：本人直接评审通过。
+export const selfApprovePurchase = id => http.post('/pu/orders/' + id + '/self-approve')
+// 评审人评审：result 1 通过 / 2 不通过（不通过必填原因）。
+export const reviewPurchaseOrder = (id, data) => http.post('/pu/orders/' + id + '/review', data)
+// 撤回已提交的评审。
+export const withdrawPurchaseReview = id => http.post('/pu/orders/' + id + '/withdraw-review')
+// 关闭采购单（仅评审阶段且无到货记录）。
+export const closePurchaseOrder = id => http.post('/pu/orders/' + id + '/close')
+// 确认到货完成（部分到货且无待入库确认到货单时）。
+export const finishPurchaseArrival = id => http.post('/pu/orders/' + id + '/arrive-finish')
+// 按采购单查询到货记录。
+export const getPurchaseReceiptsByPo = poId => http.get('/pu/receipts/by-po/' + poId)
+// 到货登记：生成到货记录 + 待确认入库单。
+export const createPurchaseArrival = data => http.post('/pu/receipts', data)
+// 确认入库。
+export const confirmPurchaseReceipt = id => http.post('/pu/receipts/' + id + '/confirm')

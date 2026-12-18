@@ -27,11 +27,17 @@
         ri.is_del
     </sql>
 
-    <!-- 用途：按到货单 ID 取全部未删除明细（整单取数，须等值匹配），按明细主键升序。 -->
+    <!-- 用途：按到货单 ID 取全部未删除明细（整单取数，须等值匹配），JOIN 物料带出编码/名称/规格/颜色/单位。 -->
     <select id="listByReceiptId" resultType="com.chengtai.fashionmgmt.module.pu.entity.PuReceiptItem">
         SELECT
-        <include refid="ReceiptItemColumns"/>
+        <include refid="ReceiptItemColumns"/>,
+        m.mat_code AS materialCode,
+        m.mat_name AS materialName,
+        m.spec AS spec,
+        m.color AS color,
+        m.unit AS unit
         FROM ct_gm.t_pu_receipt_item ri
+        LEFT JOIN ct_gm.t_sys_material m ON m.material_id = ri.material_id AND m.is_del = 0
         WHERE ri.is_del = 0
           AND ri.receipt_id = #{receiptId}
         ORDER BY ri.receipt_item_id ASC

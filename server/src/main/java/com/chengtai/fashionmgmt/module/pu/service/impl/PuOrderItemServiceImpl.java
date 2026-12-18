@@ -4,6 +4,7 @@ import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.pu.entity.PuOrder;
 import com.chengtai.fashionmgmt.module.pu.entity.PuOrderItem;
@@ -76,6 +77,9 @@ public class PuOrderItemServiceImpl extends AbstractBaseService<PuOrderItemMappe
             existing.setUnit(originalUnit);
         }
         normalize(existing, materialChanged);
+        if (BusinessValueUtils.zero(existing.getQtyReceived()).compareTo(existing.getQty()) > 0) {
+            throw new BusinessValidationException("采购数量不能小于已到货数量");
+        }
         existing.setQtyReceived(originalQtyReceived);
         existing.setBatchNo(originalBatchNo);
         validate(existing);
@@ -92,6 +96,10 @@ public class PuOrderItemServiceImpl extends AbstractBaseService<PuOrderItemMappe
     public boolean delete(Long id) {
         PuOrderItem existing = mapper.selectById(id);
         if (existing == null) throw new BusinessValidationException("采购明细不存在");
+        PuOrder order = orderMapper.selectById(existing.getPoId());
+        if (order != null && !reviewStageEditable(order)) {
+            throw new BusinessValidationException("当前采购单状态不允许删除采购明细");
+        }
         if (BusinessValueUtils.zero(existing.getQtyReceived()).signum() > 0) {
             throw new BusinessValidationException("已有到货记录的采购明细不能删除");
         }
@@ -142,9 +150,18 @@ public class PuOrderItemServiceImpl extends AbstractBaseService<PuOrderItemMappe
         if (entity.getPoId() == null) throw new BusinessValidationException("采购单ID不能为空");
         PuOrder order = orderMapper.selectById(entity.getPoId());
         if (order == null) throw new BusinessValidationException("采购订单不存在");
+        if (!reviewStageEditable(order)) throw new BusinessValidationException("当前采购单状态不允许修改采购明细");
         if (entity.getMaterialId() == null) throw new BusinessValidationException("请选择物料");
         if (entity.getQty().signum() <= 0) throw new BusinessValidationException("采购数量必须大于0");
         if (entity.getPrice().signum() < 0) throw new BusinessValidationException("采购单价不能小于0");
+    }
+
+    /** 只有待评审(10)、待重新评审(15)、评审通过(20) 三种状态允许维护采购明细。 */
+    private boolean reviewStageEditable(PuOrder order) {
+        int status = order.getStatus() == null ? 0 : order.getStatus();
+        return status == BizEnums.PurchaseStatus.WAIT_AUDIT.getCode()
+                || status == BizEnums.PurchaseStatus.RE_AUDIT.getCode()
+                || status == BizEnums.PurchaseStatus.AUDITED.getCode();
     }
 
     /**

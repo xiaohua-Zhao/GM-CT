@@ -7,6 +7,7 @@ import com.chengtai.fashionmgmt.module.fin.dto.FinFlowQuery;
 import com.chengtai.fashionmgmt.module.fin.dto.FinLedgerCreateRequest;
 import com.chengtai.fashionmgmt.module.fin.dto.FinFlowSummary;
 import com.chengtai.fashionmgmt.module.fin.dto.FinSettleActionRequest;
+import com.chengtai.fashionmgmt.module.fin.dto.FinSettleOption;
 import com.chengtai.fashionmgmt.module.fin.dto.FinSourceOption;
 import com.chengtai.fashionmgmt.module.fin.entity.FinFlow;
 import com.chengtai.fashionmgmt.module.fin.service.FinFlowService;
@@ -21,6 +22,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /** 财务应收、应付列表接口。 */
 @Tag(name = "应收应付")
@@ -70,6 +73,21 @@ public class FinLedgerController {
         log.info("[CONTROLLER][{}][SUMMARY][IN] query={}", label, query);
         FinFlowSummary result = service.summarizeLedger(query);
         log.info("[CONTROLLER][{}][SUMMARY][OUT] result={}", label, result);
+        return Result.success(result);
+    }
+
+    /**
+     * 新增应收/应付弹窗选择结算单：type=1 查客户结算单（应收），type=2 查供应商/委外结算单（应付）。
+     * partnerId 限定同一往来对象，keyword 按结算单号/往来对象名称模糊查询。
+     */
+    @GetMapping("/ledger-settlements")
+    public Result<List<FinSettleOption>> ledgerSettlements(
+            @RequestParam(defaultValue = "1") int type,
+            @RequestParam(required = false) Long partnerId,
+            @RequestParam(required = false) String keyword) {
+        log.info("[CONTROLLER][关联结算单][LIST][IN] type={} partnerId={} keyword={}", type, partnerId, keyword);
+        List<FinSettleOption> result = service.listLedgerSettlements(type, partnerId, keyword);
+        log.info("[CONTROLLER][关联结算单][LIST][OUT] count={}", result.size());
         return Result.success(result);
     }
 
