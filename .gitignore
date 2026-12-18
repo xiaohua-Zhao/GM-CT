@@ -25,6 +25,7 @@ attachments/
 # Frontend
 node_modules/
 dist/
+dist-verify*/
 .vite/
 npm-debug.log*
 pnpm-debug.log*
