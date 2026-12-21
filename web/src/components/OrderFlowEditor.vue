@@ -100,6 +100,7 @@
             </template>
           </el-table-column>
           <el-table-column label="款式" min-width="200">
+            <template #header><span class="required-mark">*</span>款式</template>
             <template #default="{ row }">
               <el-input v-if="itemEditable" :model-value="styleText(row.styleId)" readonly placeholder="点击选择款式" @click="openStylePicker(row)">
                 <template #append><el-button @click.stop="openStylePicker(row)">选择</el-button></template>
@@ -107,16 +108,17 @@
               <span v-else>{{ styleText(row.styleId) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="款号" width="120"><template #default="{ row }"><el-input v-model="row.styleCode" readonly /></template></el-table-column>
+          <el-table-column label="款号" width="120"><template #header><span class="required-mark">*</span>款号</template><template #default="{ row }"><el-input v-model="row.styleCode" readonly /></template></el-table-column>
           <el-table-column label="颜色" width="110">
             <template #default="{ row }"><el-select v-model="row.color" filterable allow-create clearable :disabled="!itemEditable" style="width:100%"><el-option v-for="item in colorOptions" :key="item.dictCode" :label="item.dictName" :value="item.dictName" /></el-select></template>
           </el-table-column>
-          <el-table-column label="尺码" width="100">
-            <template #default="{ row }"><el-select v-model="row.size" filterable allow-create clearable :disabled="!itemEditable" style="width:100%"><el-option v-for="item in sizeOptions" :key="item.dictCode" :label="item.dictName" :value="item.dictName" /></el-select></template>
+          <el-table-column label="尺码" width="110">
+            <template #header><span class="required-mark">*</span>尺码</template>
+            <template #default="{ row }"><el-select v-model="row.size" filterable allow-create clearable :disabled="!itemEditable" placeholder="请选择尺码" style="width:100%"><el-option v-for="item in sizeOptions" :key="item.dictCode" :label="item.dictName" :value="item.dictName" /></el-select></template>
           </el-table-column>
-          <el-table-column label="数量" width="125"><template #default="{ row }"><el-input v-model="row.qty" inputmode="decimal" :disabled="!itemEditable" @input="syncItemAmount(row)" @blur="normalizeItemNumber(row, 'qty')" /></template></el-table-column>
-          <el-table-column label="单价" width="130"><template #default="{ row }"><el-input v-model="row.unitPrice" inputmode="decimal" :disabled="!itemEditable" @input="syncItemAmount(row)" @blur="normalizeItemNumber(row, 'unitPrice')" /></template></el-table-column>
-          <el-table-column label="金额" width="115"><template #default="{ row }">{{ moneyOrBlank(row.amount) }}</template></el-table-column>
+          <el-table-column label="数量" width="125"><template #header><span class="required-mark">*</span>数量</template><template #default="{ row }"><el-input v-model="row.qty" inputmode="decimal" :disabled="!itemEditable" placeholder="必填" @input="syncItemAmount(row)" @blur="normalizeItemNumber(row, 'qty')" /></template></el-table-column>
+          <el-table-column label="单价" width="130"><template #header><span class="required-mark">*</span>单价</template><template #default="{ row }"><el-input v-model="row.unitPrice" inputmode="decimal" :disabled="!itemEditable" placeholder="必填" @input="syncItemAmount(row)" @blur="normalizeItemNumber(row, 'unitPrice')" /></template></el-table-column>
+          <el-table-column label="金额" width="115"><template #header><span class="required-mark">*</span>金额</template><template #default="{ row }">{{ moneyOrBlank(row.amount) }}</template></el-table-column>
           <el-table-column label="预计成本" width="130">
             <template #default="{ row }"><span class="plan-cost">{{ moneyOrBlank(itemPlanCost(row)) }}</span></template>
           </el-table-column>
@@ -147,8 +149,9 @@
         <el-table :data="plans" border stripe empty-text="暂无收款计划">
           <el-table-column prop="planNo" label="收款编码" width="155"><template #default="{ row }">{{ row.planNo || '保存后生成' }}</template></el-table-column>
           <el-table-column label="收款类型" width="130">
+            <template #header><span class="required-mark">*</span>收款类型</template>
             <template #default="{ row }">
-              <el-select v-model="row.nodeType" :disabled="!canManageReceiptPlans" style="width:100%">
+              <el-select v-model="row.nodeType" :disabled="!canManageReceiptPlans" placeholder="请选择收款类型" style="width:100%">
                 <el-option v-for="item in nodeTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
             </template>
@@ -159,8 +162,9 @@
             </template>
           </el-table-column>
           <el-table-column label="收款金额" width="135">
+            <template #header><span class="required-mark">*</span>收款金额</template>
             <template #default="{ row }">
-              <el-input v-model="row.planAmount" inputmode="decimal" :disabled="!canManageReceiptPlans" @blur="normalizePlanAmount(row)" />
+              <el-input v-model="row.planAmount" inputmode="decimal" placeholder="必填" :disabled="!canManageReceiptPlans" @blur="normalizePlanAmount(row)" />
             </template>
           </el-table-column>
           <el-table-column label="客户单位" width="120"><template #default="{ row }">{{ row.partnerCode || '—' }}</template></el-table-column>
@@ -606,7 +610,7 @@ function newRowClass({ row }) { return row?._isNew ? 'is-new-row' : '' }
 // 输入失焦后把数量、单价、税率规范为合法数字。
 function normalizeItemNumber(row, field) {
   const raw = row[field]
-  // 数量、单价留空（null/空串）时保持空白，不回填 0；保存时统一按 0 提交。
+  // 数量、单价留空（null/空串）时保持空白，不回填 0；保存前由 validateItemRow 拦截必填项。
   if (raw === null || raw === undefined || String(raw).trim() === '') {
     if (field === 'qty' || field === 'unitPrice') {
       row[field] = null
@@ -707,17 +711,38 @@ function openReceiptPlanCreate() {
   })
   receiptPlanVisible.value = true
 }
-// 收款计划金额输入完成后规范为数字，空值按 0 处理。
+// 收款金额输入完成后规范为两位小数；空值保持为空、非数字保留原样，交给保存校验提示必填/格式错误。
 function normalizePlanAmount(row) {
-  const value = Number(row.planAmount)
-  row.planAmount = Number.isFinite(value) && value >= 0 ? Number(value.toFixed(2)) : 0
+  const raw = row.planAmount
+  if (raw === null || raw === undefined || String(raw).trim() === '') { row.planAmount = ''; return }
+  const value = Number(String(raw).trim())
+  if (!Number.isFinite(value)) return
+  row.planAmount = Number(value.toFixed(2))
+}
+// 收款金额校验：必填、必须是数字、大于0且最多两位小数，返回错误文案（通过返回空串）。
+function receiptPlanAmountError(raw) {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return '请输入收款金额'
+  const text = String(raw).trim()
+  const value = Number(text)
+  if (!Number.isFinite(value)) return '收款金额格式不正确'
+  if (value <= 0) return '收款金额必须大于 0'
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return '收款金额最多保留两位小数'
+  return ''
+}
+// 收款计划行校验：收款类型、收款日期、收款金额必填。
+function validateReceiptPlanRow(row) {
+  if (!row?.nodeType) return '请选择收款类型'
+  if (!row?.planDate) return '请选择收款日期'
+  return receiptPlanAmountError(row?.planAmount)
 }
 // 收款计划区单独保存：保存当前列表里全部计划行，保存后自动重新加载最新数据。
 async function saveAllReceiptPlans() {
   if (!canManageReceiptPlans.value) return ElMessage.warning('当前订单状态不允许维护收款计划')
   if (!plans.value.length) return ElMessage.warning('暂无收款计划可保存')
-  const invalid = plans.value.find(row => !row.nodeType || !row.planDate || Number(row.planAmount || 0) <= 0)
-  if (invalid) return ElMessage.warning('请完整填写收款类型、收款日期和收款金额（金额须大于0）')
+  for (let index = 0; index < plans.value.length; index += 1) {
+    const errorText = validateReceiptPlanRow(plans.value[index])
+    if (errorText) return ElMessage.warning(`第 ${index + 1} 行收款计划：${errorText}`)
+  }
   plansSaving.value = true
   try {
     let failed = 0
@@ -731,7 +756,7 @@ async function saveAllReceiptPlans() {
         seqNo: Number(row.seqNo || 1),
         nodeType: Number(row.nodeType),
         planDate: row.planDate,
-        planAmount: Number(row.planAmount || 0),
+        planAmount: Number(String(row.planAmount).trim()),
         remark: row.remark || ''
       }
       try {
@@ -765,7 +790,8 @@ function openReceiptPlanEdit(row) {
 async function saveReceiptPlan() {
   if (!receiptPlanForm.nodeType) return ElMessage.warning('请选择收款类型')
   if (!receiptPlanForm.planDate) return ElMessage.warning('请选择收款日期')
-  if (Number(receiptPlanForm.planAmount || 0) <= 0) return ElMessage.warning('收款金额必须大于 0')
+  const amountError = receiptPlanAmountError(receiptPlanForm.planAmount)
+  if (amountError) return ElMessage.warning(amountError)
   receiptPlanSaving.value = true
   try {
     const payload = {
@@ -777,7 +803,7 @@ async function saveReceiptPlan() {
       seqNo: Number(receiptPlanForm.seqNo || 1),
       nodeType: Number(receiptPlanForm.nodeType),
       planDate: receiptPlanForm.planDate,
-      planAmount: Number(receiptPlanForm.planAmount || 0),
+      planAmount: Number(String(receiptPlanForm.planAmount).trim()),
       remark: receiptPlanForm.remark || ''
     }
     const response = receiptPlanEditingId.value
@@ -871,17 +897,35 @@ function nextSavedItemNo() {
   return Math.max(0, ...savedNos) + 1
 }
 
+// 订单明细必填校验：款式、款号、尺码、数量、单价、金额均必填，返回错误文案（通过返回空串）。
+function validateItemRow(row) {
+  if (!row) return '明细不存在'
+  if (!row.styleId || !row.styleCode) return '请选择款式'
+  if (!String(row.size ?? '').trim()) return '请选择尺码'
+  if (row.qty === null || row.qty === undefined || String(row.qty).trim() === '') return '请填写数量'
+  if (Number(row.qty) <= 0) return '数量必须大于0'
+  if (row.unitPrice === null || row.unitPrice === undefined || String(row.unitPrice).trim() === '') return '请填写单价'
+  if (Number(row.unitPrice) <= 0) return '单价必须大于0'
+  if (row.amount === null || row.amount === undefined || String(row.amount).trim() === '' || Number(row.amount) <= 0) return '金额必须大于0'
+  return ''
+}
+// 带行号的明细校验提示，方便多行时定位到具体哪一行。
+function itemRowErrorText(row, index) {
+  const message = validateItemRow(row)
+  if (!message) return ''
+  return `第 ${row?.itemNo || index + 1} 行明细：${message}`
+}
+
 // 独立保存单条订单明细；不重载整页，避免丢弃其他尚未保存的修改。
 async function saveItemRow(row, silent = false) {
   if (isCreate.value) { if (!silent) ElMessage.warning('请先保存订单主单后再保存明细'); return false }
   if (!itemEditable.value) { if (!silent) ElMessage.warning('当前订单状态不允许修改明细'); return false }
-  if (!row.styleId || !row.styleCode) { if (!silent) ElMessage.warning('请选择明细款式'); return false }
   normalizeItemNumber(row, 'qty')
   normalizeItemNumber(row, 'unitPrice')
   normalizeItemNumber(row, 'taxRate')
-  if (Number(row.qty || 0) <= 0) { if (!silent) ElMessage.warning('明细数量必须大于0'); return false }
-  if (Number(row.unitPrice || 0) < 0) { if (!silent) ElMessage.warning('明细单价不能小于0'); return false }
   syncItemAmount(row)
+  const rowError = validateItemRow(row)
+  if (rowError) { if (!silent) ElMessage.warning(`第 ${row.itemNo || 1} 行明细：${rowError}`); return false }
 
   const key = row._key
   itemSavingKeys[key] = true
@@ -930,8 +974,9 @@ async function saveAllItems() {
   if (isCreate.value) return ElMessage.warning('请先保存订单主单后再保存明细')
   if (!itemEditable.value) return ElMessage.warning('当前订单状态不允许修改明细')
   if (!items.value.length) return ElMessage.warning('订单至少需要一条明细')
-  const invalid = items.value.find(item => !item.styleId || !item.styleCode || Number(item.qty || 0) <= 0 || Number(item.unitPrice || 0) < 0)
-  if (invalid) return ElMessage.warning('请完整填写明细款式、数量和单价')
+  items.value.forEach(item => syncItemAmount(item))
+  const invalid = items.value.map((item, index) => itemRowErrorText(item, index)).find(Boolean)
+  if (invalid) return ElMessage.warning(invalid)
   itemsSaving.value = true
   try {
     let failed = 0
@@ -953,8 +998,9 @@ async function save() {
   if (!form.unitId) return ElMessage.warning('请选择客户单位')
   if (!form.orderDate || !form.deliveryDatePlan) return ElMessage.warning('请选择下单日期和预计交期')
   if (!items.value.length) return ElMessage.warning('订单至少需要一条明细')
-  const invalid = items.value.find(item => !item.styleId || !item.styleCode || Number(item.qty) <= 0 || Number(item.unitPrice) < 0)
-  if (invalid) return ElMessage.warning('请完整填写明细款式、数量和单价')
+  items.value.forEach(item => syncItemAmount(item))
+  const invalid = items.value.map((item, index) => itemRowErrorText(item, index)).find(Boolean)
+  if (invalid) return ElMessage.warning(invalid)
   saving.value = true
   try {
     normalizeOrderTotal('qtyTotal'); normalizeOrderTotal('amountTotal'); renumberItems()
@@ -1099,6 +1145,8 @@ onActivated(() => {
 .row-index{display:flex;align-items:center;justify-content:center;gap:6px}
 .row-index>span{color:#98a2b3;min-width:14px;text-align:right}
 .plan-cost{color:#1f3a5f;font-weight:600}
+/* 必填列表头星号 */
+.required-mark{color:#f56c6c;margin-right:3px}
 /* 未保存的新行：整行浅黄底，配合行号列“未保存”标签，新增后一眼能找到是哪一行。 */
 :deep(.el-table__row.is-new-row>td.el-table__cell){background:#fff7e0!important}
 .style-picker-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}

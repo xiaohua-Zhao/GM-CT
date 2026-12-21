@@ -285,6 +285,14 @@
         WHERE order_id = #{orderId}
           AND is_del = 0
     </update>
+    <!-- 用途：财务应收收款后回填订单已收定金（含税已收合计），不触碰其他业务字段。 -->
+    <update id="updateDepositAmount">
+        UPDATE ct_gm.t_od_order
+        SET deposit_amount=#{depositAmount},
+            updated_at=NOW()
+        WHERE order_id = #{orderId}
+          AND is_del = 0
+    </update>
     <!-- 用途：统计订单下有效生产计划数，用于判断是否已有计划。 -->
     <select id="countActiveProductionPlans" resultType="int">
         SELECT COUNT(1)

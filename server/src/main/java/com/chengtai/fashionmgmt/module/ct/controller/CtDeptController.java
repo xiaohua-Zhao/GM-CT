@@ -1,5 +1,6 @@
 package com.chengtai.fashionmgmt.module.ct.controller;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.chengtai.fashionmgmt.common.CodeAwareCrudController;
 import com.chengtai.fashionmgmt.common.BaseService;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
@@ -9,6 +10,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
 
 /** 部门管理接口，调用链：Controller -> Service -> Mapper -> t_ct_dept。 */
 @Tag(name = "部门管理")
@@ -75,6 +78,28 @@ public class CtDeptController extends CodeAwareCrudController<CtDept> {
      */
     @Override
     protected String keywordField() { return "dept_name"; }
+
+    /**
+     * 部门列表分页：在通用关键字查询基础上支持按上级部门下拉筛选。
+     */
+    @Override
+    protected IPage<CtDept> pageData(long current, long size, String keyword, Integer stage, Map<String, Object> filters) {
+        return service.pageDepts(current, size, keyword, keywordField(), parseParentId(filters));
+    }
+
+    /** 解析上级部门筛选值：空值不过滤，0 表示顶级部门，其余按部门 ID 精确匹配。 */
+    private Long parseParentId(Map<String, Object> filters) {
+        if (filters == null) return null;
+        Object value = filters.get("parentId");
+        if (value == null) return null;
+        String text = String.valueOf(value).trim();
+        if (!StringUtils.hasText(text)) return null;
+        try {
+            return Long.parseLong(text);
+        } catch (NumberFormatException error) {
+            return null;
+        }
+    }
 
     /**
      * 返回“部门”模块名称，用于接口日志、Swagger 描述和错误提示。

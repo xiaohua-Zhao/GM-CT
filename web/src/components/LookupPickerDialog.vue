@@ -2,7 +2,7 @@
   <el-dialog :model-value="modelValue" :title="title" width="920px" destroy-on-close @update:model-value="emit('update:modelValue', $event)">
     <div class="lookup-toolbar">
       <el-input v-for="filter in filters" :key="filter.prop" v-model="filterValues[filter.prop]"
-                clearable :placeholder="filter.label + '模糊查询'" style="width:220px" />
+                clearable :placeholder="filter.placeholder || (filter.label + '模糊查询')" style="width:220px" />
       <span class="lookup-tip">{{ filteredRows.length }} 条匹配</span>
     </div>
     <el-table :data="pagedRows" border height="380" highlight-current-row :row-key="rowKey"
@@ -19,7 +19,7 @@
                    background layout="total, prev, pager, next" :total="filteredRows.length" />
     <template #footer>
       <el-button @click="emit('update:modelValue', false)">取消</el-button>
-      <el-button type="primary" :disabled="!currentRow" @click="confirmRow">确定选择</el-button>
+      <el-button type="primary" :disabled="!currentRow" @click="confirmRow()">确定选择</el-button>
     </template>
   </el-dialog>
 </template>

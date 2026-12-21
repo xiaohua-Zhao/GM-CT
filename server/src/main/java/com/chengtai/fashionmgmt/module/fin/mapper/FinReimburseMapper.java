@@ -14,12 +14,19 @@ import java.util.List;
 /** 报账主表持久层。 */
 @Mapper
 public interface FinReimburseMapper extends BaseMapper<FinReimburse> {
-    /** 按当前用户可见范围分页查询报账单。 */
+    /** 按当前用户可见范围分页查询报账单。roleIds 为当前用户的有效角色ID集合，用于匹配按角色审批的节点。 */
     IPage<FinReimburse> pageReimbursements(Page<FinReimburse> page,
                                            @Param("query") FinReimburseQuery query,
                                            @Param("userId") Long userId,
                                            @Param("financeManager") boolean financeManager,
-                                           @Param("allData") boolean allData);
+                                           @Param("allData") boolean allData,
+                                           @Param("roleIds") List<Long> roleIds);
+
+    /** 统计引用某审批流的单据数量（含已删除单据，用于删除限制）。 */
+    Long countByFlow(@Param("flowId") Long flowId);
+
+    /** 统计某审批流下正在审批中的单据数量（用于编辑限制）。 */
+    Long countRunningByFlow(@Param("flowId") Long flowId);
 
     /** 关联单据弹框查询。 */
     List<FinReimburseRelationOption> listRelationOptions(@Param("relatedType") Integer relatedType,

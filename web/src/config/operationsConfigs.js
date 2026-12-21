@@ -396,7 +396,9 @@ export const operationsConfigs = [
     "keywordField": "flow_no",
     "description": "查看已审核应收、客户回款进度和逾期情况，行上直接收款、开票、调整",
     "summaryApi": "/fin/receivables/summary",
+    "selectable": true,
     "toolbarActions": [
+      { "key": "financeBatchInvoice", "text": "生成发票", "btn": "primary", "plain": true },
       { "key": "financeReceivableCreate", "text": "新增应收", "btn": "primary" }
     ],
     "hideAdd": true,
@@ -420,7 +422,7 @@ export const operationsConfigs = [
       { "prop": "partnerName", "label": "客户", "width": 150 },
       { "prop": "flowCategory", "label": "应收类别", "width": 110, "type": "option", "options": "DICT:FIN_AR_CATEGORY" },
       { "prop": "nodeType", "label": "款项类型", "width": 120, "type": "option", "options": "DICT:FIN_PLAN_NODE" },
-      { "prop": "sourceNo", "label": "来源单号", "width": 140 },
+      { "prop": "sourceNo", "label": "来源单号", "width": 140, "type": "sourceLink" },
       { "prop": "bizDate", "label": "业务日期", "width": 110 },
       { "prop": "dueDate", "label": "到期日", "width": 110 },
       { "prop": "overdueDays", "label": "逾期天数", "width": 90 },
@@ -444,7 +446,9 @@ export const operationsConfigs = [
     "keywordField": "flow_no",
     "description": "查看已审核应付、供应商付款进度和逾期情况，行上直接付款、收票、调整",
     "summaryApi": "/fin/payables/summary",
+    "selectable": true,
     "toolbarActions": [
+      { "key": "financeBatchInvoice", "text": "生成发票", "btn": "primary", "plain": true },
       { "key": "financePayableCreate", "text": "新增应付", "btn": "primary" }
     ],
     "hideAdd": true,
@@ -468,7 +472,7 @@ export const operationsConfigs = [
       { "prop": "partnerName", "label": "供应商", "width": 150 },
       { "prop": "flowCategory", "label": "应付类别", "width": 110, "type": "option", "options": "DICT:FIN_AP_CATEGORY" },
       { "prop": "nodeType", "label": "款项类型", "width": 120, "type": "option", "options": "DICT:FIN_PLAN_NODE" },
-      { "prop": "sourceNo", "label": "来源单号", "width": 140 },
+      { "prop": "sourceNo", "label": "来源单号", "width": 140, "type": "sourceLink" },
       { "prop": "bizDate", "label": "业务日期", "width": 110 },
       { "prop": "dueDate", "label": "到期日", "width": 110 },
       { "prop": "overdueDays", "label": "逾期天数", "width": 90 },

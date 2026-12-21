@@ -92,6 +92,18 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         return success;
     }
 
+    /** 删除样衣：只要上传过样衣文件（附件），无论附件是否已删除，样衣记录都不允许删除。 */
+    @Override
+    @Transactional
+    public boolean delete(Long id) {
+        SmSample sample = getById(id);
+        if (sample == null) throw new BusinessValidationException("样衣不存在");
+        if (attachMapper.findLatestVersion(Constants.BizType.SAMPLE, id) != null) {
+            throw new BusinessValidationException("该样衣已上传样衣文件，不能删除");
+        }
+        return super.delete(id);
+    }
+
     /** 查询允许创建样衣的订单：评审通过、未关闭。 */
     public List<OdOrder> eligibleOrders(String keyword) {
         return orderMapper.listEligibleForSample(StringUtils.hasText(keyword) ? keyword.trim() : null);

@@ -4,10 +4,12 @@ import com.chengtai.fashionmgmt.common.BaseService;
 import com.chengtai.fashionmgmt.common.CodeAwareCrudController;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.fin.entity.FinFlow;
+import com.chengtai.fashionmgmt.module.fin.entity.FinInvoice;
 import com.chengtai.fashionmgmt.module.fin.service.FinFlowService;
 import com.chengtai.fashionmgmt.common.Result;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.chengtai.fashionmgmt.module.fin.dto.FinAdjustRequest;
+import com.chengtai.fashionmgmt.module.fin.dto.FinBatchInvoiceRequest;
 import com.chengtai.fashionmgmt.module.fin.dto.FinFlowDetailResponse;
 import com.chengtai.fashionmgmt.module.fin.dto.FinFlowQuery;
 import com.chengtai.fashionmgmt.module.fin.dto.FinFlowSummary;
@@ -110,6 +112,16 @@ public class FinFlowController extends CodeAwareCrudController<FinFlow> {
         log.info("[CONTROLLER][流水][INVOICE][OUT] flowNo={} invoiceNo={} invoicedAmount={}",
                 result.getFlowNo(), result.getInvoiceNo(), result.getInvoicedAmount());
         return Result.success("开票已登记", result);
+    }
+
+    /** 应收/应付多行合并开票：勾选多条同一往来单位的应收或应付，生成一张发票并分摊回写已开票金额。 */
+    @PostMapping("/batch-invoice")
+    public Result<FinInvoice> issueBatchInvoice(@RequestBody FinBatchInvoiceRequest request) {
+        log.info("[CONTROLLER][流水][BATCH_INVOICE][IN] request={}", request);
+        FinInvoice result = service.issueBatchInvoice(request);
+        log.info("[CONTROLLER][流水][BATCH_INVOICE][OUT] invoiceId={} invoiceNo={} totalAmount={}",
+                result.getId(), result.getInvoiceNo(), result.getTotalAmount());
+        return Result.success("发票已生成", result);
     }
 
     /** 应收/应付金额调整。 */

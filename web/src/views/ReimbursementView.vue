@@ -3,7 +3,7 @@
     <div class="panel-heading">
       <div>
         <h3>报账管理</h3>
-        <p>提交报账申请，上级审核后由财务主管终审；审核通过后点击“生成流水”生成付款流水并写入资金流水。</p>
+        <p>提交报账申请并选择审批流，递交后按审批流节点逐级审批；全部节点通过后由财务主管确认并生成付款流水。</p>
       </div>
       <div class="panel-heading-actions">
         <el-button type="primary" @click="openCreate">新增报账单</el-button>
@@ -34,7 +34,12 @@
         <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
       </el-table-column>
       <el-table-column prop="fillDate" label="填写日期" width="115" />
-      <el-table-column prop="supervisorName" label="上级审核人" width="105" />
+      <el-table-column prop="flowName" label="审批流" width="130" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.flowName || '旧固定流程' }}</template>
+      </el-table-column>
+      <el-table-column label="当前节点" width="120" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.currentNodeName || (row.status === 30 ? '财务审核' : '—') }}</template>
+      </el-table-column>
       <el-table-column prop="relationSummary" label="关联单据" min-width="150" show-overflow-tooltip />
       <el-table-column label="附件" width="70" align="center">
         <template #default="{ row }">{{ row.attachCount || 0 }}</template>
@@ -53,10 +58,10 @@
             <el-button v-if="row.canSubmit" link type="success" @click="submitRow(row)">
               {{ row.status === 10 ? '递交审核' : '重新递交' }}
             </el-button>
-            <el-button v-if="row.canApprove" link type="success" @click="approveRow(row)">
-              {{ row.status === 20 ? '通过审核' : '通过' }}
+            <el-button v-if="isRowApprover(row)" link type="success" @click="approveRow(row)">
+              {{ row.flowId ? '通过' : (row.status === 20 ? '通过审核' : '通过') }}
             </el-button>
-            <el-button v-if="row.canReject" link type="danger" @click="openReject(row)">驳回</el-button>
+            <el-button v-if="isRowApprover(row)" link type="danger" @click="openReject(row)">驳回</el-button>
             <el-button v-if="row.canReimburse" link type="primary" @click="openReimburse(row)">生成流水</el-button>
             <el-button v-if="row.paymentFlowId" link type="primary" @click="openFlowDetail(row)">查看流水</el-button>
             <el-button v-if="row.canViewAttachments" link type="primary" @click="openAttachments(row)">附件</el-button>
@@ -70,9 +75,9 @@
       @current-change="load" @size-change="search" />
 
     <el-dialog v-model="formVisible" :title="editingId ? '编辑报账单' : '新增报账单'" width="820px" top="5vh" destroy-on-close>
-      <p class="form-hint">带 * 的字段为必填项，递交审核前必须至少上传一张发票或账单附件。</p>
-      <el-alert v-if="!staffs.length" type="warning" :closable="false" show-icon class="config-tip"
-        title="尚未配置报账上级审核人，请先到“基础信息管理 → 公共信息配置”添加固定审核人" />
+      <p class="form-hint">带 * 的字段为必填项，递交审核前必须至少上传一张发票或账单附件；递交后按所选审批流的节点逐级审批。</p>
+      <el-alert v-if="!flowOptions.length" type="warning" :closable="false" show-icon class="config-tip"
+        title="暂无可用的报账审批流，请先到“基础信息管理 → 审批流配置”新增并启动使用类型为“报账”的审批流" />
       <el-form :model="form" label-width="95px">
         <el-row :gutter="18">
           <el-col :span="12">
@@ -98,10 +103,9 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="上级审核人" required>
-              <el-select v-model="form.supervisorId" filterable placeholder="请选择上级审核人" style="width: 100%"
-                :disabled="editingId !== null && editingStatus === 25">
-                <el-option v-for="item in staffs" :key="item.id" :label="staffLabel(item)" :value="item.id" />
+            <el-form-item label="审批流" required>
+              <el-select v-model="form.flowId" placeholder="请选择报账审批流" style="width: 100%">
+                <el-option v-for="item in flowOptions" :key="item.id" :label="item.flowName" :value="item.id" />
               </el-select>
             </el-form-item>
           </el-col>
@@ -111,6 +115,14 @@
             </el-form-item>
           </el-col>
         </el-row>
+        <el-form-item v-if="selectedFlowNodes.length" label="审批节点">
+          <div class="flow-node-preview">
+            <template v-for="(node, index) in selectedFlowNodes" :key="node.id || index">
+              <span class="flow-node-chip">{{ nodeLabel(node) }}</span>
+              <span v-if="index < selectedFlowNodes.length - 1" class="flow-node-arrow">→</span>
+            </template>
+          </div>
+        </el-form-item>
         <el-form-item label="报销事由" required>
           <el-input v-model="form.reason" type="textarea" :rows="3" maxlength="1000" show-word-limit placeholder="说明本次报销的详细事由" />
         </el-form-item>
@@ -193,8 +205,9 @@
           <el-descriptions-item label="金额">{{ formatMoney(detail.amount) }}</el-descriptions-item>
           <el-descriptions-item label="填写日期">{{ detail.fillDate }}</el-descriptions-item>
           <el-descriptions-item label="报账人">{{ detail.applicantName }}</el-descriptions-item>
-          <el-descriptions-item label="上级审核人">{{ detail.supervisorName }}</el-descriptions-item>
-          <el-descriptions-item label="财务审核人">{{ detail.financeReviewerName || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="审批流">{{ detail.flowName || '旧固定流程' }}</el-descriptions-item>
+          <el-descriptions-item label="当前节点">{{ detail.currentNodeName || '—' }}</el-descriptions-item>
+          <el-descriptions-item v-if="detail.flowId === null || detail.flowId === undefined" label="上级审核人">{{ detail.supervisorName || '—' }}</el-descriptions-item>
           <el-descriptions-item label="报销事项" :span="2">{{ detail.item }}</el-descriptions-item>
           <el-descriptions-item label="报销事由" :span="2">{{ detail.reason }}</el-descriptions-item>
           <el-descriptions-item label="关联单据" :span="2">{{ detail.relationSummary || '—' }}</el-descriptions-item>
@@ -202,6 +215,26 @@
           <el-descriptions-item v-if="detail.rejectReason" label="驳回原因" :span="2">{{ detail.rejectReason }}</el-descriptions-item>
           <el-descriptions-item label="备注" :span="2">{{ detail.remark || '—' }}</el-descriptions-item>
         </el-descriptions>
+        <template v-if="detail?.approvals?.length">
+          <h4 class="detail-section-title">审批节点</h4>
+          <el-table :data="detail.approvals" border size="small">
+            <el-table-column label="顺序" width="60" align="center"><template #default="{ row }">{{ row.seqNo }}</template></el-table-column>
+            <el-table-column prop="nodeName" label="节点名称" width="130" show-overflow-tooltip />
+            <el-table-column label="审批人" min-width="150">
+              <template #default="{ row }">
+                {{ row.assignType === 2 ? '人员：' + (row.staffName || '—') : '角色：' + (row.roleName || '—') }}
+              </template>
+            </el-table-column>
+            <el-table-column label="状态" width="90" align="center">
+              <template #default="{ row }">
+                <el-tag :type="approvalTagType(row.status)" effect="light" size="small">{{ approvalStatusLabel(row.status) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="actedByName" label="实际审批人" width="100"><template #default="{ row }">{{ row.actedByName || '—' }}</template></el-table-column>
+            <el-table-column prop="actedAt" label="审批时间" width="165"><template #default="{ row }">{{ row.actedAt || '—' }}</template></el-table-column>
+            <el-table-column prop="opinion" label="审批意见" min-width="140" show-overflow-tooltip><template #default="{ row }">{{ row.opinion || '—' }}</template></el-table-column>
+          </el-table>
+        </template>
         <h4 class="detail-section-title">审批记录</h4>
         <el-table :data="detail?.logs || []" border size="small" empty-text="暂无审批记录">
           <el-table-column label="时间" width="170"><template #default="{ row }">{{ row.actedAt }}</template></el-table-column>
@@ -265,6 +298,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { uploadAttachment } from '../api/system'
 import { loadLookupData } from '../api/lookups'
+import { getStoredUser } from '../utils/auth'
 import { enumOptions, dictOptions } from '../utils/options'
 import FinFlowDetailDialog from '../components/FinFlowDetailDialog.vue'
 import { REIMBURSE_ATTACH_CATEGORIES } from '../constants/business'
@@ -273,7 +307,7 @@ import {
   updateReimbursement, deleteReimbursement, submitReimbursement, approveReimbursement,
   rejectReimbursement, confirmReimbursement, getReimbursementAttachments,
   saveReimbursementAttachments, deleteReimbursementAttachment, getReimbursementRelationOptions,
-  getReimbursementSupervisorOptions
+  getReimbursementFlowOptions
 } from '../api/reimbursements'
 
 const loading = ref(false)
@@ -285,7 +319,7 @@ const total = ref(0)
 const current = ref(1)
 const size = ref(10)
 const query = reactive({ keyword: '', status: null, reimburseType: null })
-const staffs = ref([])
+const flowOptions = ref([])
 const banks = ref([])
 const statusOptions = computed(() => enumOptions('REIMBURSE_STATUS'))
 const typeOptions = computed(() => dictOptions('REIMBURSE_TYPE'))
@@ -295,8 +329,7 @@ const relationTypeOptions = [
 ]
 const formVisible = ref(false)
 const editingId = ref(null)
-const editingStatus = ref(10)
-const form = reactive({ reimburseType: null, amount: null, fillDate: '', applicantName: '', supervisorId: null, item: '', reason: '', remark: '', relations: [] })
+const form = reactive({ reimburseType: null, amount: null, fillDate: '', applicantName: '', flowId: null, item: '', reason: '', remark: '', relations: [] })
 const relationDialogVisible = ref(false)
 const relationType = ref(1)
 const relationKeyword = ref('')
@@ -353,12 +386,35 @@ function statusTagType(value) {
   return { 10: 'info', 20: 'warning', 25: 'danger', 30: 'warning', 40: 'success', 50: 'success' }[Number(value)] || 'info'
 }
 
-function staffLabel(item) {
-  return item?.staffName + (item?.staffCode ? '（' + item.staffCode + '）' : '')
-}
-
 function bankLabel(item) {
   return (item?.accountName || '') + (item?.accountNo ? ' · ' + String(item.accountNo).slice(-4) : '')
+}
+
+// 审批流节点展示：角色节点显示“节点名（角色）”，人员节点显示“节点名（人员）”。
+function nodeLabel(node) {
+  if (Number(node.assignType) === 2) return node.nodeName + '（' + (node.staffName || '人员') + '）'
+  return node.nodeName + '（角色：' + (node.roleName || '') + '）'
+}
+
+const selectedFlowNodes = computed(() => flowOptions.value.find(item => item.id === form.flowId)?.nodes || [])
+
+function approvalStatusLabel(value) {
+  return { 0: '待审批', 1: '已通过', 2: '已驳回' }[Number(value)] || '—'
+}
+
+function approvalTagType(value) {
+  return { 0: 'warning', 1: 'success', 2: 'danger' }[Number(value)] || 'info'
+}
+
+async function loadFlowOptions() {
+  try {
+    const response = await getReimbursementFlowOptions()
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '审批流加载失败')
+    flowOptions.value = response.data.data || []
+  } catch (error) {
+    flowOptions.value = []
+    ElMessage.error(error?.response?.data?.message || error.message || '审批流加载失败')
+  }
 }
 
 function relationTypeLabel(value) {
@@ -373,7 +429,7 @@ const relationDisplay = computed(() => form.relations
 function actionLabel(code) {
   return {
     CREATE: '创建', EDIT: '编辑', SUBMIT: '递交审核', SUPERVISOR_APPROVE: '上级审核通过',
-    FINANCE_APPROVE: '财务终审通过', REJECT: '驳回', REIMBURSE: '生成付款流水',
+    FINANCE_APPROVE: '财务终审通过', APPROVE: '审批通过', REJECT: '驳回', REIMBURSE: '生成付款流水',
     UPLOAD: '上传附件', DELETE: '删除'
   }[code] || code
 }
@@ -416,14 +472,14 @@ function resetSearch() {
 
 async function openCreate() {
   try {
-    const response = await getReimbursementInit()
+    const [response] = await Promise.all([getReimbursementInit(), loadFlowOptions()])
     if (response.data?.code !== 0) throw new Error(response.data?.message || '初始化失败')
     const init = response.data.data || {}
     editingId.value = null
-    editingStatus.value = 10
     Object.assign(form, {
       reimburseType: null, amount: null, fillDate: localDate(), applicantName: init.applicantName || '',
-      supervisorId: init.supervisorId || null, item: '', reason: '', remark: '', relations: []
+      flowId: flowOptions.value.length === 1 ? flowOptions.value[0].id : null,
+      item: '', reason: '', remark: '', relations: []
     })
     formVisible.value = true
   } catch (error) {
@@ -433,14 +489,19 @@ async function openCreate() {
 
 async function openEdit(row) {
   try {
-    const response = await getReimbursementDetail(row.id)
+    const [response] = await Promise.all([getReimbursementDetail(row.id), loadFlowOptions()])
     if (response.data?.code !== 0) throw new Error(response.data?.message || '报账详情加载失败')
     const data = response.data.data
+    // 编辑时若原审批流已停用，仍保留原选项用于展示，但不能提交，需重新选择已启动的审批流。
+    const options = [...flowOptions.value]
+    if (data.flowId && !options.some(item => item.id === data.flowId)) {
+      options.unshift({ id: data.flowId, flowName: data.flowName || '原审批流（已停用）', nodes: data.approvals || [] })
+    }
+    flowOptions.value = options
     editingId.value = row.id
-    editingStatus.value = data.status
     Object.assign(form, {
       reimburseType: data.reimburseType, amount: Number(data.amount), fillDate: data.fillDate,
-      applicantName: data.applicantName, supervisorId: data.supervisorId, item: data.item,
+      applicantName: data.applicantName, flowId: data.flowId || null, item: data.item,
       reason: data.reason, remark: data.remark || '', relations: (data.relations || []).map(item => ({ ...item }))
     })
     formVisible.value = true
@@ -453,7 +514,7 @@ function validateForm() {
   if (!form.reimburseType) return '请选择报销类型'
   if (!form.amount || Number(form.amount) <= 0) return '报销金额必须大于0'
   if (!form.fillDate) return '请选择填写日期'
-  if (!form.supervisorId) return '请选择上级审核人'
+  if (!form.flowId) return '请选择审批流'
   if (!form.item?.trim()) return '请填写报销事项'
   if (!form.reason?.trim()) return '请填写报销事由'
   return ''
@@ -466,7 +527,7 @@ async function saveForm() {
   try {
     const payload = {
       reimburseType: form.reimburseType, amount: form.amount, fillDate: form.fillDate,
-      item: form.item, reason: form.reason, supervisorId: form.supervisorId, remark: form.remark,
+      item: form.item, reason: form.reason, flowId: form.flowId, remark: form.remark,
       relations: form.relations.map(item => ({ relatedType: item.relatedType, relatedId: item.relatedId }))
     }
     const response = editingId.value ? await updateReimbursement(editingId.value, payload) : await createReimbursement(payload)
@@ -483,7 +544,8 @@ async function saveForm() {
 
 async function submitRow(row) {
   try {
-    await ElMessageBox.confirm('确认递交该报账单给上级审核吗？', '递交审核', { type: 'warning' })
+    const flowTip = row.flowName ? `按审批流【${row.flowName}】` : ''
+    await ElMessageBox.confirm(`确认${flowTip}递交审核吗？递交后将由审批流第一个节点开始审批。`, '递交审核', { type: 'warning' })
     const response = await submitReimbursement(row.id)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '递交失败')
     ElMessage.success('报账单已递交审核')
@@ -493,9 +555,34 @@ async function submitRow(row) {
   }
 }
 
+// 当前登录账号必须与当前待审批节点的审批人一致，才显示通过/驳回操作。
+function isRowApprover(row) {
+  if (!row?.canApprove) return false
+  // 按人员节点：节点指定了审批人ID时，前端再按当前登录账号ID兜底校验一次
+  if (row.currentApproverId !== null && row.currentApproverId !== undefined) {
+    const user = getStoredUser()
+    return Boolean(user?.id) && Number(user.id) === Number(row.currentApproverId)
+  }
+  return true
+}
+
+// 审批人校验不通过时的提示文案。
+function approverBlockMessage(row) {
+  if (isRowApprover(row)) return ''
+  return `当前审核人为${row?.currentApproverName || row?.currentNodeName || ''}您不可以审核！`
+}
+
 async function approveRow(row) {
+  const blocked = approverBlockMessage(row)
+  if (blocked) return ElMessage.warning(blocked)
   try {
-    const text = row.status === 20 ? '确认上级审核通过吗？通过后将进入财务主管终审。' : '确认财务终审通过吗？'
+    let text
+    if (row.flowId) {
+      text = `确认当前审批节点【${row.currentNodeName || ''}】审核通过吗？`
+      if (Number(row.currentSeq) > 0 && row.flowName) text = `确认审批流【${row.flowName}】当前节点【${row.currentNodeName || ''}】审核通过吗？`
+    } else {
+      text = row.status === 20 ? '确认上级审核通过吗？通过后将进入财务主管终审。' : '确认财务终审通过吗？'
+    }
     await ElMessageBox.confirm(text, '审核通过', { type: 'warning' })
     const response = await approveReimbursement(row.id)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '审核失败')
@@ -507,6 +594,8 @@ async function approveRow(row) {
 }
 
 function openReject(row) {
+  const blocked = approverBlockMessage(row)
+  if (blocked) return ElMessage.warning(blocked)
   rejectRow.value = row
   rejectReason.value = ''
   rejectVisible.value = true
@@ -688,12 +777,6 @@ async function openDetail(row) {
 
 onMounted(async () => {
   try {
-    const response = await getReimbursementSupervisorOptions(undefined, true)
-    if (response.data?.code === 0) staffs.value = response.data.data || []
-  } catch (error) {
-    ElMessage.warning('上级审核人列表加载失败')
-  }
-  try {
     banks.value = await loadLookupData('banks')
   } catch (error) {
     // 普通员工可能没有银行账户页面权限，报销付款账户由财务人员选择。
@@ -754,5 +837,27 @@ onMounted(async () => {
 }
 .config-tip {
   margin-bottom: 14px;
+}
+
+.flow-node-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.flow-node-chip {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 20px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  border: 1px solid var(--el-color-primary-light-7);
+}
+
+.flow-node-arrow {
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
 }
 </style>

@@ -19,6 +19,10 @@ function todayText() {
 export const crudConfigs = [
   {    key: 'depts', path: '/ct/depts', title: '部门管理', group: '组织权限',
     api: '/ct/depts', keywordField: 'deptName', description: '操作 t_ct_dept，维护部门编码、层级和负责人',
+    filters: [
+      // 上级部门筛选：下拉选项取部门关联数据，value=0 表示只看顶级部门（无上级）
+      { prop: 'parentId', label: '上级部门', type: 'select', lookup: 'depts', includeEmpty: true, emptyLabel: '顶级部门（无上级）', placeholder: '全部上级部门' }
+    ],
     columns: [
       { prop: 'deptCode', label: '部门编码', width: 110 }, { prop: 'deptName', label: '部门名称', width: 160 },
       { prop: 'shortName', label: '简称', width: 100 }, { prop: 'parentId', label: '上级ID', width: 90 },
@@ -48,12 +52,13 @@ export const crudConfigs = [
     columns: [
       { prop: 'staffCode', label: '工号', width: 110 }, { prop: 'staffName', label: '姓名', width: 110 },
       { prop: 'loginName', label: '登录名', width: 120 }, { prop: 'gender', label: '性别', width: 80, type: 'option', options: 'DICT:GENDER' },
+      { prop: 'status', label: '状态', width: 90, type: 'option', options: 'ENUM:STAFF_STATUS' },
       { prop: 'phone', label: '电话', width: 140 }, { prop: 'deptId', label: '部门ID', width: 90 },
       { prop: 'post', label: '岗位', width: 120 },
       { prop: 'salaryType', label: '工资构成', width: 110, type: 'option', options: SALARY_TYPE_OPTIONS },
       { prop: 'salary', label: '工资', width: 100, type: 'money' },
       { prop: 'hireDate', label: '入职日期', width: 110 }, { prop: 'leaveDate', label: '离职日期', width: 110 },
-      ...commonColumns
+      { prop: 'updatedAt', label: '更新时间', width: 170 }
     ],
     fields: [
       { prop: 'staffCode', label: '工号', type: 'input', required: true },
@@ -64,7 +69,6 @@ export const crudConfigs = [
       { prop: 'phone', label: '电话', type: 'input' },
       { prop: 'deptIds', label: '所属部门', type: 'lookup', lookup: 'depts', multiple: true },
       { prop: 'roleIds', label: '角色', type: 'lookup', lookup: 'roles', multiple: true, adminOnly: true },
-      { prop: 'post', label: '岗位', type: 'input' },
       { prop: 'salaryType', label: '工资构成', type: 'select', options: SALARY_TYPE_OPTIONS, default: 1 },
       { prop: 'salary', label: '工资', type: 'number', precision: 2, enabledWhen: form => Number(form.salaryType) === 1 },
       { prop: 'status', label: '状态', type: 'select', options: 'ENUM:STAFF_STATUS', default: 1 },

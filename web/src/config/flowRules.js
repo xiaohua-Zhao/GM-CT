@@ -34,7 +34,7 @@ export const FLOWS = {
       { key: 'attachments', btn: 'primary', label: '附件管理' },
       { key: 'made', btn: 'success', only: [SAMPLE_STATUS.MAKING, SAMPLE_STATUS.REJECTED], label: '样衣已制作' },
       { key: 'confirm', btn: 'success', only: [SAMPLE_STATUS.SENT, SAMPLE_STATUS.CONFIRMING], label: '客户确认' },
-      { key: 'remove', btn: 'danger', label: '删除' }
+      { key: 'remove', btn: 'danger', disableWhen: row => Number(row.attachCount || 0) > 0, label: '删除' }
     ]
   },
 

@@ -362,6 +362,8 @@ const columnOverrides = {
     { prop: 'staffName', label: '姓名', width: 105 },
     { prop: 'loginName', label: '登录名', width: 115 },
     { prop: 'gender', label: '性别', width: 75, type: 'option', options: 'DICT:GENDER' },
+    // 员工状态为枚举（1 试用 / 2 在职 / 3 离职 / 4 停用），不能用通用启停列渲染
+    { prop: 'status', label: '状态', width: 90, type: 'option', options: 'ENUM:STAFF_STATUS' },
     { prop: 'phone', label: '电话', width: 130 },
     { prop: 'deptId', label: '所属部门', width: 130, type: 'lookup', lookup: 'depts' },
     { prop: 'post', label: '岗位', width: 120 },
@@ -369,8 +371,7 @@ const columnOverrides = {
     { prop: 'salary', label: '工资', width: 100, type: 'money' },
     { prop: 'hireDate', label: '入职日期', width: 110 },
     { prop: 'leaveDate', label: '离职日期', width: 110 },
-    { prop: 'roleNames', label: '关联角色', minWidth: 160, type: 'compute', compute: 'staffRoleNames' },
-    statusColumn
+    { prop: 'roleNames', label: '关联角色', minWidth: 160, type: 'compute', compute: 'staffRoleNames' }
   ],
   roles: [
     { prop: 'roleCode', label: '角色编码', width: 130 },
@@ -695,6 +696,7 @@ export const workspaceDefinitions = {
       { key: 'style-materials', label: '款式用料', icon: 'Grid' },
       { key: 'attachments', label: '附件管理', icon: 'Files' },
       { key: 'sys-config', label: '公共信息配置', icon: 'SetUp' },
+      { key: 'approval-flows', label: '审批流配置', icon: 'Connection' },
       { key: 'code-rules', label: '编码规则', icon: 'Tickets' }
     ]
   }

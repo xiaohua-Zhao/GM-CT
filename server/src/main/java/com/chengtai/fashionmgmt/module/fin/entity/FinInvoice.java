@@ -1,6 +1,7 @@
 package com.chengtai.fashionmgmt.module.fin.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.chengtai.fashionmgmt.common.BaseEntity;
@@ -38,4 +39,8 @@ public class FinInvoice extends BaseEntity {
     private String invoiceDate;
     private Integer status;
     private String remark;
+
+    /** 本单分摊开票金额（价税合计），仅合并开票查询明细时回填，非表字段。 */
+    @TableField(exist = false)
+    private BigDecimal allocatedAmount;
 }

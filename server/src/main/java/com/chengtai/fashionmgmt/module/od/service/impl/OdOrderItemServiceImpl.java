@@ -97,14 +97,16 @@ public class OdOrderItemServiceImpl extends AbstractBaseService<OdOrderItemMappe
         if (entity.getItemNo() == null) entity.setItemNo(1);
         // MySQL 日期列不接受空字符串；页面清空行交期时统一落为 NULL。
         if (!StringUtils.hasText(entity.getDeliveryDatePlan())) entity.setDeliveryDatePlan(null);
-        entity.setQty(BusinessValueUtils.zero(entity.getQty()));
-        entity.setUnitPrice(BusinessValueUtils.zero(entity.getUnitPrice()));
-        entity.setAmount(BusinessValueUtils.multiply(entity.getQty(), entity.getUnitPrice()));
+        // 必填数值保留 null 交给 validate 校验，避免未填被 0 掩盖；数量、单价都有值时再计算金额。
+        if (entity.getQty() != null) entity.setQty(BusinessValueUtils.zero(entity.getQty()));
+        if (entity.getUnitPrice() != null) entity.setUnitPrice(BusinessValueUtils.zero(entity.getUnitPrice()));
+        entity.setAmount(entity.getQty() == null || entity.getUnitPrice() == null
+                ? null : BusinessValueUtils.multiply(entity.getQty(), entity.getUnitPrice()));
         entity.setTaxRate(BusinessValueUtils.taxRate(entity.getTaxRate()));
         entity.setQtyShipped(BusinessValueUtils.zero(entity.getQtyShipped()));
     }
 
-    /** 校验当前模块必填项、关联关系和业务数值范围。 */
+    /** 校验当前模块必填项、关联关系和业务数值范围；款式、款号、尺码、数量、单价、金额均为必填。 */
     private void validate(OdOrderItem entity, boolean creating) {
         if (entity.getOrderId() == null) throw new BusinessValidationException("订单ID不能为空");
         OdOrder order = orderMapper.selectById(entity.getOrderId());
@@ -114,7 +116,12 @@ public class OdOrderItemServiceImpl extends AbstractBaseService<OdOrderItemMappe
         }
         if (entity.getStyleId() == null) throw new BusinessValidationException("请选择款式");
         if (!StringUtils.hasText(entity.getStyleCode())) throw new BusinessValidationException("款号不能为空");
-        if (entity.getQty().signum() < 0) throw new BusinessValidationException("数量不能小于0");
+        if (!StringUtils.hasText(entity.getSize())) throw new BusinessValidationException("尺码不能为空");
+        if (entity.getQty() == null) throw new BusinessValidationException("数量不能为空");
+        if (entity.getQty().signum() <= 0) throw new BusinessValidationException("数量必须大于0");
+        if (entity.getUnitPrice() == null) throw new BusinessValidationException("单价不能为空");
+        if (entity.getUnitPrice().signum() <= 0) throw new BusinessValidationException("单价必须大于0");
+        if (entity.getAmount() == null || entity.getAmount().signum() <= 0) throw new BusinessValidationException("金额必须大于0");
     }
 
     /**

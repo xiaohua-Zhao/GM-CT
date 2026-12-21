@@ -22,6 +22,13 @@ public class FinReimburse extends LogicEntity {
     private Long id;
 
     private Long deptId;
+    /** 审批流ID（旧固定流程历史单据为空） */
+    private Long flowId;
+    private String flowName;
+    /** 当前审批节点顺序 */
+    private Integer currentSeq;
+    /** 当前审批节点名称 */
+    private String currentNodeName;
     private String reimburseNo;
     private Integer reimburseType;
     private BigDecimal amount;
@@ -59,6 +66,10 @@ public class FinReimburse extends LogicEntity {
     @TableField(exist = false)
     private List<FinReimburseLog> logs = new ArrayList<>();
 
+    /** 审批流节点记录（递交后按节点快照） */
+    @TableField(exist = false)
+    private List<FinReimburseApproval> approvals = new ArrayList<>();
+
     @TableField(exist = false)
     private String relationSummary;
 
@@ -86,4 +97,12 @@ public class FinReimburse extends LogicEntity {
     /** 已生成的付款流水单号，仅用于列表/详情展示与跳转流水明细。 */
     @TableField(exist = false)
     private String paymentFlowNo;
+
+    /** 当前待审批节点指定的人员ID（按人员节点有值，按角色节点为空），供前端判断当前登录账号是否为审批人。 */
+    @TableField(exist = false)
+    private Long currentApproverId;
+
+    /** 当前待审批节点的审批人显示名（人员姓名或角色名称）。 */
+    @TableField(exist = false)
+    private String currentApproverName;
 }

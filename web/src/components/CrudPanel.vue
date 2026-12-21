@@ -36,10 +36,11 @@
             v-model="filterValues[field.prop]"
             class="ledger-filter"
             clearable
+            filterable
             :placeholder="field.placeholder || ('请选择' + field.label)"
           >
             <el-option
-              v-for="option in resolveOptions(field)"
+              v-for="option in filterOptions(field)"
               :key="option.value"
               :label="option.label"
               :value="option.value"
@@ -116,7 +117,7 @@
       </div>
     </div>
 
-    <el-table v-loading="loading" :data="rows" row-key="id" border :empty-text="config.emptyText || '暂无数据，点击右上角新增'" :row-class-name="rowClassName" @selection-change="onRowSelectionChange">
+    <el-table ref="tableRef" v-loading="loading" :data="rows" row-key="id" border :empty-text="config.emptyText || '暂无数据，点击右上角新增'" :row-class-name="rowClassName" @selection-change="onRowSelectionChange">
       <el-table-column v-if="config.selectable" type="selection" width="46" :selectable="rowSelectable" />
       <el-table-column
         v-for="column in config.columns"
@@ -146,6 +147,12 @@
           <span v-else-if="lookupKeyForColumn(column, row)">
             {{ cellLookupLabel(column, row) }}
           </span>
+          <el-link
+            v-else-if="column.type === 'sourceLink' && sourceDetailPath(row)"
+            type="primary"
+            :underline="false"
+            @click="openSourceDetail(row)"
+          >{{ display(row[column.prop]) }}</el-link>
           <el-link
             v-else-if="column.type === 'link' && config.detailPath"
             type="primary"
@@ -235,12 +242,15 @@
             v-model="form[field.prop]"
             filterable
             clearable
+            :filter-method="onLookupFilter"
             :multiple="!!field.multiple"
             collapse-tags
             collapse-tags-tooltip
             :disabled="isFieldDisabled(field)"
             :loading="lookupLoading"
+            :placeholder="lookupFieldPlaceholder(field)"
             style="width: 100%"
+            @visible-change="visible => { if (!visible) resetLookupQuery() }"
             @change="onFieldChange(field, $event)"
           >
             <el-option
@@ -313,6 +323,26 @@
         </el-form-item>
       </div>
     </el-form>
+    <!-- 员工档案：角色、部门以独立两行展示，点击弹出勾选框（与列表“角色”操作一致） -->
+    <div v-if="staffRelationRows.length" class="staff-relation-block">
+      <div v-for="field in staffRelationRows" :key="field.prop" class="staff-relation-row">
+        <span class="staff-relation-label">{{ field.label }}</span>
+        <div class="relation-trigger staff-relation-value" :class="{ 'is-disabled': isFieldDisabled(field) }" @click="openStaffRelationPicker(field)">
+          <template v-if="staffRelationSelected(field).length">
+            <el-tag
+              v-for="item in staffRelationSelected(field)"
+              :key="item.id"
+              size="small"
+              closable
+              :disable-transitions="true"
+              @close.stop="removeStaffRelation(field, item.id)"
+            >{{ item.label }}</el-tag>
+          </template>
+          <span v-else class="relation-placeholder">点击选择{{ field.label }}</span>
+        </div>
+        <el-button link type="primary" :disabled="isFieldDisabled(field)" @click="openStaffRelationPicker(field)">选择</el-button>
+      </div>
+    </div>
     <BankAccountEditor
       v-if="supportsOwnerBanks"
       ref="bankEditorRef"
@@ -414,6 +444,7 @@
   />
   <FinAdjustDialog v-model="finAdjustVisible" :target="finFlowTarget" @saved="load" />
   <FinInvoiceDialog v-model="finInvoiceVisible" :target="finFlowTarget" @saved="load" />
+  <FinBatchInvoiceDialog v-model="finBatchInvoiceVisible" :targets="finBatchInvoiceTargets" @saved="afterBatchInvoiceSaved" />
   <FinFlowDetailDialog v-model="finFlowDetailVisible" :target="finFlowTarget" />
   <FinQuickRecordDialog v-model="finQuickVisible" :flow-type="finQuickFlowType" @saved="load" />
   <FinLedgerCreateDialog v-model="finLedgerCreateVisible" :flow-type="finLedgerCreateType" @saved="load" />
@@ -431,6 +462,15 @@
     :roles="lookupRecords('roles')"
     :staff-roles="lookupRecords('staffRoles')"
     @saved="afterRelationSaved"
+  />
+  <MultiCheckDialog
+    v-model="staffRelationPickerVisible"
+    :title="staffRelationPickerTitle"
+    :hint="staffRelationPickerHint"
+    :search-placeholder="staffRelationPickerPlaceholder"
+    :options="staffRelationPickerOptions"
+    :selected="staffRelationPickerSelected"
+    @confirm="applyStaffRelationPicker"
   />
   <LookupPickerDialog
     v-model="deptLeaderPickerVisible"
@@ -473,11 +513,13 @@ import FinPlanRelationDialog from './FinPlanRelationDialog.vue'
 import FinSettleActionDialog from './FinSettleActionDialog.vue'
 import FinAdjustDialog from './FinAdjustDialog.vue'
 import FinInvoiceDialog from './FinInvoiceDialog.vue'
+import FinBatchInvoiceDialog from './FinBatchInvoiceDialog.vue'
 import FinFlowDetailDialog from './FinFlowDetailDialog.vue'
 import FinQuickRecordDialog from './FinQuickRecordDialog.vue'
 import FinLedgerCreateDialog from './FinLedgerCreateDialog.vue'
 import FinSettleItemsDialog from './FinSettleItemsDialog.vue'
 import StaffRoleDialog from './StaffRoleDialog.vue'
+import MultiCheckDialog from './MultiCheckDialog.vue'
 import BankAccountEditor from './BankAccountEditor.vue'
 import LookupPickerDialog from './LookupPickerDialog.vue'
 import RowQrDialog from './RowQrDialog.vue'
@@ -498,7 +540,18 @@ const isAdminUser = () => {
   return roles.map(item => String(item).toUpperCase()).includes('ADMIN') || getPermissions().includes('*:*')
 }
 const visibleFormFields = computed(() => (props.config.fields || [])
-  .filter(field => !field.adminOnly || isAdminUser()))
+  .filter(field => !field.adminOnly || isAdminUser())
+  // 员工的所属部门/角色改为编辑弹窗下方独立两行，不再占表单网格
+  .filter(field => !isStaffRelationField(field)))
+
+// 员工编辑弹窗下方固定的两行关联配置：角色、部门（按权限决定角色行是否显示）。
+const staffRelationRows = computed(() => {
+  if (props.config.key !== 'staffs') return []
+  const order = { roleIds: 0, deptIds: 1 }
+  return (props.config.fields || []).filter(field => isStaffRelationField(field))
+    .filter(field => !field.adminOnly || isAdminUser())
+    .sort((a, b) => (order[a.prop] ?? 9) - (order[b.prop] ?? 9))
+})
 
 // 单位、供应商在同一新增/编辑弹框内维护多条银行账户。
 const supportsOwnerBanks = computed(() => ['units', 'suppliers'].includes(props.config.key))
@@ -516,6 +569,8 @@ const summary = ref(null)
 const summaryLoading = ref(false)
 const saving = ref(false)
 const lookupLoading = ref(false)
+// 关联下拉框当前输入的关键字，用于按名称/编码筛选选项（下拉关闭时清空）
+const lookupQuery = ref('')
 const dialogVisible = ref(false)
 const permissionVisible = ref(false)
 const staffRoleVisible = ref(false)
@@ -534,6 +589,9 @@ const finSettleActionMode = ref('receipt')
 const finSettleActionTarget = ref(null)
 const finAdjustVisible = ref(false)
 const finInvoiceVisible = ref(false)
+const finBatchInvoiceVisible = ref(false)
+const finBatchInvoiceTargets = ref([])
+const tableRef = ref(null)
 const finFlowDetailVisible = ref(false)
 const finFlowTarget = ref(null)
 const finQuickVisible = ref(false)
@@ -838,7 +896,8 @@ const toolbarHandlers = {
   quickPayment: () => openQuickRecord(4),
   quickExpense: () => openQuickRecord(5),
   financeReceivableCreate: () => openLedgerCreate(1),
-  financePayableCreate: () => openLedgerCreate(2)
+  financePayableCreate: () => openLedgerCreate(2),
+  financeBatchInvoice: openBatchInvoice
 }
 
 // ===== 财务应收应付行操作：收款/付款、开票、调整、明细 =====
@@ -854,6 +913,37 @@ function openFinAdjust(row) {
 function openFinInvoice(row) {
   finFlowTarget.value = row
   finInvoiceVisible.value = true
+}
+// 应收/应付多行合并开票：校验勾选行后打开合并开票弹窗。
+function openBatchInvoice() {
+  const rows = [...(selectedRows.value || [])]
+  if (!rows.length) {
+    ElMessage.warning('请先勾选需要开票的应收或应付记录')
+    return
+  }
+  const first = rows[0]
+  const samePartner = rows.every(row => Number(row.partnerId) === Number(first.partnerId)
+    && Number(row.partnerType) === Number(first.partnerType))
+  if (!samePartner) {
+    ElMessage.warning('请选择同一客户/供应商的单据合并开票')
+    return
+  }
+  const finished = rows.find(row => {
+    const total = Number(row.taxInclusive ?? (Number(row.amount || 0) + Number(row.taxAmount || 0)))
+    return total - Number(row.invoicedAmount || 0) <= 0
+  })
+  if (finished) {
+    ElMessage.warning(`单据 ${finished.flowNo || ''} 已开票完成，请取消勾选后再生成发票`)
+    return
+  }
+  finBatchInvoiceTargets.value = rows
+  finBatchInvoiceVisible.value = true
+}
+// 合并开票成功后刷新列表并清空勾选。
+async function afterBatchInvoiceSaved() {
+  tableRef.value?.clearSelection?.()
+  selectedRows.value = []
+  await load()
 }
 function openFinDetail(row) {
   finFlowTarget.value = row
@@ -1151,6 +1241,65 @@ const isDeptLeaderField = field => props.config.key === 'depts' && field.prop ==
 function selectDeptLeader(staff) {
   form.leaderStaffId = staff?.id ?? null
 }
+
+// ===== 员工编辑弹窗：所属部门 / 角色通过弹框勾选，已选项以标签展示在表单内 =====
+const staffRelationPickerVisible = ref(false)
+const staffRelationPickerField = ref(null)
+// 只有员工档案的部门、角色字段走弹框勾选，其余字段仍用下拉。
+const isStaffRelationField = field => props.config.key === 'staffs' && ['deptIds', 'roleIds'].includes(field.prop)
+// 组装弹框可选项：部门显示编码，角色显示编码 + 数据范围。
+const staffRelationPickerOptions = computed(() => {
+  const field = staffRelationPickerField.value
+  if (!field) return []
+  if (field.prop === 'roleIds') {
+    const scopes = dictOptions('DATA_SCOPE')
+    return lookupRecords('roles').map(role => {
+      const scope = scopes.find(item => String(item.value) === String(role.dataScope))
+      return {
+        id: Number(role.id),
+        label: role.roleName,
+        sub: role.roleCode + ' · ' + (scope ? scope.label : '未设置')
+      }
+    })
+  }
+  return lookupRecords('depts').map(dept => ({
+    id: Number(dept.id),
+    label: dept.deptName || dept.shortName || dept.deptCode,
+    sub: dept.deptCode
+  }))
+})
+const staffRelationPickerTitle = computed(() => '选择' + (staffRelationPickerField.value?.label || ''))
+const staffRelationPickerHint = computed(() => (staffRelationPickerField.value?.prop === 'roleIds'
+  ? '一个员工可以同时关联多个角色，登录后权限自动合并；勾选后点击“确定”带回编辑框。'
+  : '一个员工可以同时关联多个部门；勾选后点击“确定”带回编辑框。'))
+const staffRelationPickerPlaceholder = computed(() => (staffRelationPickerField.value?.prop === 'roleIds'
+  ? '搜索角色名称 / 角色编码'
+  : '搜索部门名称 / 部门编码'))
+const staffRelationPickerSelected = computed(() => (staffRelationPickerField.value
+  ? (form[staffRelationPickerField.value.prop] || []).map(Number)
+  : []))
+// 表单内展示的已选标签（按 ID 映射名称，找不到的显示 #ID）。
+const staffRelationSelected = field => (form[field.prop] || []).map(Number).filter(Number.isFinite).map(id => {
+  const option = field.prop === 'roleIds'
+    ? lookupRecords('roles').find(role => Number(role.id) === id)
+    : lookupRecords('depts').find(dept => Number(dept.id) === id)
+  if (!option) return { id, label: '#' + id }
+  return { id, label: field.prop === 'roleIds' ? (option.roleName || option.roleCode) : (option.deptName || option.shortName || option.deptCode) }
+})
+function openStaffRelationPicker(field) {
+  if (isFieldDisabled(field)) return
+  staffRelationPickerField.value = field
+  staffRelationPickerVisible.value = true
+}
+function applyStaffRelationPicker(ids) {
+  const field = staffRelationPickerField.value
+  if (!field) return
+  form[field.prop] = (ids || []).map(Number)
+}
+function removeStaffRelation(field, id) {
+  if (isFieldDisabled(field)) return
+  form[field.prop] = (form[field.prop] || []).map(Number).filter(item => item !== Number(id))
+}
 // 判断表单字段是否应占据整行宽度。
 const isWideField = field => field.type === 'textarea' || ['remark', 'techDesc', 'requestParams'].includes(field.prop)
 // 判断字段是否为日期类型，以选择日期控件。
@@ -1219,10 +1368,73 @@ function lookupKeyForField(field) {
   if (field.prop === 'bizId') return null
   return idLookupMap[field.prop] || null
 }
+// 筛选字段可选中的选项列表：配置了 lookup 的筛选项取关联数据，其余沿用枚举/字典。
+function filterOptions(field) {
+  if (field.lookup) {
+    const options = lookupRecords(field.lookup).map(item => ({
+      value: item.id,
+      label: lookupOptionLabel(field.lookup, item)
+    }))
+    if (field.includeEmpty) {
+      return [{ value: 0, label: field.emptyLabel || '未指定' }, ...options]
+    }
+    return options
+  }
+  return resolveOptions(field)
+}
+// 关联下拉框输入筛选关键字（el-select filter-method 回调）。
+function onLookupFilter(query) {
+  lookupQuery.value = query || ''
+}
+function resetLookupQuery() {
+  lookupQuery.value = ''
+}
+// 关联下拉框占位提示：部门上级下拉提示可按名称/编码筛选。
+function lookupFieldPlaceholder(field) {
+  if (props.config.key === 'depts' && field.prop === 'parentId') return '输入部门名称或编码筛选'
+  return '请选择' + fieldLabel(field)
+}
+// 关联下拉选项的搜索文本：部门支持按名称、简称、编码匹配，其他沿用显示标签。
+function lookupSearchText(key, item) {
+  const label = String(optionLabelForLookup(key, item) ?? '')
+  if (key === 'depts') return [label, item.shortName, item.deptCode].filter(Boolean).join(' ')
+  return label
+}
+// 编辑部门时，上级部门不能选自己或自己的下级，避免形成循环层级。
+function excludeSelfAndDescendants(depts, selfId) {
+  const id = Number(selfId)
+  if (!id) return depts
+  const blocked = new Set([id])
+  let changed = true
+  while (changed) {
+    changed = false
+    depts.forEach(dept => {
+      const parentId = Number(dept.parentId)
+      const deptId = Number(dept.id)
+      if (parentId && blocked.has(parentId) && !blocked.has(deptId)) {
+        blocked.add(deptId)
+        changed = true
+      }
+    })
+  }
+  return depts.filter(dept => !blocked.has(Number(dept.id)))
+}
 // 筛选字段可选中的关联记录列表。
 function lookupItems(field) {
   const key = lookupKeyForField(field)
-  return key ? lookupRecords(key) : []
+  if (!key) return []
+  let items = lookupRecords(key)
+  if (props.config.key === 'depts' && field.prop === 'parentId') {
+    items = excludeSelfAndDescendants(items, editingId.value)
+    // 上级部门按层级、编码排序，方便按组织顺序查找
+    items = [...items].sort((a, b) => (Number(a.deptLevel) || 0) - (Number(b.deptLevel) || 0)
+      || String(a.deptCode || '').localeCompare(String(b.deptCode || '')))
+  }
+  const query = lookupQuery.value.trim().toLowerCase()
+  if (query) {
+    items = items.filter(item => lookupSearchText(key, item).toLowerCase().includes(query))
+  }
+  return items
 }
 // 把表格中的关联 ID 转成可读名称。
 function cellLookupLabel(column, row) {
@@ -1363,6 +1575,7 @@ function resetForm(row) {
     form[field.prop] = field.multiple ? splitMultiValue(raw) : raw
   })
   Object.assign(form, props.config.fixedValues || {})
+  resetLookupQuery()
 }
 
 // 按配置进入独立新增页或打开新增对话框。
@@ -1380,6 +1593,19 @@ function openCreate() {
 function openDetail(row) {
   if (!props.config.detailPath) return
   router.push(props.config.detailPath.replace(':id', row.id))
+}
+// 来源单据详情路由：销售订单(1) → 订单详情，采购单(2) → 采购订单详情；其余来源类型不跳转。
+function sourceDetailPath(row) {
+  if (!row || !row.sourceId) return ''
+  const sourceType = Number(row.sourceType)
+  if (sourceType === 1) return '/orders/' + row.sourceId
+  if (sourceType === 2) return '/purchases/' + row.sourceId
+  return ''
+}
+// 点击来源单号跳转到来源单据详情页。
+function openSourceDetail(row) {
+  const path = sourceDetailPath(row)
+  if (path) router.push(path)
 }
 // 打开编辑弹窗并回填当前记录。
 function openEdit(row) {
@@ -1702,6 +1928,48 @@ onMounted(async () => {
   flex: 1;
   cursor: pointer;
 }
+
+/* 员工所属部门/角色弹框选择触发器：外观接近多选输入框，内部展示已选标签。 */
+.staff-relation-block {
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 1px solid #e4e7ed;
+  border-radius: 8px;
+  background: #fafbfc;
+}
+.staff-relation-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.staff-relation-row + .staff-relation-row { margin-top: 10px; }
+.staff-relation-label {
+  flex: 0 0 56px;
+  line-height: 32px;
+  color: #606266;
+  font-size: 14px;
+  text-align: right;
+}
+.staff-relation-value { flex: 1; }
+.relation-trigger {
+  flex: 1;
+  min-height: 32px;
+  max-height: 96px;
+  overflow-y: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  background: #fff;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.relation-trigger:hover { border-color: #c0c4cc; }
+.relation-trigger.is-disabled { background: #f5f7fa; color: #a8abb2; cursor: not-allowed; }
+.relation-placeholder { color: #a8abb2; font-size: 13px; line-height: 22px; }
 
 .ledger-filter {
   width: 140px;

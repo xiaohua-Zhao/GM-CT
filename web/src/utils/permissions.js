@@ -20,7 +20,7 @@ const WORKSPACE_TABS = {
   '/wage': ['wage-my-report', 'wage-report-entry', 'wage-reports', 'wage-bills', 'wage-batches', 'wage-payment-items'],
   '/warehouse': ['warehouses', 'stocks', 'stock-flows'],
   '/equipment': ['devices', 'device-logs'],
-  '/basic': ['units', 'suppliers', 'banks', 'styles', 'processes', 'materials', 'style-processes', 'style-materials', 'attachments', 'sys-config', 'code-rules']
+  '/basic': ['units', 'suppliers', 'banks', 'styles', 'processes', 'materials', 'style-processes', 'style-materials', 'attachments', 'sys-config', 'approval-flows', 'code-rules']
 }
 
 // 把前端路由转换为页面管理中的权限资源地址。

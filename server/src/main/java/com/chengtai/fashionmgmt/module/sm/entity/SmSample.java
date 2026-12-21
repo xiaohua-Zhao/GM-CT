@@ -50,4 +50,7 @@ public class SmSample extends LogicEntity {
 
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private String contactPhone; // 客户电话
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private Integer attachCount; // 有效样衣附件数量（>0 时样衣不允许删除）
 }

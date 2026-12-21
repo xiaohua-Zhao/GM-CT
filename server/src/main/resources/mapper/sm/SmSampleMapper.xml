@@ -33,7 +33,9 @@
         s.created_at,
         s.updated_at,
         s.created_by,
-        s.is_del
+        s.is_del,
+        (SELECT COUNT(1) FROM ct_gm.t_sys_attach a
+          WHERE a.biz_type = 'sample' AND a.biz_id = s.sample_id AND a.is_del = 0) AS attach_count
     </sql>
 
     <!-- 用途：样衣编号唯一性校验（后台生成后可复核），等值匹配。 -->

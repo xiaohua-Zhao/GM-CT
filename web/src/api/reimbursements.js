@@ -60,6 +60,7 @@ export function getReimbursementRelationOptions(params) {
   return http.get('/fin/reimbursements/relation-options', { params })
 }
 
-export function getReimbursementSupervisorOptions(keyword, excludeSelf = true) {
-  return http.get('/fin/reimbursements/supervisor-options', { params: { keyword, excludeSelf } })
+// 报账单可选审批流：仅已启动的报账类型审批流及其节点。
+export function getReimbursementFlowOptions() {
+  return http.get('/fin/reimbursements/flow-options')
 }

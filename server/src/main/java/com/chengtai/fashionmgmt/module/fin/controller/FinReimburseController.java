@@ -9,7 +9,7 @@ import com.chengtai.fashionmgmt.module.fin.dto.FinReimburseQuery;
 import com.chengtai.fashionmgmt.module.fin.dto.FinReimburseRejectRequest;
 import com.chengtai.fashionmgmt.module.fin.dto.FinReimburseRelationOption;
 import com.chengtai.fashionmgmt.module.fin.dto.FinReimburseSaveRequest;
-import com.chengtai.fashionmgmt.module.fin.dto.FinReimburseStaffOption;
+import com.chengtai.fashionmgmt.module.fin.dto.FinReimburseFlowOption;
 import com.chengtai.fashionmgmt.module.fin.entity.FinReimburse;
 import com.chengtai.fashionmgmt.module.fin.entity.FinReimburseLog;
 import com.chengtai.fashionmgmt.module.fin.service.FinReimburseService;
@@ -60,11 +60,12 @@ public class FinReimburseController {
         return Result.success(service.relationOptions(relatedType, keyword));
     }
 
-    @GetMapping("/supervisor-options")
-    public Result<List<FinReimburseStaffOption>> supervisorOptions(@RequestParam(required = false) String keyword,
-                                                                    @RequestParam(defaultValue = "false") boolean excludeSelf) {
-        log.info("[CONTROLLER][报账管理][SUPERVISOR_OPTIONS][IN] keyword={} excludeSelf={}", keyword, excludeSelf);
-        return Result.success(service.supervisorOptions(keyword, excludeSelf));
+    @GetMapping("/flow-options")
+    public Result<List<FinReimburseFlowOption>> flowOptions() {
+        log.info("[CONTROLLER][报账管理][FLOW_OPTIONS][IN]");
+        List<FinReimburseFlowOption> result = service.flowOptions();
+        log.info("[CONTROLLER][报账管理][FLOW_OPTIONS][OUT] count={}", result.size());
+        return Result.success(result);
     }
 
     @GetMapping("/{id}")

@@ -310,12 +310,13 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
             if (item.getId() != null && oldItem == null) {
                 throw new BusinessValidationException("订单明细不属于当前订单");
             }
-            item.setItemNo(seq++);
+            int rowNo = seq++;
+            item.setItemNo(rowNo);
             item.setOrderId(order.getId());
             item.setDeptId(item.getDeptId() == null ? order.getDeptId() : item.getDeptId());
             item.setTaxRate(item.getTaxRate() == null ? order.getTaxRate() : item.getTaxRate());
             item.setQtyShipped(oldItem == null ? BigDecimal.ZERO : BusinessValueUtils.zero(oldItem.getQtyShipped()));
-            normalizeItem(item);
+            normalizeItem(item, rowNo);
             qtyTotal = qtyTotal.add(item.getQty());
             amountTotal = amountTotal.add(item.getAmount());
         }
@@ -597,20 +598,27 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         }
     }
 
-    /** 规范化明细金额、税率和数量。 */
-    private void normalizeItem(OdOrderItem item) {
-        if (item.getStyleId() == null) throw new BusinessValidationException("请选择款式");
-        if (!StringUtils.hasText(item.getStyleCode())) throw new BusinessValidationException("款号不能为空");
+    /** 规范化明细金额、税率和数量；款式、款号、尺码、数量、单价、金额均为必填。 */
+    private void normalizeItem(OdOrderItem item, int rowNo) {
+        String prefix = "第 " + rowNo + " 行明细：";
+        if (item.getStyleId() == null) throw new BusinessValidationException(prefix + "请选择款式");
+        if (!StringUtils.hasText(item.getStyleCode())) throw new BusinessValidationException(prefix + "款号不能为空");
+        if (!StringUtils.hasText(item.getSize())) throw new BusinessValidationException(prefix + "尺码不能为空");
         // 页面清空交期时前端通常会提交空字符串，MySQL DATE 列不能直接接收。
         if (!StringUtils.hasText(item.getDeliveryDatePlan())) item.setDeliveryDatePlan(null);
         if (!StringUtils.hasText(item.getDeliveryDate1())) item.setDeliveryDate1(null);
         if (!StringUtils.hasText(item.getDeliveryDate2())) item.setDeliveryDate2(null);
         if (!StringUtils.hasText(item.getDeliveryDate3())) item.setDeliveryDate3(null);
+        if (item.getQty() == null) throw new BusinessValidationException(prefix + "数量不能为空");
+        if (item.getQty().signum() <= 0) throw new BusinessValidationException(prefix + "数量必须大于0");
+        if (item.getUnitPrice() == null) throw new BusinessValidationException(prefix + "单价不能为空");
+        if (item.getUnitPrice().signum() <= 0) throw new BusinessValidationException(prefix + "单价必须大于0");
         item.setQty(BusinessValueUtils.zero(item.getQty()));
         item.setUnitPrice(BusinessValueUtils.zero(item.getUnitPrice()));
-        if (item.getQty().signum() <= 0) throw new BusinessValidationException("明细数量必须大于0");
-        if (item.getUnitPrice().signum() < 0) throw new BusinessValidationException("明细单价不能小于0");
         item.setAmount(BusinessValueUtils.multiply(item.getQty(), item.getUnitPrice()));
+        if (item.getAmount() == null || item.getAmount().signum() <= 0) {
+            throw new BusinessValidationException(prefix + "金额必须大于0");
+        }
         item.setTaxRate(BusinessValueUtils.taxRate(item.getTaxRate()));
     }
 

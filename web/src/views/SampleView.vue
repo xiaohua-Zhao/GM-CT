@@ -58,6 +58,7 @@
               link
               :type="action.btn"
               :disabled="action.disabled"
+              :title="action.key === 'remove' && action.disabled ? '已上传样衣文件，不能删除' : ''"
               @click="handlers[action.key]?.(row)"
             >{{ action.text }}</el-button>
           </template>
@@ -387,8 +388,9 @@ async function submitConfirm() {
   }
 }
 
-// 删除样衣。
+// 删除样衣：已上传样衣文件的样衣不允许删除。
 async function remove(row) {
+  if (Number(row.attachCount || 0) > 0) return ElMessage.warning('该样衣已上传样衣文件，不能删除');
   try {
     await ElMessageBox.confirm('确认删除该样衣吗？', '删除确认', {type: 'warning'});
     const r = await deleteSample(row.id);

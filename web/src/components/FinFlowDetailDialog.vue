@@ -64,6 +64,9 @@
           <el-table-column label="价税合计" width="120" align="right">
             <template #default="{ row }">{{ money(row.totalAmount) }}</template>
           </el-table-column>
+          <el-table-column v-if="hasAllocated" label="本单分摊" width="110" align="right">
+            <template #default="{ row }">{{ money(row.allocatedAmount) }}</template>
+          </el-table-column>
           <el-table-column label="未税金额" width="110" align="right">
             <template #default="{ row }">{{ money(row.amount) }}</template>
           </el-table-column>
@@ -102,6 +105,7 @@ const detail = ref(null)
 
 const dialogTitle = computed(() => `明细 · ${props.target?.flowNo || ''}`)
 const isLedger = computed(() => [1, 2].includes(Number(detail.value?.flow?.flowType)))
+const hasAllocated = computed(() => (detail.value?.invoices || []).some(row => row.allocatedAmount !== null && row.allocatedAmount !== undefined))
 const flowNoLabel = computed(() => {
   return { 1: '应收单号', 2: '应付单号', 3: '收款流水号', 4: '付款流水号', 5: '费用流水号', 6: '收入流水号' }[Number(detail.value?.flow?.flowType)] || '流水单号'
 })

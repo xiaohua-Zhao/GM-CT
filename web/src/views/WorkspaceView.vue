@@ -44,6 +44,7 @@ import PurchaseReceiptView from './PurchaseReceiptView.vue'
 import ReimbursementView from './ReimbursementView.vue'
 import FinanceWageView from './FinanceWageView.vue'
 import SysConfigView from './SysConfigView.vue'
+import ApprovalFlowView from './ApprovalFlowView.vue'
 import { getWorkspaceConfig, workspaceDefinitions } from '../config/workspaceConfigs'
 import { allowedWorkspaceTabs } from '../utils/permissions'
 
@@ -58,7 +59,8 @@ const customViews = {
   'purchase-receipts': PurchaseReceiptView,
   'finance-reimbursements': ReimbursementView,
   'finance-wage-bills': FinanceWageView,
-  'sys-config': SysConfigView
+  'sys-config': SysConfigView,
+  'approval-flows': ApprovalFlowView
 }
 
 const route = useRoute()

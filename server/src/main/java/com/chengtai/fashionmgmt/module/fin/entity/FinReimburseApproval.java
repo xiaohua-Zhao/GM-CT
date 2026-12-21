@@ -1,0 +1,36 @@
+package com.chengtai.fashionmgmt.module.fin.entity;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.chengtai.fashionmgmt.common.LogicEntity;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+
+/** 报账单审批节点记录，递交时按审批流节点快照生成，对应 ct_gm.t_fin_reimburse_approval。 */
+@Data
+@EqualsAndHashCode(callSuper = true)
+@TableName("ct_gm.t_fin_reimburse_approval")
+public class FinReimburseApproval extends LogicEntity {
+    @TableId(value = "approval_id", type = IdType.AUTO)
+    private Long id;
+
+    private Long reimburseId;
+    private Long flowId;
+    /** 审批流节点ID快照 */
+    private Long nodeId;
+    private Integer seqNo;
+    private String nodeName;
+    /** 节点类型：1按角色 2按人员 */
+    private Integer assignType;
+    private Long roleId;
+    private String roleName;
+    private Long staffId;
+    private String staffName;
+    /** 0待审批 1已通过 2已驳回 */
+    private Integer status;
+    private Long actedBy;
+    private String actedByName;
+    private String actedAt;
+    private String opinion;
+}

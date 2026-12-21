@@ -31,6 +31,9 @@ public interface FinFlowMapper extends BaseMapper<FinFlow> {
                                   @Param("sourceType") Integer sourceType,
                                   @Param("sourceId") Long sourceId);
 
+    /** 汇总订单下已审核应收流水的已核销金额（含税），用于回填订单已收定金。 */
+    java.math.BigDecimal sumOrderReceivableSettled(@Param("orderId") Long orderId);
+
     /** 按被核销的应收/应付流水 ID 查询收款/付款核销记录（明细弹窗用）。 */
     List<FinFlow> listActualFlowsBySourceFlowId(@Param("sourceFlowId") Long sourceFlowId);
 

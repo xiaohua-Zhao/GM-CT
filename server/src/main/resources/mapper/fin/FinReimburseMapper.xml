@@ -4,6 +4,10 @@
     <sql id="ReimburseColumns">
         r.reimburse_id AS id,
         r.dept_id,
+        r.flow_id,
+        r.flow_name,
+        r.current_seq,
+        r.current_node_name,
         r.reimburse_no,
         r.reimburse_type,
         r.amount,
@@ -50,10 +54,22 @@
             <otherwise>
                 AND (
                     r.applicant_id = #{userId}
-                    OR r.supervisor_id = #{userId}
+                    <if test="roleIds != null and roleIds.size() > 0">
+                    OR EXISTS (
+                        SELECT 1 FROM ct_gm.t_fin_reimburse_approval a
+                        WHERE a.reimburse_id = r.reimburse_id AND a.is_del = 0
+                          AND (
+                            (a.assign_type = 2 AND a.staff_id = #{userId})
+                            OR (a.assign_type = 1 AND a.role_id IN
+                              <foreach collection="roleIds" item="roleId" open="(" separator="," close=")">#{roleId}</foreach>
+                            )
+                          )
+                    )
+                    </if>
+                    OR (r.flow_id IS NULL AND r.supervisor_id = #{userId})
                     OR r.finance_reviewer_id = #{userId}
                     <if test="financeManager">
-                        OR r.status IN (30, 40, 50)
+                        OR r.status &gt;= 30
                     </if>
                 )
             </otherwise>
@@ -126,6 +142,17 @@
                 LIMIT 100
             </otherwise>
         </choose>
+    </select>
+
+    <!-- 统计引用某审批流的单据数量（含已删除单据，用于删除限制）。 -->
+    <select id="countByFlow" resultType="java.lang.Long">
+        SELECT COUNT(1) FROM ct_gm.t_fin_reimburse WHERE flow_id = #{flowId}
+    </select>
+
+    <!-- 统计某审批流下正在审批中的单据数量（用于编辑限制）。 -->
+    <select id="countRunningByFlow" resultType="java.lang.Long">
+        SELECT COUNT(1) FROM ct_gm.t_fin_reimburse
+        WHERE flow_id = #{flowId} AND status = 20 AND is_del = 0
     </select>
 
     <!-- 保存关联关系前按主键读取真实单据快照，禁止前端伪造单号。 -->

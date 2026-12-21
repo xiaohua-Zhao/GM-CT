@@ -130,9 +130,7 @@ public class OdOrderServiceImpl extends AbstractBaseService<OdOrderMapper, OdOrd
         if (entity.getIsProducible() == null) entity.setIsProducible(BizEnums.EnableStatus.DISABLED.getCode());
         if (entity.getStatus() == null) entity.setStatus(BizEnums.OrderStatus.INITIAL.getCode());
         if (entity.getDelayDays() == null) entity.setDelayDays(0);
-        if (entity.getDepositAmount().compareTo(entity.getAmountTax()) > 0) {
-            throw new BusinessValidationException("已收定金不能大于价税合计");
-        }
+        // 已收定金由财务应收收款自动回填（允许预收超过价税合计），页面不可编辑，这里不再拦截。
     }
 
     /** 校验当前模块必填项、关联关系和业务数值范围。 */

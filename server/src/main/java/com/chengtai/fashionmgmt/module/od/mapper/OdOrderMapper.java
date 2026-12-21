@@ -97,4 +97,7 @@ public interface OdOrderMapper extends BaseMapper<OdOrder> {
 
     /** 逻辑删除订单头。 */
     int logicalDelete(@Param("orderId") Long orderId);
+
+    /** 回填订单已收定金（财务应收收款后同步，只更新定金与更新时间）。 */
+    int updateDepositAmount(@Param("orderId") Long orderId, @Param("depositAmount") java.math.BigDecimal depositAmount);
 }

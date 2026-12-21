@@ -1922,10 +1922,10 @@ public final class BizEnums {
         }
     }
 
-    /** 报账单状态。 */
+    /** 报账单状态。30 待财务审核仅用于兼容旧固定审批流程的历史单据。 */
     public enum ReimburseStatus implements CodeEnum {
         INITIAL(10, "初始"),
-        WAIT_SUPERVISOR(20, "待上级审核"),
+        WAIT_APPROVE(20, "审批中"),
         REJECTED(25, "已驳回"),
         WAIT_FINANCE(30, "待财务审核"),
         APPROVED(40, "审核通过"),
@@ -1969,6 +1969,110 @@ public final class BizEnums {
         private final String text;
 
         ReimburseRejectStage(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
+
+    /** 审批流状态：刚创建为初始，启动后才能被单据选用。 */
+    public enum ApprovalFlowStatus implements CodeEnum {
+        INITIAL(0, "初始"),
+        ENABLED(1, "已启用"),
+        DISABLED(2, "已停用");
+
+        private final int value;
+        private final String text;
+
+        ApprovalFlowStatus(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
+
+    /** 审批流节点配置方式。 */
+    public enum ApprovalAssignMode implements CodeEnum {
+        ROLE(1, "按角色"),
+        STAFF(2, "按人员");
+
+        private final int value;
+        private final String text;
+
+        ApprovalAssignMode(int value, String text) {
+            this.value = value;
+            this.text = text;
+        }
+
+        @Override
+        public int code() {
+            return value;
+        }
+
+        @Override
+        public String label() {
+            return text;
+        }
+
+        @Override
+        public int getCode() {
+            return value;
+        }
+
+        @Override
+        public String getLabel() {
+            return text;
+        }
+    }
+
+    /** 单据审批节点记录状态。 */
+    public enum ApprovalNodeStatus implements CodeEnum {
+        PENDING(0, "待审批"),
+        APPROVED(1, "已通过"),
+        REJECTED(2, "已驳回");
+
+        private final int value;
+        private final String text;
+
+        ApprovalNodeStatus(int value, String text) {
             this.value = value;
             this.text = text;
         }

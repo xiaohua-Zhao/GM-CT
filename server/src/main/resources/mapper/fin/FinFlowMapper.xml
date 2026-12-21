@@ -37,6 +37,17 @@
         ORDER BY biz_date DESC, fin_flow_id DESC
     </select>
 
+    <!-- 用途：汇总订单下全部已审核应收流水的已收金额（含税），用于回填订单“已收定金”。 -->
+    <select id="sumOrderReceivableSettled" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(settled_amount), 0)
+        FROM ct_gm.t_fin_flow
+        WHERE flow_type = 1
+          AND source_type = 1
+          AND source_id = #{orderId}
+          AND status = 2
+          AND is_del = 0
+    </select>
+
     <!-- 用途：查询实际收款/付款流水，通过 source_flow_id 关联到指定订单/采购单的应收/应付。 -->
     <select id="listActualFlows" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
         SELECT actual.fin_flow_id AS id, actual.dept_id, actual.flow_no, actual.business_key, actual.flow_type,
@@ -109,6 +120,8 @@
         f.account_id,
         f.pay_method,
         f.invoice_no,
+        f.invoiced_amount,
+        f.credit_days,
         f.operator_id,
         <choose>
             <when test="withLedgerFields">f.salesman_id, f.salesman_name,</when>

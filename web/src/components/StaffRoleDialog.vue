@@ -6,13 +6,23 @@
     destroy-on-close
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <p class="form-hint">一个员工可以同时关联多个角色，登录后权限自动合并。</p>
-    <el-checkbox-group v-model="selectedRoleIds" class="role-grid">
-      <el-checkbox v-for="role in roles" :key="role.id" :value="role.id" class="role-item">
+    <el-input
+      v-model="keyword"
+      clearable
+      placeholder="搜索角色名称 / 角色编码"
+      class="role-search"
+    />
+    <p class="form-hint">
+      一个员工可以同时关联多个角色，登录后权限自动合并。已选 {{ selectedRoleIds.length }} 个角色
+      <span v-if="keyword.trim()">，筛选出 {{ filteredRoles.length }} 个</span>
+    </p>
+    <el-checkbox-group v-if="filteredRoles.length" v-model="selectedRoleIds" class="role-grid">
+      <el-checkbox v-for="role in filteredRoles" :key="role.id" :value="role.id" class="role-item">
         <span>{{ role.roleName }}</span>
         <small>{{ role.roleCode }} · {{ dataScopeText(role.dataScope) }}</small>
       </el-checkbox>
     </el-checkbox-group>
+    <el-empty v-else :image-size="60" description="没有匹配的角色" />
     <template #footer>
       <div class="dialog-footer">
         <el-button @click="emit('update:modelValue', false)">取消</el-button>
@@ -36,7 +46,19 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:modelValue', 'saved'])
 const selectedRoleIds = ref([])
+const keyword = ref('')
 const saving = ref(false)
+
+// 按角色名称、角色编码和数据范围说明过滤可勾选的角色列表。
+const filteredRoles = computed(() => {
+  const text = keyword.value.trim().toLowerCase()
+  if (!text) return props.roles
+  return props.roles.filter(role => {
+    const haystack = [role.roleName, role.roleCode, dataScopeText(role.dataScope)]
+      .filter(Boolean).join(' ').toLowerCase()
+    return haystack.includes(text)
+  })
+})
 
 // 数据范围文案取自公共信息字典 DATA_SCOPE，页面不再写死。
 const scopeOptions = computed(() => dictOptions('DATA_SCOPE'))
@@ -56,6 +78,7 @@ function currentRelations() {
 
 watch(() => props.modelValue, visible => {
   if (!visible) return
+  keyword.value = ''
   selectedRoleIds.value = currentRelations().map(item => Number(item.roleId))
 })
 
@@ -91,6 +114,7 @@ async function save() {
 </script>
 
 <style scoped>
+.role-search { margin-bottom: 10px; }
 .role-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-height: 52vh; overflow-y: auto; }
 .role-item { width: 100%; height: auto; margin: 0; padding: 11px 12px; border: 1px solid #e4e7ed; border-radius: 7px; align-items: flex-start; }
 .role-item :deep(.el-checkbox__label) { display: flex; flex-direction: column; gap: 4px; color: #334155; font-size: 13px; }

@@ -103,16 +103,15 @@ public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPl
         return mapper.listBySource(sourceType, sourceId);
     }
 
-    /** 仅补默认值；不得覆盖财务流水回写的实收/实付数据。 */
+    /** 仅补默认值；不得覆盖财务流水回写的实收/实付数据；款项类型和金额保留空值交给必填校验。 */
     private void normalize(FinPlan entity) {
         if (entity.getDirection() == null) entity.setDirection(1);
         if (entity.getSourceType() == null) entity.setSourceType(1);
         if (entity.getPartnerType() == null) entity.setPartnerType(1);
         if (entity.getSeqNo() == null) entity.setSeqNo(1);
-        if (entity.getNodeType() == null) entity.setNodeType(1);
         if (entity.getStatus() == null) entity.setStatus(BizEnums.FinPlanStatus.UNPAID.getCode());
         if (entity.getPaidAmount() == null) entity.setPaidAmount(BigDecimal.ZERO);
-        entity.setPlanAmount(BusinessValueUtils.money(entity.getPlanAmount()));
+        if (entity.getPlanAmount() != null) entity.setPlanAmount(BusinessValueUtils.money(entity.getPlanAmount()));
     }
 
     /** 订单来源的收款计划按订单主档回填客户信息，避免前端伪造。 */
@@ -132,12 +131,18 @@ public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPl
         }
     }
 
-    /** 校验计划必填项和金额。 */
+    /** 校验计划必填项和金额：款项类型、计划日期、计划金额必填，金额必须大于0。 */
     private void validate(FinPlan entity) {
         if (!StringUtils.hasText(entity.getPlanNo())) throw new BusinessValidationException("计划单号不能为空");
         if (entity.getSourceId() == null) throw new BusinessValidationException("来源单据不能为空");
+        if (entity.getNodeType() == null) throw new BusinessValidationException("请选择款项类型");
+        if (entity.getNodeType() < 1 || entity.getNodeType() > 9) throw new BusinessValidationException("款项类型不合法");
         if (!StringUtils.hasText(entity.getPlanDate())) throw new BusinessValidationException("计划日期不能为空");
-        if (entity.getPlanAmount().signum() < 0) throw new BusinessValidationException("计划金额不能小于0");
+        if (entity.getPlanAmount() == null) throw new BusinessValidationException("计划金额不能为空");
+        if (entity.getPlanAmount().signum() <= 0) {
+            throw new BusinessValidationException(Integer.valueOf(2).equals(entity.getSourceType())
+                    ? "付款金额必须大于0" : "收款金额必须大于0");
+        }
     }
 
     /** 校验计划单号及同一来源单据的节点序号是否重复。 */

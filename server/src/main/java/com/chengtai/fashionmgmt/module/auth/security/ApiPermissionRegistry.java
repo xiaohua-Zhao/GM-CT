@@ -37,6 +37,7 @@ public class ApiPermissionRegistry {
         if (uri.startsWith("/api/ct/staff-roles")) return "/organization?tab=staff-roles";
         if (uri.startsWith("/api/ct/dept-roles")) return "/organization?tab=dept-roles";
         if (uri.startsWith("/api/ct/permissions")) return "/organization?tab=permissions";
+        if (uri.startsWith("/api/sys/approval-flows")) return "/basic?tab=approval-flows";
         if (uri.startsWith("/api/sys/code-rules")) return "/basic?tab=code-rules";
         if (uri.startsWith("/api/sys/config-defines") || uri.startsWith("/api/sys/config-values")) {
             return "/basic?tab=sys-config";
