@@ -2068,7 +2068,8 @@ public final class BizEnums {
     public enum ApprovalNodeStatus implements CodeEnum {
         PENDING(0, "待审批"),
         APPROVED(1, "已通过"),
-        REJECTED(2, "已驳回");
+        REJECTED(2, "已驳回"),
+        TERMINATED(3, "已终止");
 
         private final int value;
         private final String text;

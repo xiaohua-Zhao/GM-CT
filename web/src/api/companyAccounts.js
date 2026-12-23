@@ -10,6 +10,11 @@ export function getCompanyAccountOptions() {
   return http.get('/fin/company-accounts/options')
 }
 
+// 查询公共账户账户管理人员候选项（在职/试用员工，权限跟随公共账户页面）。
+export function getCompanyAccountManagerOptions() {
+  return http.get('/fin/company-accounts/manager-options')
+}
+
 // 新增公司内部账户。
 export function createCompanyAccount(data) {
   return http.post('/fin/company-accounts', data)

@@ -388,7 +388,7 @@
         ORDER BY f.biz_date DESC, f.fin_flow_id DESC
     </select>
 
-    <!-- 公司内部账户流水合计：调度流水单独统计，不计入收入/支出。 -->
+    <!-- 公司内部账户流水合计：调度流水单独统计，不计入收入/支出；仅统计已审核流水，与账户余额口径一致。 -->
     <select id="sumAccountFlows" resultType="com.chengtai.fashionmgmt.module.fin.dto.FinAccountFlowPage">
         SELECT COALESCE(SUM(CASE WHEN f.flow_type IN (3, 6) THEN f.amount ELSE 0 END), 0) AS income_total,
                COALESCE(SUM(CASE WHEN f.flow_type IN (4, 5) THEN f.amount ELSE 0 END), 0) AS expense_total,
@@ -396,6 +396,7 @@
         FROM ct_gm.t_fin_flow f
         <where>
             <include refid="AccountFlowWhere"/>
+            AND f.status = 2
         </where>
     </select>
 </mapper>

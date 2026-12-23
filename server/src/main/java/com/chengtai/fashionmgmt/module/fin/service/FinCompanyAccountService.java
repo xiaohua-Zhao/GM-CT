@@ -10,8 +10,10 @@ import com.chengtai.fashionmgmt.common.ForbiddenException;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.auth.security.AuthorizationService;
+import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.entity.CtRole;
 import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
 import com.chengtai.fashionmgmt.module.fin.dto.FinAccountFlowPage;
 import com.chengtai.fashionmgmt.module.fin.dto.FinAccountTransferRejectRequest;
@@ -20,6 +22,7 @@ import com.chengtai.fashionmgmt.module.fin.dto.FinApprovalFlowOption;
 import com.chengtai.fashionmgmt.module.fin.dto.FinCompanyAccountOption;
 import com.chengtai.fashionmgmt.module.fin.dto.FinCompanyAccountRequest;
 import com.chengtai.fashionmgmt.module.fin.dto.FinCompanyAccountStat;
+import com.chengtai.fashionmgmt.module.fin.dto.FinManagerOption;
 import com.chengtai.fashionmgmt.module.fin.entity.FinAccountTransfer;
 import com.chengtai.fashionmgmt.module.fin.entity.FinAccountTransferApproval;
 import com.chengtai.fashionmgmt.module.fin.entity.FinFlow;
@@ -36,6 +39,7 @@ import com.chengtai.fashionmgmt.module.sys.service.CodeGeneratorService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -78,6 +82,7 @@ public class FinCompanyAccountService {
     private final SysApprovalFlowMapper approvalFlowMapper;
     private final SysApprovalFlowNodeMapper approvalFlowNodeMapper;
     private final CtStaffMapper staffMapper;
+    private final CtDeptMapper deptMapper;
     private final CodeGeneratorService codeGeneratorService;
     private final AuthorizationService authorizationService;
 
@@ -92,6 +97,38 @@ public class FinCompanyAccountService {
     public List<FinCompanyAccountOption> options() {
         List<FinCompanyAccountOption> result = bankMapper.listCompanyAccountOptions();
         log.info("[COMPANY_ACCOUNT][OPTIONS][OUT] count={}", result.size());
+        return result;
+    }
+
+    /**
+     * 查询公共账户管理人员候选项（在职/试用员工）。
+     * 单独提供接口，权限跟随公共账户页面，避免财务角色无员工管理页面权限导致选择弹框为空。
+     */
+    public List<FinManagerOption> managerOptions() {
+        List<CtStaff> staffs = staffMapper.selectList(new QueryWrapper<CtStaff>()
+                .in("status", BizEnums.StaffStatus.PROBATION.getCode(), BizEnums.StaffStatus.ACTIVE.getCode())
+                .eq("is_del", 0)
+                .orderByAsc("staff_code", "staff_id"));
+        Set<Long> deptIds = staffs.stream().map(CtStaff::getDeptId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, String> deptNameMap = new HashMap<>();
+        if (!deptIds.isEmpty()) {
+            for (CtDept dept : deptMapper.selectBatchIds(deptIds)) {
+                deptNameMap.put(dept.getId(), dept.getDeptName());
+            }
+        }
+        List<FinManagerOption> result = new ArrayList<>();
+        for (CtStaff staff : staffs) {
+            FinManagerOption option = new FinManagerOption();
+            option.setId(staff.getId());
+            option.setStaffCode(staff.getStaffCode());
+            option.setStaffName(staff.getStaffName());
+            option.setLoginName(staff.getLoginName());
+            option.setDeptName(staff.getDeptId() == null ? null : deptNameMap.get(staff.getDeptId()));
+            option.setPhone(staff.getPhone());
+            option.setStatus(staff.getStatus());
+            result.add(option);
+        }
+        log.info("[COMPANY_ACCOUNT][MANAGER_OPTIONS][OUT] count={}", result.size());
         return result;
     }
 
@@ -110,6 +147,17 @@ public class FinCompanyAccountService {
             throw new BusinessValidationException("公共账户【" + bank.getAccountName() + "】已停用，不能用于新流水");
         }
         return bank;
+    }
+
+    /** 查询账户名称（含已停用账户，仅取名称），用于业务单据展示流水账户。 */
+    public String accountName(Long accountId) {
+        if (accountId == null) return null;
+        SysBank bank = bankMapper.findCompanyAccount(accountId);
+        if (bank == null) {
+            // 兼容历史流水使用客户/供应商银行账户的情况，仅用于展示名称
+            bank = bankMapper.selectById(accountId);
+        }
+        return bank == null ? null : bank.getAccountName();
     }
 
     /** 校验收支类流水必须选择启用的公司内部账户；flowType 为 3/4/5/6 时生效。 */
@@ -153,8 +201,20 @@ public class FinCompanyAccountService {
         entity.setCurrency(StringUtils.hasText(existing.getCurrency()) ? existing.getCurrency() : Constants.DefaultValue.CURRENCY_CNY);
         BigDecimal oldOpening = money(existing.getOpeningBalance());
         BigDecimal newOpening = money(entity.getOpeningBalance());
+        long flowCount = countFlows(id);
+        // 已有流水的账户锁定账户形态/类型，避免历史流水与账户当前属性不一致
+        if (flowCount > 0 && (!Objects.equals(existing.getAccountForm(), entity.getAccountForm())
+                || !Objects.equals(existing.getAccountType(), entity.getAccountType()))) {
+            throw new BusinessValidationException("该账户已有 " + flowCount + " 条资金流水，不能修改账户形态或账户类型");
+        }
+        // 停用前校验审批中的调度申请，避免审批通过时账户已被停用
+        if (Integer.valueOf(1).equals(existing.getStatus()) && Integer.valueOf(0).equals(entity.getStatus())) {
+            long pendingTransfers = countTransfers(id, TRANSFER_PENDING);
+            if (pendingTransfers > 0) {
+                throw new BusinessValidationException("该账户存在 " + pendingTransfers + " 条审批中的资金调度申请，请审批完成或撤回后再停用");
+            }
+        }
         if (oldOpening.compareTo(newOpening) != 0) {
-            long flowCount = countFlows(id);
             // 已有流水的账户调整期初余额时记录日志，便于审计追溯
             log.info("[COMPANY_ACCOUNT][OPENING_BALANCE][ADJUST] id={} accountName={} old={} new={} flowCount={}",
                     id, existing.getAccountName(), oldOpening, newOpening, flowCount);
@@ -172,7 +232,7 @@ public class FinCompanyAccountService {
         return bankMapper.findCompanyAccount(id);
     }
 
-    /** 删除公司内部账户：已有流水时禁止删除，只能停用。 */
+    /** 删除公司内部账户：已有流水或资金调度记录时禁止删除，只能停用。 */
     @Transactional
     public boolean delete(Long id) {
         log.info("[COMPANY_ACCOUNT][DELETE][IN] id={}", id);
@@ -180,6 +240,11 @@ public class FinCompanyAccountService {
         long flowCount = countFlows(id);
         if (flowCount > 0) {
             throw new BusinessValidationException("该账户已有 " + flowCount + " 条资金流水，不能删除，请改为停用");
+        }
+        // 审批中/已驳回/已完成的调度单都可能引用该账户，存在调度记录即禁止删除，避免历史单据名称缺失或终审报账户不存在
+        long transferCount = countTransfers(id, null);
+        if (transferCount > 0) {
+            throw new BusinessValidationException("该账户已有 " + transferCount + " 条资金调度记录，不能删除，请改为停用");
         }
         int affected = bankMapper.deleteCompanyAccount(id);
         if (affected != 1) throw new BusinessValidationException("删除公司账户失败");
@@ -313,8 +378,11 @@ public class FinCompanyAccountService {
         return transfer;
     }
 
-    /** 审批通过当前节点：全部节点通过后校验余额并生成两条账户调度流水。 */
-    @Transactional
+    /**
+     * 审批通过当前节点：全部节点通过后校验余额并生成两条账户调度流水。
+     * 终审涉及余额校验与流水写入，使用读已提交隔离级别配合账户行锁，保证并发终审时读取到最新余额。
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
     public FinAccountTransfer approveTransfer(Long id) {
         log.info("[ACCOUNT_TRANSFER][APPROVE][IN] id={}", id);
         CurrentUser ctx = context();
@@ -384,6 +452,15 @@ public class FinCompanyAccountService {
         if (transferApprovalMapper.update(null, nodeUpdate) != 1) {
             throw new BusinessValidationException("审批节点状态已变更，请刷新后重试");
         }
+        // 驳回后关闭后续待审批节点，避免审批进度中后续节点继续显示“待审批”
+        LambdaUpdateWrapper<FinAccountTransferApproval> terminate = new LambdaUpdateWrapper<>();
+        terminate.set(FinAccountTransferApproval::getStatus, BizEnums.ApprovalNodeStatus.TERMINATED.getCode())
+                .set(FinAccountTransferApproval::getOpinion, "前序节点驳回，流程已终止")
+                .eq(FinAccountTransferApproval::getTransferId, id)
+                .eq(FinAccountTransferApproval::getStatus, BizEnums.ApprovalNodeStatus.PENDING.getCode())
+                .eq(FinAccountTransferApproval::getIsDel, 0)
+                .gt(FinAccountTransferApproval::getSeqNo, current.getSeqNo());
+        transferApprovalMapper.update(null, terminate);
         LambdaUpdateWrapper<FinAccountTransfer> update = new LambdaUpdateWrapper<>();
         update.set(FinAccountTransfer::getStatus, TRANSFER_REJECTED)
                 .set(FinAccountTransfer::getRejectReason, reason)
@@ -456,12 +533,23 @@ public class FinCompanyAccountService {
                 .set(FinAccountTransfer::getAuditAt, nowText())
                 .set(FinAccountTransfer::getAuditRemark, "申请人撤回");
         updateTransferExpected(id, TRANSFER_PENDING, update);
+        // 撤回后关闭全部待审批节点，避免审批进度中继续显示“待审批”
+        LambdaUpdateWrapper<FinAccountTransferApproval> terminate = new LambdaUpdateWrapper<>();
+        terminate.set(FinAccountTransferApproval::getStatus, BizEnums.ApprovalNodeStatus.TERMINATED.getCode())
+                .set(FinAccountTransferApproval::getOpinion, "申请人撤回申请，流程已终止")
+                .eq(FinAccountTransferApproval::getTransferId, id)
+                .eq(FinAccountTransferApproval::getStatus, BizEnums.ApprovalNodeStatus.PENDING.getCode())
+                .eq(FinAccountTransferApproval::getIsDel, 0);
+        transferApprovalMapper.update(null, terminate);
         log.info("[ACCOUNT_TRANSFER][CANCEL][OUT] id={}", id);
         return detailTransfer(id);
     }
 
-    /** 终审通过：重新校验调出账户余额后生成两条调度流水并更新调度单为已完成。 */
+    /** 终审通过：锁定调出账户后重新校验余额，生成两条调度流水并更新调度单为已完成。 */
     private void completeTransfer(FinAccountTransfer existing, CurrentUser ctx, String now) {
+        // 先锁定调出账户行，串行化同一账户的并发终审，避免两笔调度同时通过导致余额为负
+        SysBank lockedSource = bankMapper.lockCompanyAccount(existing.getSourceAccountId());
+        if (lockedSource == null) throw new BusinessValidationException("调出公共账户不存在或已删除");
         SysBank source = requireAccount(existing.getSourceAccountId());
         SysBank target = requireAccount(existing.getTargetAccountId());
         BigDecimal sourceBalance = currentBalance(existing.getSourceAccountId());
@@ -610,7 +698,7 @@ public class FinCompanyAccountService {
     private void enrichTransfers(List<FinAccountTransfer> rows, CurrentUser ctx) {
         if (rows == null || rows.isEmpty()) return;
         Map<Long, String> nameMap = new HashMap<>();
-        bankMapper.listCompanyAccountStats().forEach(item -> nameMap.put(item.getId(), item.getAccountName()));
+        bankMapper.listCompanyAccountNames().forEach(item -> nameMap.put(item.getId(), item.getAccountName()));
         List<Long> flowIds = rows.stream()
                 .flatMap(row -> Stream.of(row.getOutFlowId(), row.getInFlowId()))
                 .filter(Objects::nonNull).distinct().toList();
@@ -835,11 +923,20 @@ public class FinCompanyAccountService {
         return count == null ? 0L : count;
     }
 
-    /** 查询账户当前实时余额。 */
+    /** 统计账户相关的资金调度申请数量；status 为空时统计全部状态。 */
+    private long countTransfers(Long accountId, Integer status) {
+        QueryWrapper<FinAccountTransfer> query = new QueryWrapper<>();
+        query.eq("is_del", 0)
+                .and(w -> w.eq("source_account_id", accountId).or().eq("target_account_id", accountId));
+        if (status != null) query.eq("status", status);
+        Long count = transferMapper.selectCount(query);
+        return count == null ? 0L : count;
+    }
+
+    /** 查询账户当前实时余额（单账户轻量聚合，口径与账户列表一致）。 */
     private BigDecimal currentBalance(Long accountId) {
-        FinCompanyAccountStat stat = bankMapper.listCompanyAccountStats().stream()
-                .filter(item -> Objects.equals(item.getId(), accountId)).findFirst().orElse(null);
-        return money(stat == null ? null : stat.getCurrentBalance());
+        if (accountId == null) return BigDecimal.ZERO;
+        return money(bankMapper.findCompanyAccountBalance(accountId));
     }
 
     private CurrentUser context() {

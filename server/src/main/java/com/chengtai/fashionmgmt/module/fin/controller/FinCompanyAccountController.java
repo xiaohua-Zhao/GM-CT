@@ -9,6 +9,7 @@ import com.chengtai.fashionmgmt.module.fin.dto.FinApprovalFlowOption;
 import com.chengtai.fashionmgmt.module.fin.dto.FinCompanyAccountOption;
 import com.chengtai.fashionmgmt.module.fin.dto.FinCompanyAccountRequest;
 import com.chengtai.fashionmgmt.module.fin.dto.FinCompanyAccountStat;
+import com.chengtai.fashionmgmt.module.fin.dto.FinManagerOption;
 import com.chengtai.fashionmgmt.module.fin.entity.FinAccountTransfer;
 import com.chengtai.fashionmgmt.module.fin.service.FinCompanyAccountService;
 import com.chengtai.fashionmgmt.module.sys.entity.SysBank;
@@ -51,6 +52,15 @@ public class FinCompanyAccountController {
         log.info("[CONTROLLER][内部账户][OPTIONS][IN]");
         List<FinCompanyAccountOption> result = service.options();
         log.info("[CONTROLLER][内部账户][OPTIONS][OUT] count={}", result.size());
+        return Result.success(result);
+    }
+
+    /** 公共账户账户管理人员候选项（权限跟随公共账户页面，供选择弹框使用）。 */
+    @GetMapping("/manager-options")
+    public Result<List<FinManagerOption>> managerOptions() {
+        log.info("[CONTROLLER][内部账户][MANAGER_OPTIONS][IN]");
+        List<FinManagerOption> result = service.managerOptions();
+        log.info("[CONTROLLER][内部账户][MANAGER_OPTIONS][OUT] count={}", result.size());
         return Result.success(result);
     }
 

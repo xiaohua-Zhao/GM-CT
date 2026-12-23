@@ -88,7 +88,15 @@ watch(() => props.modelValue, async open => {
   form.accountId = null
   form.remark = ''
   if (!banks.value.length) await loadBanks()
+  if (!form.accountId) form.accountId = defaultAccountId()
 })
+
+// 默认选中启用的默认公共账户，减少手选和选错
+function defaultAccountId() {
+  const list = banks.value || []
+  const hit = list.find(item => Number(item.isDefault) === 1) || list[0]
+  return hit ? hit.id : null
+}
 
 async function loadBanks() {
   try {

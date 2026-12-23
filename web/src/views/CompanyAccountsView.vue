@@ -465,7 +465,7 @@
         />
         <el-button type="primary" plain @click="searchFlows">查询</el-button>
         <el-button @click="resetFlowQuery">重置</el-button>
-        <span class="flow-result-tip">{{ flowScopeText }}：支出 {{ money(flowTotals.expenseTotal) }} / 收入 {{ money(flowTotals.incomeTotal) }}<template v-if="Number(flowTotals.transferTotal)"> / 账户调度 {{ money(flowTotals.transferTotal) }}（不计收支）</template></span>
+        <span class="flow-result-tip">{{ flowScopeText }}：支出 {{ money(flowTotals.expenseTotal) }} / 收入 {{ money(flowTotals.incomeTotal) }}<template v-if="Number(flowTotals.transferTotal)"> / 账户调度 {{ money(flowTotals.transferTotal) }}（不计收支）</template>（合计仅统计已审核流水）</span>
       </div>
       <el-table v-loading="flowLoading" :data="flowRows" border stripe empty-text="当前筛选条件下没有流水">
         <el-table-column prop="bizDate" label="业务日期" width="105" />
@@ -516,12 +516,11 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { loadLookupData } from '../api/lookups'
 import { getStoredUser } from '../utils/auth'
 import LookupPickerDialog from '../components/LookupPickerDialog.vue'
 import {
   getCompanyAccounts, createCompanyAccount, updateCompanyAccount, deleteCompanyAccount,
-  getCompanyAccountFlows, createAccountTransfer, getTransferFlowOptions, getAccountTransfers,
+  getCompanyAccountFlows, getCompanyAccountManagerOptions, createAccountTransfer, getTransferFlowOptions, getAccountTransfers,
   getAccountTransferDetail, approveAccountTransfer, rejectAccountTransfer,
   resubmitAccountTransfer, cancelAccountTransfer
 } from '../api/companyAccounts'
@@ -633,10 +632,12 @@ async function load() {
 async function loadStaffOptions() {
   if (staffOptions.value.length) return
   try {
-    const list = await loadLookupData('staffs')
-    staffOptions.value = list.filter(item => [1, 2].includes(Number(item.status)))
-  } catch {
+    const response = await getCompanyAccountManagerOptions()
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '加载人员选项失败')
+    staffOptions.value = (response.data?.data || []).filter(item => [1, 2].includes(Number(item.status)))
+  } catch (error) {
     staffOptions.value = []
+    ElMessage.error(error?.response?.data?.message || error.message || '加载人员选项失败')
   }
 }
 
@@ -900,10 +901,10 @@ function transferStatusTag(status) {
   return { 0: 'warning', 1: 'success', 2: 'danger', 3: 'info' }[Number(status)] || 'info'
 }
 function approvalStatusLabel(value) {
-  return { 0: '待审批', 1: '已通过', 2: '已驳回' }[Number(value)] || '—'
+  return { 0: '待审批', 1: '已通过', 2: '已驳回', 3: '已终止' }[Number(value)] || '—'
 }
 function approvalTagType(value) {
-  return { 0: 'warning', 1: 'success', 2: 'danger' }[Number(value)] || 'info'
+  return { 0: 'warning', 1: 'success', 2: 'danger', 3: 'info' }[Number(value)] || 'info'
 }
 // 调度申请被撤回时，未审批的节点展示为“已取消”
 function approvalNodeLabel(row) {

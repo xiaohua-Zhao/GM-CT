@@ -14,4 +14,5 @@ public class FinFlowDetailResponse {
     private List<FinInvoice> invoices; // 发票记录
     private List<FinPlanFlowRelationView> plans; // 关联的收付款计划（应收/应付）
     private String settleNo; // 关联结算单号（应收/应付）
+    private String accountName; // 本单收付账户名称快照（账户停用或无权访问公共账户页时仍可展示）
 }

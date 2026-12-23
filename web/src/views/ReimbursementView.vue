@@ -63,7 +63,7 @@
             </el-button>
             <el-button v-if="isRowApprover(row)" link type="danger" @click="openReject(row)">驳回</el-button>
             <el-button v-if="row.canReimburse" link type="primary" @click="openReimburse(row)">生成流水</el-button>
-            <el-button v-if="row.paymentFlowId" link type="primary" @click="openFlowDetail(row)">查看流水</el-button>
+            <el-button v-if="row.paymentFlowId && row.paymentFlowNo" link type="primary" @click="openFlowDetail(row)">查看流水</el-button>
             <el-button v-if="row.canViewAttachments" link type="primary" @click="openAttachments(row)">附件</el-button>
           </div>
         </template>
@@ -289,7 +289,7 @@
       </template>
     </el-dialog>
 
-    <FinFlowDetailDialog v-model="flowDetailVisible" :target="flowTarget" />
+    <FinFlowDetailDialog v-model="flowDetailVisible" :target="flowTarget" :fetch-url="flowTarget?.fetchUrl || ''" />
   </section>
 </template>
 
@@ -351,7 +351,7 @@ const rejectRow = ref(null)
 const rejectReason = ref('')
 const reimburseVisible = ref(false)
 const reimburseRow = ref(null)
-const paymentForm = reactive({ reimbursedAt: '', payMethod: 5, accountId: null, remark: '' })
+const paymentForm = reactive({ reimbursedAt: '', payMethod: 1, accountId: null, remark: '' })
 const flowDetailVisible = ref(false)
 const flowTarget = ref(null)
 
@@ -399,11 +399,11 @@ function nodeLabel(node) {
 const selectedFlowNodes = computed(() => flowOptions.value.find(item => item.id === form.flowId)?.nodes || [])
 
 function approvalStatusLabel(value) {
-  return { 0: '待审批', 1: '已通过', 2: '已驳回' }[Number(value)] || '—'
+  return { 0: '待审批', 1: '已通过', 2: '已驳回', 3: '已终止' }[Number(value)] || '—'
 }
 
 function approvalTagType(value) {
-  return { 0: 'warning', 1: 'success', 2: 'danger' }[Number(value)] || 'info'
+  return { 0: 'warning', 1: 'success', 2: 'danger', 3: 'info' }[Number(value)] || 'info'
 }
 
 async function loadFlowOptions() {
@@ -631,8 +631,36 @@ async function removeRow(row) {
 
 function openReimburse(row) {
   reimburseRow.value = row
-  Object.assign(paymentForm, { reimbursedAt: localDate(), payMethod: 5, accountId: null, remark: '' })
+  Object.assign(paymentForm, { reimbursedAt: localDate(), payMethod: 1, accountId: null, remark: '' })
   reimburseVisible.value = true
+  loadPaymentAccounts().then(() => {
+    if (!paymentForm.accountId) paymentForm.accountId = defaultPaymentAccountId()
+  })
+}
+
+// 默认选中启用的默认公共账户，减少手选和选错
+function defaultPaymentAccountId() {
+  const list = banks.value || []
+  const hit = list.find(item => Number(item.isDefault) === 1) || list[0]
+  return hit ? hit.id : null
+}
+
+// 付款账户下拉仅财务确认报销时按需加载，避免普通员工进入页面产生无权请求
+let paymentAccountsLoading = null
+async function loadPaymentAccounts() {
+  if (banks.value.length) return
+  if (paymentAccountsLoading) return paymentAccountsLoading
+  paymentAccountsLoading = (async () => {
+    try {
+      const response = await getCompanyAccountOptions()
+      if (response.data?.code === 0) banks.value = response.data?.data || []
+    } catch (error) {
+      // 无公共账户页面权限时保持为空，由后端校验兜底提示
+    } finally {
+      paymentAccountsLoading = null
+    }
+  })()
+  return paymentAccountsLoading
 }
 
 async function confirmReimburse() {
@@ -656,7 +684,8 @@ async function confirmReimburse() {
 }
 
 function openFlowDetail(row) {
-  flowTarget.value = { id: row.paymentFlowId, flowNo: row.paymentFlowNo }
+  // 走报账单专属付款流水接口，按报账可见性校验返回流水与账户名称快照，无需资金流水/公共账户页面权限
+  flowTarget.value = { id: row.paymentFlowId, flowNo: row.paymentFlowNo, fetchUrl: `/fin/reimbursements/${row.id}/payment-flow` }
   flowDetailVisible.value = true
 }
 
@@ -780,13 +809,6 @@ async function openDetail(row) {
 }
 
 onMounted(async () => {
-  try {
-    // 付款账户统一使用启用的公司内部账户
-    const response = await getCompanyAccountOptions()
-    if (response.data?.code === 0) banks.value = response.data?.data || []
-  } catch (error) {
-    // 普通员工可能没有内部账户页面权限，报销付款账户由财务人员选择。
-  }
   await load()
 })
 </script>

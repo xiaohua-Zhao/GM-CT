@@ -35,6 +35,15 @@ public interface SysBankMapper extends BaseMapper<SysBank> {
     /** 按主键查询未删除的公司内部账户。 */
     SysBank findCompanyAccount(@Param("id") Long id);
 
+    /** 锁定未删除的公司内部账户行（SELECT ... FOR UPDATE），用于调度终审并发余额校验。 */
+    SysBank lockCompanyAccount(@Param("id") Long id);
+
+    /** 查询全部未删除公司内部账户的ID与名称（轻量查询，供调度单列表回填账户名称）。 */
+    List<SysBank> listCompanyAccountNames();
+
+    /** 查询单个公司内部账户的实时余额（期初余额 + 已审核流水），供调度余额校验。 */
+    java.math.BigDecimal findCompanyAccountBalance(@Param("id") Long id);
+
     /** 统计同一公司内部账户中账号重复数量。 */
     int countCompanyAccountNo(@Param("accountNo") String accountNo, @Param("excludeId") Long excludeId);
 

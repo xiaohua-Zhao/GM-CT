@@ -86,25 +86,37 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         return super.create(entity);
     }
 
-    /** 通用编辑流水：账户调度流水不可编辑，收支类流水必须绑定启用的公司内部账户。 */
+    /** 通用编辑流水：业务生成的流水（调度、报账付款、收付款核销）不可经通用接口修改。 */
     @Override
     public boolean update(FinFlow entity) {
         FinFlow existing = entity == null || entity.getId() == null ? null : mapper.selectById(entity.getId());
-        if (existing != null && BizEnums.FinFlowType.TRANSFER.matches(existing.getFlowType())) {
-            throw new BusinessValidationException("账户调度流水不可编辑或删除");
-        }
+        requireEditableFlow(existing, "编辑");
         validateFlowWrite(entity, existing);
         return super.update(entity);
     }
 
-    /** 通用删除流水：账户调度流水不可删除。 */
+    /** 通用删除流水：业务生成的流水（调度、报账付款、收付款核销）不可经通用接口删除。 */
     @Override
     public boolean delete(Long id) {
         FinFlow existing = id == null ? null : mapper.selectById(id);
-        if (existing != null && BizEnums.FinFlowType.TRANSFER.matches(existing.getFlowType())) {
+        requireEditableFlow(existing, "删除");
+        return super.delete(id);
+    }
+
+    /**
+     * 业务来源流水保护：
+     * 账户调度(flow_type=7)、报账付款(REIMBURSE:PAY:*)、收付款核销(SETTLE:*)流水与业务单据强关联，
+     * 通用接口直接改/删会导致报账付款流水悬空或应收应付核销、结算单金额不同步，必须走对应业务接口。
+     */
+    private void requireEditableFlow(FinFlow existing, String action) {
+        if (existing == null) return;
+        if (BizEnums.FinFlowType.TRANSFER.matches(existing.getFlowType())) {
             throw new BusinessValidationException("账户调度流水不可编辑或删除");
         }
-        return super.delete(id);
+        String key = existing.getBusinessKey();
+        if (StringUtils.hasText(key) && (key.startsWith("REIMBURSE:PAY:") || key.startsWith("SETTLE:"))) {
+            throw new BusinessValidationException("该流水由报账或收付款核销业务生成，不可" + action + "，请在对应业务单据中处理");
+        }
     }
 
     /** 校验流水写入时内部账户绑定规则。 */
@@ -627,6 +639,7 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         flow.setBalance(total.subtract(money(flow.getSettledAmount())).max(BigDecimal.ZERO));
         FinFlowDetailResponse response = new FinFlowDetailResponse();
         response.setFlow(flow);
+        response.setAccountName(companyAccountService.accountName(flow.getAccountId()));
         response.setReceipts(mapper.listActualFlowsBySourceFlowId(flowId));
         // 发票记录：本单直接关联 + 合并开票通过关联表分摊到本单的发票
         List<FinInvoiceFlow> relations = invoiceFlowMapper.selectList(new QueryWrapper<FinInvoiceFlow>()
@@ -1053,13 +1066,13 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         BigDecimal overdue = BigDecimal.ZERO;
         LocalDate today = LocalDate.now();
         for (FinFlow claim : claims) {
-            BigDecimal amount = money(claim.getAmount());
+            // 与应收/应付列表、核销、开票、订单定金回填保持一致，统一使用价税合计口径
+            BigDecimal amount = taxInclusive(claim);
             BigDecimal settledAmount = money(claim.getSettledAmount());
             BigDecimal outstanding = amount.subtract(settledAmount).max(BigDecimal.ZERO);
             total = total.add(amount);
             settled = settled.add(settledAmount);
-            if (settledAmount.compareTo(amount) < 0 && claim.getDueDate() != null
-                    && LocalDate.parse(claim.getDueDate()).isBefore(today)) {
+            if (settledAmount.compareTo(amount) < 0 && isOverdue(claim.getDueDate(), today)) {
                 overdue = overdue.add(outstanding);
             }
         }
@@ -1074,6 +1087,19 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         response.setClaimFlows(claims);
         response.setActualFlows(actualFlows);
         return response;
+    }
+
+    /** 判断到期日是否早于今天：兼容 yyyy-MM-dd 与带时间的字符串，格式异常按未逾期处理。 */
+    private boolean isOverdue(String dueDate, LocalDate today) {
+        if (!StringUtils.hasText(dueDate)) return false;
+        String text = dueDate.trim();
+        try {
+            LocalDate due = LocalDate.parse(text.length() >= 10 ? text.substring(0, 10) : text);
+            return due.isBefore(today);
+        } catch (Exception e) {
+            log.warn("[FIN][PROGRESS][DUE_DATE_INVALID] dueDate={}", dueDate);
+            return false;
+        }
     }
 
     /** 空金额统一按 0 处理，避免汇总出现空指针。 */

@@ -43,8 +43,7 @@
 
         <template v-if="isLedger">
           <div class="fin-detail-title">收款/付款核销记录（{{ detail.receipts.length }}）</div>
-        <el-table :data="detail.receipts" border size="small" empty-text="暂无收付款记录">
-          <el-table-column prop="flowNo" label="流水单号" width="150" />
+        <el-table :data="detail.receipts" border size="small" empty-text="暂无收付款记录">          <el-table-column prop="flowNo" label="流水单号" width="150" />
           <el-table-column label="类型" width="80">
             <template #default="{ row }">{{ flowTypeText(row.flowType) }}</template>
           </el-table-column>
@@ -97,7 +96,9 @@ import { dictOptions } from '../utils/options'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
-  target: { type: Object, default: null }
+  target: { type: Object, default: null },
+  // 可选的自定义明细接口（如报账单付款流水），返回 { flow, accountName } 时直接展示，不依赖资金流水/公共账户页面权限
+  fetchUrl: { type: String, default: '' }
 })
 const emit = defineEmits(['update:modelValue'])
 
@@ -133,7 +134,7 @@ const bankText = computed(() => {
   if (!flow.bankName && !flow.bankAccount) return '—'
   return [flow.bankName, flow.bankAccount].filter(Boolean).join(' ')
 })
-const accountText = computed(() => accountName(detail.value?.flow?.accountId))
+const accountText = computed(() => detail.value?.accountName || accountName(detail.value?.flow?.accountId))
 function accountName(accountId) {
   if (!accountId) return '—'
   const item = accounts.value.find(acc => Number(acc.id) === Number(accountId))
@@ -153,11 +154,25 @@ watch(() => props.modelValue, async open => {
   if (!open || !props.target?.id) return
   loading.value = true
   detail.value = null
-  await loadAccounts()
   try {
-    const response = await http.get(`/fin/flows/${props.target.id}/detail`)
+    const url = props.fetchUrl || `/fin/flows/${props.target.id}/detail`
+    const response = await http.get(url)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '查询明细失败')
-    detail.value = response.data?.data || null
+    const data = response.data?.data || null
+    if (props.fetchUrl) {
+      // 业务单据直出格式（报账单付款流水）：仅展示本单流水和账户名称快照
+      detail.value = {
+        flow: data?.flow || {},
+        receipts: [],
+        invoices: [],
+        plans: [],
+        settleNo: null,
+        accountName: data?.accountName || ''
+      }
+    } else {
+      detail.value = data
+    }
+    if (!detail.value?.accountName) await loadAccounts()
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || error.message || '查询明细失败')
   } finally {

@@ -2,6 +2,7 @@ package com.chengtai.fashionmgmt.module.fin.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.chengtai.fashionmgmt.common.Result;
+import com.chengtai.fashionmgmt.module.fin.dto.FinPaymentFlowDetail;
 import com.chengtai.fashionmgmt.module.fin.dto.FinReimburseAttachmentRequest;
 import com.chengtai.fashionmgmt.module.fin.dto.FinReimburseInitResponse;
 import com.chengtai.fashionmgmt.module.fin.dto.FinReimbursePaymentRequest;
@@ -143,5 +144,12 @@ public class FinReimburseController {
     public Result<List<FinReimburseLog>> logs(@PathVariable Long id) {
         log.info("[CONTROLLER][报账管理][LOGS][IN] id={}", id);
         return Result.success(service.logs(id));
+    }
+
+    /** 报账单付款流水明细：按报账可见性校验返回付款流水和账户名称快照。 */
+    @GetMapping("/{id}/payment-flow")
+    public Result<FinPaymentFlowDetail> paymentFlow(@PathVariable Long id) {
+        log.info("[CONTROLLER][报账管理][PAYMENT_FLOW][IN] id={}", id);
+        return Result.success(service.paymentFlow(id));
     }
 }

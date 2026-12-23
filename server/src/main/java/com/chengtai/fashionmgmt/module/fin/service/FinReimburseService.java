@@ -18,6 +18,7 @@ import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
 import com.chengtai.fashionmgmt.module.fin.dto.FinReimburseAttachmentRequest;
+import com.chengtai.fashionmgmt.module.fin.dto.FinPaymentFlowDetail;
 import com.chengtai.fashionmgmt.module.fin.dto.FinReimburseFlowOption;
 import com.chengtai.fashionmgmt.module.fin.dto.FinReimburseInitResponse;
 import com.chengtai.fashionmgmt.module.fin.dto.FinReimbursePaymentRequest;
@@ -202,7 +203,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         String reimbursedAt = request != null && StringUtils.hasText(request.getReimbursedAt())
                 ? request.getReimbursedAt().trim() : nowText();
         String bizDate = reimbursedAt.length() >= 10 ? reimbursedAt.substring(0, 10) : LocalDate.now().toString();
-        int payMethod = request != null && request.getPayMethod() != null ? request.getPayMethod() : 5;
+        int payMethod = request != null && request.getPayMethod() != null ? request.getPayMethod() : 1;
         Long accountId = request == null ? null : request.getAccountId();
         companyAccountService.validateFlowAccount(BizEnums.FinFlowType.PAYMENT.getCode(), accountId);
         FinFlow flow = buildPaymentFlow(existing, bizDate, payMethod, accountId, request == null ? null : request.getRemark(), ctx);
@@ -368,13 +369,13 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         }
     }
 
-    private void fillListData(FinReimburse row) {
+    private void fillListData(FinReimburse row, CurrentUser ctx) {
         List<FinReimburseRelation> relations = listRelations(row.getId());
         row.setRelations(relations);
         row.setRelationSummary(relations.stream().map(FinReimburseRelation::getRelatedNo)
                 .filter(StringUtils::hasText).collect(Collectors.joining("、")));
         row.setAttachCount(attachMapper.countByBiz(Constants.BizType.REIMBURSE, row.getId()));
-        fillFlags(row, context());
+        fillFlags(row, ctx);
     }
 
     private void fillDetailData(FinReimburse row, CurrentUser ctx) {
@@ -639,7 +640,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         List<Long> roleIds = new ArrayList<>(ctx.roleIds());
         IPage<FinReimburse> result = mapper.pageReimbursements(new Page<>(normalized.getCurrent(), normalized.getSize()),
                 normalized, ctx.userId(), ctx.financeManager(), ctx.allData(), roleIds);
-        result.getRecords().forEach(this::fillListData);
+        result.getRecords().forEach(row -> fillListData(row, ctx));
         fillPaymentFlowNoBatch(result.getRecords());
         log.info("[REIMBURSE][PAGE][OUT] userId={} total={} records={}", ctx.userId(), result.getTotal(), result.getRecords().size());
         return result;
@@ -651,6 +652,27 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         FinReimburse row = requireVisible(id, ctx);
         fillDetailData(row, ctx);
         return row;
+    }
+
+    /**
+     * 查询报账单付款流水明细。
+     * 通过报账可见性校验（requireVisible）返回付款流水与账户名称快照，
+     * 避免报账页面查看流水时反向依赖资金流水页/公共账户页权限。
+     */
+    public FinPaymentFlowDetail paymentFlow(Long id) {
+        CurrentUser ctx = context();
+        FinReimburse row = requireVisible(id, ctx);
+        if (row.getPaymentFlowId() == null) throw new BusinessValidationException("该报账单尚未生成付款流水");
+        FinFlow flow = flowMapper.selectById(row.getPaymentFlowId());
+        if (flow == null || Objects.equals(flow.getIsDel(), 1)) {
+            throw new BusinessValidationException("付款流水不存在或已删除");
+        }
+        FinPaymentFlowDetail detail = new FinPaymentFlowDetail();
+        detail.setFlow(flow);
+        detail.setAccountName(companyAccountService.accountName(flow.getAccountId()));
+        log.info("[REIMBURSE][PAYMENT_FLOW][OUT] id={} flowId={} flowNo={} accountId={}",
+                id, flow.getId(), flow.getFlowNo(), flow.getAccountId());
+        return detail;
     }
 
     /** 递交审核：初始或已驳回状态调用，按所选审批流节点生成审批记录并从第一个节点开始。 */
@@ -788,6 +810,15 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         if (approvalMapper.update(null, nodeUpdate) != 1) {
             throw new BusinessValidationException("审批节点状态已变更，请刷新后重试");
         }
+        // 驳回后关闭后续待审批节点，避免审批进度中后续节点继续显示“待审批”
+        LambdaUpdateWrapper<FinReimburseApproval> terminate = new LambdaUpdateWrapper<>();
+        terminate.set(FinReimburseApproval::getStatus, BizEnums.ApprovalNodeStatus.TERMINATED.getCode())
+                .set(FinReimburseApproval::getOpinion, "前序节点驳回，流程已终止")
+                .eq(FinReimburseApproval::getReimburseId, id)
+                .eq(FinReimburseApproval::getStatus, BizEnums.ApprovalNodeStatus.PENDING.getCode())
+                .eq(FinReimburseApproval::getIsDel, 0)
+                .gt(FinReimburseApproval::getSeqNo, current.getSeqNo());
+        approvalMapper.update(null, terminate);
         LambdaUpdateWrapper<FinReimburse> update = new LambdaUpdateWrapper<>();
         update.set(FinReimburse::getStatus, BizEnums.ReimburseStatus.REJECTED.getCode())
                 .set(FinReimburse::getRejectStage, current.getSeqNo())

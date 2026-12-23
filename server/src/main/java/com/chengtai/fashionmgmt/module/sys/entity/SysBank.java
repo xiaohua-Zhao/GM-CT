@@ -20,8 +20,8 @@ import java.math.BigDecimal;
 public class SysBank extends BaseEntity {
     @TableId(value = "bank_id", type = IdType.AUTO)
     private Long id;
-    private Integer ownerType = 3; // 所属类型
-    private Long ownerId = 0L; // 所属对象ID
+    private Integer ownerType; // 所属类型 1单位 2供应商 3公司公共账户，由业务服务显式赋值
+    private Long ownerId; // 所属对象ID（公共账户固定为0）
     private Integer accountForm = 1; // 账户形态 1 银行账户 2 虚拟账户
     private Integer accountType = 1; // 账户类型 1 银行 2 现金 3 微信 4 支付宝 5 其他虚拟
     private String bankName; // 开户行

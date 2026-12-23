@@ -163,6 +163,49 @@
           AND is_del = 0
     </select>
 
+    <!-- 用途：按主键查询并锁定未删除的公司内部账户（行锁），用于调度终审时串行化余额校验。 -->
+    <select id="lockCompanyAccount" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysBank" flushCache="true">
+        SELECT bank_id AS id, owner_type, owner_id, account_form, account_type, bank_name, branch_name,
+               account_name, account_no, currency, opening_balance, is_default, manager_id, status,
+               eff_date, remark, created_at, updated_at, created_by, is_del
+        FROM ct_gm.t_sys_bank
+        WHERE bank_id = #{id}
+          AND owner_type = 3
+          AND owner_id = 0
+          AND is_del = 0
+        FOR UPDATE
+    </select>
+
+    <!-- 用途：查询全部未删除公司内部账户的ID与名称，供调度单列表轻量回填账户名称。 -->
+    <select id="listCompanyAccountNames" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysBank">
+        SELECT bank_id AS id, account_name
+        FROM ct_gm.t_sys_bank
+        WHERE owner_type = 3
+          AND owner_id = 0
+          AND is_del = 0
+        ORDER BY bank_id ASC
+    </select>
+
+    <!-- 用途：查询单个公司内部账户实时余额，口径与 listCompanyAccountStats 完全一致（仅统计已审核流水）。 -->
+    <select id="findCompanyAccountBalance" resultType="java.math.BigDecimal">
+        SELECT COALESCE(b.opening_balance, 0)
+               + COALESCE((
+                   SELECT SUM(CASE WHEN f.flow_type IN (3, 6) THEN f.amount ELSE 0 END)
+                        - SUM(CASE WHEN f.flow_type IN (4, 5) THEN f.amount ELSE 0 END)
+                        + SUM(CASE WHEN f.flow_type = 7 AND f.transfer_dir = 1 THEN f.amount ELSE 0 END)
+                        - SUM(CASE WHEN f.flow_type = 7 AND f.transfer_dir = 2 THEN f.amount ELSE 0 END)
+                   FROM ct_gm.t_fin_flow f
+                   WHERE f.account_id = b.bank_id
+                     AND f.is_del = 0
+                     AND f.status = 2
+               ), 0)
+        FROM ct_gm.t_sys_bank b
+        WHERE b.bank_id = #{id}
+          AND b.owner_type = 3
+          AND b.owner_id = 0
+          AND b.is_del = 0
+    </select>
+
     <!-- 用途：统计公司内部账户账号重复数量。 -->
     <select id="countCompanyAccountNo" resultType="java.lang.Integer">
         SELECT COUNT(*)

@@ -1,8 +1,12 @@
 package com.chengtai.fashionmgmt.module.sys.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.Constants;
+import com.chengtai.fashionmgmt.common.ForbiddenException;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.sys.entity.SysBank;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysBankMapper;
@@ -12,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -22,6 +27,80 @@ import java.util.Set;
 @Slf4j
 @Service
 public class SysBankServiceImpl extends AbstractBaseService<SysBankMapper, SysBank> implements SysBankService {
+    /** 公司公共账户归属类型：公共账户统一由公共账户接口维护，通用银行账户接口必须隔离。 */
+    private static final int OWNER_COMPANY = 3;
+
+    /**
+     * 通用银行账户分页：仅查询单位(1)、供应商(2)名下账户，
+     * 避免把 owner_type=3 的公共账户混入基础资料列表。
+     */
+    @Override
+    public IPage<SysBank> page(long current, long size, String keyword, String keywordColumn) {
+        QueryWrapper<SysBank> query = new QueryWrapper<>();
+        query.in("owner_type", 1, 2).eq("is_del", 0);
+        if (StringUtils.hasText(keyword)) query.like(keywordColumn, keyword.trim());
+        if (dataScopeService != null) dataScopeService.apply(query, getEntityClass());
+        query.orderByDesc("created_at");
+        long pageNo = current <= 0 ? 1 : current;
+        long pageSize = size <= 0 ? 10 : Math.min(size, 200);
+        return page(new Page<>(pageNo, pageSize), query);
+    }
+
+    /** 通用详情：公共账户不允许通过银行账户接口查看，需走公共账户接口。 */
+    @Override
+    public SysBank findById(Long id) {
+        SysBank bank = getById(id);
+        if (bank != null && Objects.equals(bank.getOwnerType(), OWNER_COMPANY)) {
+            throw new ForbiddenException("公共账户请在“公共账户”页面维护");
+        }
+        return bank;
+    }
+
+    /** 通用新增：只允许单位或供应商银行账户，公共账户必须走公共账户接口。 */
+    @Override
+    public boolean create(SysBank entity) {
+        if (entity == null) throw new BusinessValidationException("银行账户数据不能为空");
+        if (Integer.valueOf(OWNER_COMPANY).equals(entity.getOwnerType())) {
+            throw new ForbiddenException("公共账户请在“公共账户”页面新增");
+        }
+        if (entity.getOwnerType() == null) entity.setOwnerType(1);
+        validateOwner(entity.getOwnerType(), entity.getOwnerId());
+        if (entity.getAccountForm() == null) entity.setAccountForm(1);
+        if (entity.getOpeningBalance() == null) entity.setOpeningBalance(BigDecimal.ZERO);
+        if (entity.getIsDefault() == null) entity.setIsDefault(0);
+        return super.create(entity);
+    }
+
+    /**
+     * 通用编辑：公共账户禁止经此修改；单位/供应商账户编辑时保留归属与账户扩展字段，
+     * 避免通用表单未提交的字段被实体默认值覆盖（如期初余额、账户形态、管理人员）。
+     */
+    @Override
+    public boolean update(SysBank entity) {
+        if (entity == null || entity.getId() == null) return false;
+        SysBank existing = getById(entity.getId());
+        if (existing == null) return false;
+        if (Objects.equals(existing.getOwnerType(), OWNER_COMPANY)) {
+            throw new ForbiddenException("公共账户请在“公共账户”页面维护");
+        }
+        entity.setOwnerType(existing.getOwnerType());
+        entity.setOwnerId(existing.getOwnerId());
+        entity.setAccountForm(existing.getAccountForm());
+        entity.setOpeningBalance(existing.getOpeningBalance());
+        entity.setManagerId(existing.getManagerId());
+        return super.update(entity);
+    }
+
+    /** 通用删除：公共账户禁止经此物理删除，需走公共账户接口的流水/调度校验与逻辑删除。 */
+    @Override
+    public boolean delete(Long id) {
+        SysBank existing = id == null ? null : getById(id);
+        if (existing == null) return false;
+        if (Objects.equals(existing.getOwnerType(), OWNER_COMPANY)) {
+            throw new ForbiddenException("公共账户请在“公共账户”页面停用或删除");
+        }
+        return super.delete(id);
+    }
     /** 查询单位或供应商名下银行账户。 */
     @Override
     public List<SysBank> listByOwner(Integer ownerType, Long ownerId) {

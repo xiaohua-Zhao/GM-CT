@@ -162,7 +162,7 @@ export const crudConfigs = [
     ]
   },
   {    key: 'banks', path: '/sys/banks', title: '银行账户', group: '基础资料',
-    api: '/sys/banks', keywordField: 'accountName', description: '操作 t_sys_bank，维护银行和现金账户',
+    api: '/sys/banks', keywordField: 'accountName', description: '操作 t_sys_bank，维护单位和供应商的银行账户（公司公共账户请在“公共账户”页面维护）',
     columns: [
       { prop: 'accountName', label: '账户名称', width: 170 }, { prop: 'bankName', label: '开户行', width: 180 },
       { prop: 'accountNo', label: '账号', width: 180 }, { prop: 'accountType', label: '账户类型', width: 100 },
@@ -174,8 +174,8 @@ export const crudConfigs = [
       { prop: 'branchName', label: '开户支行', type: 'input' },
       { prop: 'accountNo', label: '账号', type: 'input', required: true },
       { prop: 'accountType', label: '账户类型', type: 'number', default: 1 },
-      { prop: 'ownerType', label: '所属类型', type: 'number', default: 3 },
-      { prop: 'ownerId', label: '所属对象ID', type: 'number', default: 0 },
+      { prop: 'ownerType', label: '所属类型', type: 'number', default: 1 },
+      { prop: 'ownerId', label: '所属对象ID', type: 'number' },
       { prop: 'currency', label: '币种', type: 'input', default: 'CNY' },
       { prop: 'isDefault', label: '是否默认', type: 'select', options: 'DICT:YES_NO', default: 0 },
       { prop: 'status', label: '状态', type: 'select', options: 'ENUM:ENABLE_STATUS', default: 1 },
