@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>新增资金流水 · 原型</title>
+<style>
+  :root {
+    --bg: #f3f6fa;
+    --card: #ffffff;
+    --line: #e5eaf1;
+    --text: #1f2d3d;
+    --muted: #7b8798;
+    --primary: #2563eb;
+    --primary-dark: #1d4fd8;
+    --primary-soft: #eff5ff;
+    --green: #0f9f6e;
+    --green-soft: #edf9f4;
+    --red: #e05252;
+    --red-soft: #fff1f0;
+    --orange: #d98b1f;
+    --orange-soft: #fff7e6;
+    --radius: 12px;
+    --shadow: 0 6px 22px rgba(31, 45, 61, 0.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+  }
+  button, input, select, textarea { font-family: inherit; }
+  .topbar {
+    height: 56px; background: #fff; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 24px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+  .brand-mark {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: linear-gradient(135deg, #2563eb, #4f8df7);
+    color: #fff; display: grid; place-items: center; font-size: 13px;
+  }
+  .topbar-right { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 50%; background: #dbe7ff;
+    color: var(--primary); display: grid; place-items: center; font-weight: 600;
+  }
+  .page { max-width: 1320px; margin: 0 auto; padding: 22px 24px 32px; }
+  .breadcrumb { color: #94a1b2; font-size: 12px; margin-bottom: 8px; }
+  .breadcrumb b { color: #5f6f82; font-weight: 500; }
+  .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+  .page-title { margin: 0 0 6px; font-size: 23px; letter-spacing: 0.3px; }
+  .page-desc { margin: 0; color: var(--muted); line-height: 1.6; }
+  .btn {
+    border: 1px solid var(--line); background: #fff; color: var(--text);
+    padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 13px;
+    transition: all .15s; white-space: nowrap;
+  }
+  .btn:hover { border-color: #b9c9e5; color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { background: var(--primary-dark); color: #fff; }
+  .btn.small { padding: 5px 10px; font-size: 12px; border-radius: 6px; }
+  .btn.link { border: 0; background: transparent; color: var(--primary); padding: 2px 4px; }
+  .btn.link:hover { background: var(--primary-soft); color: var(--primary); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .banner {
+    display: flex; align-items: center; gap: 10px;
+    background: #f2f7ff; border: 1px solid #dce8fb; color: #466183;
+    border-radius: 10px; padding: 11px 14px; font-size: 13px; margin-bottom: 16px;
+  }
+  .banner svg { flex-shrink: 0; }
+  .panel {
+    background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); overflow: hidden;
+  }
+  .toolbar { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .toolbar input, .toolbar select {
+    height: 34px; border: 1px solid #d8e0eb; border-radius: 7px; padding: 0 10px; outline: none; font-size: 13px; background: #fff;
+  }
+  .toolbar input { width: 240px; }
+  .toolbar .spacer { flex: 1; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { background: #f7f9fc; color: #617083; font-weight: 500; text-align: left; padding: 10px 14px; white-space: nowrap; }
+  td { padding: 11px 14px; border-top: 1px solid var(--line); white-space: nowrap; }
+  tbody tr:hover { background: #fafcff; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .money-in { color: var(--green); font-weight: 600; }
+  .money-out { color: var(--red); font-weight: 600; }
+  .tag { display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 11px; line-height: 18px; }
+  .tag.blue { color: var(--primary); background: var(--primary-soft); }
+  .tag.green { color: var(--green); background: var(--green-soft); }
+  .tag.red { color: var(--red); background: var(--red-soft); }
+  .tag.orange { color: var(--orange); background: var(--orange-soft); }
+  .tag.gray { color: #738195; background: #f0f3f7; }
+  .tag.purple { color: #7c4dcc; background: #f3eeff; }
+  .flow-no { color: var(--primary); font-weight: 600; }
+  .account-cell small { color: #94a1b2; margin-left: 4px; }
+
+  /* 原型说明 */
+  .proto-tips {
+    margin-top: 16px; background: #fff; border: 1px dashed #cbd8ea; border-radius: var(--radius);
+    padding: 14px 18px; color: #5a6d84; font-size: 12px; line-height: 1.9;
+  }
+  .proto-tips b { color: #33475e; }
+  .proto-tips ol { margin: 6px 0 0; padding-left: 20px; }
+
+  /* 弹窗 */
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(20, 31, 45, .46);
+    display: none; align-items: center; justify-content: center; z-index: 30; padding: 18px;
+  }
+  .modal-mask.show { display: flex; }
+  .modal {
+    width: min(960px, 96vw); max-height: 94vh; background: #fff; border-radius: 14px;
+    box-shadow: 0 24px 80px rgba(15, 25, 40, .28); display: flex; flex-direction: column; overflow: hidden;
+  }
+  .modal-head {
+    padding: 16px 22px; border-bottom: 1px solid var(--line);
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-shrink: 0;
+  }
+  .modal-title-wrap { display: flex; align-items: center; gap: 10px; }
+  .modal-title { margin: 0; font-size: 17px; }
+  .modal-sub { margin-top: 4px; color: var(--muted); font-size: 12px; }
+  .modal-close { border: 0; background: transparent; font-size: 22px; color: #8b98aa; cursor: pointer; line-height: 1; padding: 2px 4px; }
+  .modal-close:hover { color: #4c5d70; }
+  .modal-body { padding: 18px 22px 6px; overflow-y: auto; flex: 1; }
+  .modal-body::-webkit-scrollbar { width: 8px; }
+  .modal-body::-webkit-scrollbar-thumb { background: #d7e0ec; border-radius: 8px; }
+
+  .type-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+  .type-card {
+    display: flex; align-items: center; gap: 10px; padding: 11px 12px;
+    border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; transition: all .15s;
+  }
+  .type-card:hover { border-color: #b9cdf3; }
+  .type-card.active { border-color: var(--primary); background: #f3f7ff; box-shadow: 0 0 0 2px rgba(37,99,235,.09); }
+  .type-icon { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; }
+  .type-icon.receipt { background: var(--green-soft); color: var(--green); }
+  .type-icon.payment { background: var(--primary-soft); color: var(--primary); }
+  .type-icon.expense { background: var(--orange-soft); color: var(--orange); }
+  .type-icon.other { background: #f3eeff; color: #7c4dcc; }
+  .type-name { font-size: 14px; font-weight: 600; }
+  .type-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .section { margin-bottom: 18px; }
+  .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+  .section-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; }
+  .step-badge {
+    width: 20px; height: 20px; border-radius: 6px; background: var(--primary-soft); color: var(--primary);
+    display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  }
+  .section-sub { color: var(--muted); font-size: 12px; }
+  .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 14px; }
+  .form-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .form-item { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .form-item.span-2 { grid-column: span 2; }
+  .form-item.full { grid-column: 1 / -1; }
+  .form-item label { font-size: 12px; color: #617083; }
+  .form-item label em { color: var(--red); font-style: normal; margin-right: 2px; }
+  .form-item input, .form-item select, .form-item textarea {
+    border: 1px solid #d8e0eb; border-radius: 7px; padding: 0 10px; outline: none;
+    color: var(--text); background: #fff; width: 100%; font-size: 13px;
+  }
+  .form-item input, .form-item select { height: 36px; }
+  .form-item input[readonly] { background: #f7f9fc; color: #6d7d90; }
+  .form-item input:focus, .form-item select:focus, .form-item textarea:focus {
+    border-color: #8bb2f8; box-shadow: 0 0 0 3px rgba(37,99,235,.08);
+  }
+  .form-item textarea { padding: 8px 10px; resize: vertical; min-height: 56px; line-height: 1.5; }
+  .input-affix { position: relative; }
+  .input-affix .prefix { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: #7e8da0; font-size: 13px; pointer-events: none; }
+  .input-affix input { padding-left: 26px; text-align: right; font-weight: 600; font-size: 15px; }
+  .input-hint { color: #97a4b5; font-size: 11px; margin-top: 1px; }
+
+  .account-card {
+    margin-top: 12px; border: 1px solid #dbe7fb; background: #f8fbff; border-radius: 10px; padding: 13px 15px;
+    transition: all .15s;
+  }
+  .account-card.warn { border-color: #f3c4c0; background: #fff7f6; }
+  .account-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .account-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .account-meta { color: var(--muted); font-size: 12px; }
+  .balance-strip { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .balance-cell { background: #fff; border: 1px solid #e5eefb; border-radius: 8px; padding: 9px 11px; }
+  .balance-cell .k { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+  .balance-cell .v { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; color: #22364f; }
+  .balance-cell .v.plus { color: var(--green); }
+  .balance-cell .v.minus { color: var(--red); }
+  .balance-cell.after { border-color: #cfe0fb; background: #f2f7ff; }
+  .balance-cell.after .v { color: var(--primary); }
+  .account-warn-text { margin-top: 9px; color: var(--red); font-size: 12px; display: flex; align-items: center; gap: 5px; }
+
+  .wo-toggle { display: inline-flex; background: #f1f4f8; border-radius: 8px; padding: 3px; gap: 2px; }
+  .wo-toggle button {
+    border: 0; background: transparent; padding: 6px 11px; border-radius: 6px; cursor: pointer;
+    font-size: 12px; color: #637386;
+  }
+  .wo-toggle button.active { background: #fff; color: var(--primary); font-weight: 600; box-shadow: 0 1px 4px rgba(31,45,61,.1); }
+  .wo-box { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .wo-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; background: #fafcff; flex-wrap: wrap; }
+  .wo-stats { display: flex; align-items: center; gap: 14px; color: #617083; font-size: 12px; flex-wrap: wrap; }
+  .wo-stats b { color: #263a52; font-size: 13px; }
+  .wo-actions { display: flex; gap: 6px; }
+  .wo-table-wrap { overflow-x: auto; }
+  .wo-table th { background: #f7f9fc; font-size: 12px; padding: 9px 10px; }
+  .wo-table td { padding: 8px 10px; border-top: 1px solid var(--line); }
+  .wo-table input[type="number"] {
+    width: 112px; height: 30px; border: 1px solid #d8e0eb; border-radius: 6px;
+    padding: 0 8px; text-align: right; font-size: 13px; outline: none; font-variant-numeric: tabular-nums;
+  }
+  .wo-table input[type="number"]:focus { border-color: #8bb2f8; box-shadow: 0 0 0 3px rgba(37,99,235,.08); }
+  .wo-table input.invalid { border-color: var(--red); background: #fff4f3; color: var(--red); }
+  .wo-table tr.invalid-row td { background: #fff9f8; }
+  .wo-table input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--primary); cursor: pointer; }
+  .due-tag { margin-left: 4px; }
+  .rem-zero { color: var(--green); font-weight: 600; }
+  .rem-muted { color: #8b98aa; }
+  .rem-neg { color: var(--red); font-weight: 600; }
+  .wo-footer {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 12px; border-top: 1px solid var(--line); background: #fbfcfe; font-size: 12px; color: #617083;
+  }
+  .wo-footer .sums { display: flex; gap: 18px; flex-wrap: wrap; }
+  .wo-footer b { font-size: 14px; color: #22364f; }
+  .wo-footer b.allocated { color: var(--green); }
+  .wo-footer b.unallocated { color: var(--orange); }
+  .wo-footer b.over { color: var(--red); }
+  .wo-tip {
+    padding: 9px 12px; border-radius: 8px; font-size: 12px; line-height: 1.6; margin-top: 9px;
+  }
+  .wo-tip.info { background: #f2f7ff; border: 1px solid #dce8fb; color: #466183; }
+  .wo-tip.warn { background: var(--red-soft); border: 1px solid #f3c4c0; color: #a1332d; }
+  .wo-tip.neutral { background: #f7f9fc; border: 1px solid var(--line); color: #637386; }
+  .no-wo-box { border: 1px dashed #cddbee; background: #f9fbff; border-radius: 10px; padding: 13px 14px; color: #5e728a; font-size: 12px; line-height: 1.75; }
+
+  .modal-foot { border-top: 1px solid var(--line); background: #fbfcfe; padding: 11px 22px 13px; flex-shrink: 0; }
+  .foot-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .foot-metric { padding: 7px 10px; border-radius: 8px; background: #fff; border: 1px solid #e8eef6; min-width: 0; }
+  .foot-metric .k { color: var(--muted); font-size: 11px; margin-bottom: 3px; white-space: nowrap; }
+  .foot-metric .v { font-size: 14px; font-weight: 700; color: #22364f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .foot-metric .v.green { color: var(--green); }
+  .foot-metric .v.red { color: var(--red); }
+  .foot-metric .v.orange { color: #c47a10; }
+  .foot-metric .v.blue { color: var(--primary); }
+  .foot-metric .v.muted { color: var(--muted); font-weight: 500; font-size: 13px; }
+  .foot-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .foot-hint { color: #93a0b1; font-size: 11px; }
+  .foot-btns { display: flex; gap: 9px; }
+  .btn.big { padding: 8px 18px; font-size: 13px; }
+  .toast {
+    position: fixed; top: 22px; left: 50%; transform: translateX(-50%); background: #1f2d3d; color: #fff;
+    padding: 10px 18px; border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s; z-index: 99; box-shadow: 0 8px 24px rgba(0,0,0,.18);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(3px); }
+  .toast.error { background: #c43c36; }
+  .hidden { display: none !important; }
+
+  @media (max-width: 880px) {
+    .type-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .foot-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .page { padding: 14px; }
+    .form-grid, .form-grid.two { grid-template-columns: 1fr; }
+    .form-item.span-2 { grid-column: auto; }
+    .balance-strip { grid-template-columns: 1fr; }
+    .foot-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .foot-actions { align-items: flex-end; flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">成</span>
+      <span>成泰服装 · 管理系统</span>
+    </div>
+    <div class="topbar-right">
+      <span>财务管理</span>
+      <span class="avatar">陈</span>
+      <span>陈志远</span>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="breadcrumb">财务管理 &nbsp;/&nbsp; <b>资金流水</b></div>
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">资金流水</h1>
+        <p class="page-desc">公司所有实际收款、付款、费用支出与其他收入统一登记；保存后自动更新公共账户余额，并可按往来单据核销应收应付。</p>
+      </div>
+    </div>
+
+    <div class="banner">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+      <span>统一入口：点击右上角「新增资金流水」，先选择业务类型，再按引导填写信息、选择核销单据并确认账户余额变化。</span>
+    </div>
+
+    <div class="panel">
+      <div class="toolbar">
+        <input type="text" placeholder="搜索流水单号 / 往来对象" />
+        <select>
+          <option>全部业务类型</option>
+          <option>收款</option>
+          <option>付款</option>
+          <option>费用支出</option>
+          <option>其他收入</option>
+        </select>
+        <select>
+          <option>全部账户</option>
+          <option>工商银行一般户（6688）</option>
+          <option>招商银行结算户（9001）</option>
+          <option>微信经营账户</option>
+          <option>支付宝企业账户</option>
+          <option>现金备用金</option>
+        </select>
+        <div class="spacer"></div>
+        <button class="btn primary" onclick="openModal()">＋ 新增资金流水</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>流水单号</th>
+              <th>业务类型</th>
+              <th>往来对象</th>
+              <th>关联单据</th>
+              <th>收付账户</th>
+              <th>业务日期</th>
+              <th class="num">发生金额</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="flowTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="proto-tips">
+      <b>原型交互说明（可关闭弹窗后回来重新打开体验）</b>
+      <ol>
+        <li>弹窗顶部 4 个业务类型可切换，表单字段、核销区域会随类型自动变化。</li>
+        <li>选择不同客户/供应商，会自动带出联系人、电话和对应的未结应收/应付单据。</li>
+        <li>修改「本次金额」，点击「按到期日自动分配」或手动修改「本次核销」，观察未分配金额与账户余额变动。</li>
+        <li>选择「现金备用金」并输入较大付款/费用金额，可查看余额不足的预警与拦截效果。</li>
+        <li>将核销方式切换为「不核销」，查看预收/预付款独立流水的提示。</li>
+      </ol>
+    </div>
+  </main>
+
+  <!-- ===== 新增资金流水弹窗 ===== -->
+  <div class="modal-mask show" id="modalMask">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title-wrap">
+            <h2 class="modal-title">新增资金流水</h2>
+          </div>
+          <div class="modal-sub">统一入口 · 选择业务类型后自动匹配字段、核销规则与账户余额变化</div>
+        </div>
+        <button class="modal-close" title="关闭" onclick="closeModal()">×</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="type-tabs" id="typeTabs"></div>
+
+        <!-- 区块一：基础信息 -->
+        <div class="section">
+          <div class="section-head">
+            <h3 class="section-title"><span class="step-badge">1</span>基础业务信息</h3>
+            <span class="section-sub" id="basicHint">填写业务日期与往来对象</span>
+          </div>
+          <div class="form-grid">
+            <div class="form-item">
+              <label><em>*</em>业务日期</label>
+              <input type="date" id="bizDate" value="2026-12-23" onchange="state.bizDate=this.value;renderFooter()" />
+            </div>
+            <div class="form-item">
+              <label>归属部门</label>
+              <select id="dept" onchange="state.dept=this.value">
+                <option>财务部</option>
+                <option>销售部</option>
+                <option>采购部</option>
+                <option>生产部</option>
+                <option>综合管理部</option>
+              </select>
+            </div>
+            <div class="form-item" id="partnerField">
+              <label><em>*</em><span id="partnerLabel">客户</span></label>
+              <select id="partnerSelect" onchange="onPartnerChange(this.value)"></select>
+            </div>
+
+            <div class="form-item hidden" id="expenseCategoryField">
+              <label><em>*</em>费用类别</label>
+              <select id="expenseCategory" onchange="state.expenseCategory=this.value">
+                <option value="">请选择费用类别</option>
+                <option>房租物业</option>
+                <option>水电燃气</option>
+                <option>工资社保</option>
+                <option>物流运费</option>
+                <option>办公采购</option>
+                <option>加工费</option>
+                <option>差旅招待</option>
+                <option>其他费用</option>
+              </select>
+            </div>
+            <div class="form-item hidden" id="expenseTargetField">
+              <label>费用对象 / 收款人</label>
+              <input type="text" id="expenseTarget" placeholder="如：物业公司、快递员、员工姓名" oninput="state.expenseTarget=this.value" />
+            </div>
+
+            <div class="form-item hidden" id="otherCategoryField">
+              <label><em>*</em>收入类别</label>
+              <select id="otherCategory" onchange="state.otherCategory=this.value">
+                <option value="">请选择收入类别</option>
+                <option>利息收入</option>
+                <option>政府补贴</option>
+                <option>废料收入</option>
+                <option>赔款收入</option>
+                <option>其他收入</option>
+              </select>
+            </div>
+            <div class="form-item hidden" id="otherSourceField">
+              <label>收入来源 / 往来对象</label>
+              <input type="text" id="otherSource" placeholder="选填，如：银行、废料回收商" oninput="state.otherSource=this.value" />
+            </div>
+
+            <div class="form-item" id="contactField">
+              <label>联系人</label>
+              <input type="text" id="contact" readonly placeholder="选择往来对象后自动带出" />
+            </div>
+            <div class="form-item" id="phoneField">
+              <label>联系方式</label>
+              <input type="text" id="phone" readonly placeholder="选择往来对象后自动带出" />
+            </div>
+            <div class="form-item">
+              <label>票据 / 发票号</label>
+              <input type="text" id="invoiceNo" maxlength="40" placeholder="选填" oninput="state.invoiceNo=this.value" />
+            </div>
+            <div class="form-item full">
+              <label>摘要 / 备注</label>
+              <textarea id="remark" maxlength="200" placeholder="选填，如：12 月货款回收、支付染色加工费等" oninput="state.remark=this.value"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- 区块二：金额与账户 -->
+        <div class="section">
+          <div class="section-head">
+            <h3 class="section-title"><span class="step-badge">2</span>金额与收付账户</h3>
+            <span class="section-sub" id="accountHint">选择账户后自动展示余额变化</span>
+          </div>
+          <div class="form-grid">
+            <div class="form-item span-2">
+              <label><em>*</em><span id="accountLabel">收款账户</span></label>
+              <select id="accountSelect" onchange="onAccountChange(this.value)"></select>
+            </div>
+            <div class="form-item">
+              <label id="payMethodLabel">收款方式</label>
+              <select id="payMethod" onchange="state.payMethod=this.value"></select>
+            </div>
+            <div class="form-item">
+              <label><em>*</em><span id="amountLabel">收款金额</span></label>
+              <div class="input-affix">
+                <span class="prefix">¥</span>
+                <input type="number" id="amountInput" min="0" step="0.01" value="20000" oninput="onAmountInput(this.value)" />
+              </div>
+            </div>
+            <div class="form-item">
+              <label>手续费</label>
+              <div class="input-affix">
+                <span class="prefix">¥</span>
+                <input type="number" id="feeInput" min="0" step="0.01" value="0" oninput="onFeeInput(this.value)" />
+              </div>
+              <div class="input-hint">选填，付款时账户实际减少 = 金额 + 手续费</div>
+            </div>
+            <div class="form-item">
+              <label>凭证附件</label>
+              <input type="text" value="未选择文件（原型示意）" readonly style="cursor:pointer" title="原型示意" />
+              <div class="input-hint">可上传回单、发票等图片或 PDF</div>
+            </div>
+          </div>
+          <div id="accountCard"></div>
+        </div>
+
+        <!-- 区块三：核销单据 -->
+        <div class="section" id="writeoffSection">
+          <div class="section-head">
+            <h3 class="section-title"><span class="step-badge">3</span><span id="writeoffTitle">核销应收单据</span></h3>
+            <div class="wo-toggle" id="woToggle">
+              <button type="button" data-mode="writeoff" onclick="setLinkMode('writeoff')">核销已有单据</button>
+              <button type="button" data-mode="none" onclick="setLinkMode('none')">不核销，作为预收/预付款</button>
+            </div>
+          </div>
+          <div id="writeoffContent"></div>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <div class="foot-summary" id="footSummary"></div>
+        <div class="foot-actions">
+          <div class="foot-hint">保存后将生成流水号，并同步更新公共账户余额与应收/应付核销记录</div>
+          <div class="foot-btns">
+            <button class="btn big" onclick="closeModal()">取消</button>
+            <button class="btn primary big" onclick="saveFlow()">确认登记</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+const TODAY = '2026-12-23';
+const TYPE_META = {
+  receipt: { label: '收款', icon: 'receipt', desc: '收客户货款/加工费', flowName: '收款', partnerLabel: '客户', accountLabel: '收款账户', amountLabel: '收款金额', payLabel: '收款方式', dir: 1 },
+  payment: { label: '付款', icon: 'payment', desc: '付供应商货款/加工费', flowName: '付款', partnerLabel: '供应商', accountLabel: '付款账户', amountLabel: '付款金额', payLabel: '付款方式', dir: -1 },
+  expense: { label: '费用支出', icon: 'expense', desc: '房租/水电/物流/办公', flowName: '费用支出', partnerLabel: '费用对象', accountLabel: '付款账户', amountLabel: '费用金额', payLabel: '付款方式', dir: -1 },
+  other: { label: '其他收入', icon: 'other', desc: '利息/补贴/废料收入', flowName: '其他收入', partnerLabel: '往来对象', accountLabel: '收款账户', amountLabel: '收入金额', payLabel: '收款方式', dir: 1 }
+};
+
+const ICONS = {
+  receipt: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>',
+  payment: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V8"/><path d="m7 13 5-5 5 5"/><path d="M5 3h14"/></svg>',
+  expense: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>',
+  other: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3"/><path d="M12 18v3"/><path d="M3 12h3"/><path d="M18 12h3"/><path d="m5.6 5.6 2.1 2.1"/><path d="m16.3 16.3 2.1 2.1"/><path d="m18.4 5.6-2.1 2.1"/><path d="m7.7 16.3-2.1 2.1"/></svg>'
+};
+
+const accounts = [
+  { id: 'a1', name: '工商银行一般户', type: '银行账户', badge: 'bank', tail: '6688', balance: 28500, status: '正常' },
+  { id: 'a2', name: '招商银行结算户', type: '银行账户', badge: 'bank', tail: '9001', balance: 126800, status: '正常' },
+  { id: 'a3', name: '微信经营账户', type: '微信账户', badge: 'wechat', tail: '', balance: 14620.5, status: '正常' },
+  { id: 'a4', name: '支付宝企业账户', type: '支付宝账户', badge: 'alipay', tail: '', balance: 8560, status: '正常' },
+  { id: 'a5', name: '现金备用金', type: '现金账户', badge: 'cash', tail: '', balance: 3200, status: '正常' }
+];
+
+const partners = {
+  receipt: [
+    { id: 'c1', code: 'C001', name: '杭州锦程贸易有限公司', contact: '周敏', phone: '138****6621' },
+    { id: 'c2', code: 'C002', name: '宁波衣尚服饰有限公司', contact: '王磊', phone: '137****4908' },
+    { id: 'c3', code: 'C003', name: '上海瑾禾品牌管理有限公司', contact: '李娜', phone: '139****1725' }
+  ],
+  payment: [
+    { id: 's1', code: 'S001', name: '绍兴柯桥胚布厂', contact: '金国强', phone: '135****7812' },
+    { id: 's2', code: 'S002', name: '嘉兴染色加工厂', contact: '沈丽', phone: '136****3059' },
+    { id: 's3', code: 'S003', name: '杭州辅料批发部', contact: '陈峰', phone: '158****2266' }
+  ]
+};
+
+const docs = {
+  c1: [
+    { id: 'AR202612001', source: 'OD20261118001', date: '2026-11-05', due: '2026-11-25', total: 48000, balance: 28000 },
+    { id: 'AR202612002', source: 'OD20261128003', date: '2026-11-28', due: '2026-12-13', total: 36500, balance: 36500 },
+    { id: 'AR202612003', source: 'OD20261205002', date: '2026-12-05', due: '2026-12-30', total: 52000, balance: 52000 }
+  ],
+  c2: [
+    { id: 'AR202612004', source: 'OD20261201004', date: '2026-12-01', due: '2026-12-18', total: 29800, balance: 18000 },
+    { id: 'AR202612005', source: 'OD20261215001', date: '2026-12-15', due: '2027-01-05', total: 42000, balance: 42000 }
+  ],
+  c3: [
+    { id: 'AR202612006', source: 'OD20261208006', date: '2026-12-08', due: '2026-12-27', total: 61800, balance: 61800 }
+  ],
+  s1: [
+    { id: 'AP202612001', source: 'CG20261120001', date: '2026-11-20', due: '2026-12-10', total: 42000, balance: 22000 },
+    { id: 'AP202612002', source: 'CG20261202003', date: '2026-12-02', due: '2026-12-28', total: 68000, balance: 68000 }
+  ],
+  s2: [
+    { id: 'AP202612003', source: 'CG20261206002', date: '2026-12-06', due: '2026-12-20', total: 18500, balance: 18500 }
+  ],
+  s3: [
+    { id: 'AP202612004', source: 'CG20261212004', date: '2026-12-12', due: '2026-12-31', total: 9500, balance: 9500 }
+  ]
+};
+
+const PAY_METHODS = {
+  all: [
+    { value: 'bank', label: '银行转账' },
+    { value: 'cash', label: '现金' },
+    { value: 'wechat', label: '微信' },
+    { value: 'alipay', label: '支付宝' },
+    { value: 'acceptance', label: '承兑汇票' },
+    { value: 'other', label: '其他' }
+  ],
+  simple: [
+    { value: 'bank', label: '银行转账' },
+    { value: 'cash', label: '现金' },
+    { value: 'wechat', label: '微信' },
+    { value: 'alipay', label: '支付宝' },
+    { value: 'other', label: '其他' }
+  ]
+};
+
+const state = {
+  flowType: 'receipt',
+  dept: '财务部',
+  bizDate: TODAY,
+  partnerId: 'c1',
+  contact: '周敏',
+  phone: '138****6621',
+  expenseCategory: '',
+  expenseTarget: '',
+  otherCategory: '',
+  otherSource: '',
+  invoiceNo: '',
+  remark: '',
+  accountId: 'a1',
+  amount: 20000,
+  fee: 0,
+  payMethod: 'bank',
+  linkMode: 'writeoff',
+  allocations: { AR202612001: 20000 }
+};
+
+let flows = [
+  { no: 'FL20261222008', type: '付款', partner: '绍兴柯桥胚布厂', rel: '关联 2 张', account: '招商银行结算户', tail: '9001', date: '2026-12-22', amount: -42000, status: '已结清', statusColor: 'green' },
+  { no: 'FL20261222005', type: '费用支出', partner: '物流运费', rel: '未关联', account: '微信经营账户', tail: '', date: '2026-12-22', amount: -1280, status: '已完成', statusColor: 'blue' },
+  { no: 'FL20261221003', type: '其他收入', partner: '利息收入', rel: '未关联', account: '招商银行结算户', tail: '9001', date: '2026-12-21', amount: 368.2, status: '已完成', statusColor: 'blue' },
+  { no: 'FL20261220002', type: '收款', partner: '宁波衣尚服饰有限公司', rel: '关联 1 张', account: '工商银行一般户', tail: '6688', date: '2026-12-20', amount: 30000, status: '部分核销', statusColor: 'orange' }
+];
+let flowSeq = 20;
+
+/* ===== 工具函数 ===== */
+function money(n) {
+  const num = Number(n || 0);
+  return '¥' + num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function typeMeta() { return TYPE_META[state.flowType]; }
+function getAccount(id) { return accounts.find(a => a.id === id); }
+function currentPartner() {
+  const list = partners[state.flowType] || [];
+  return list.find(p => p.id === state.partnerId);
+}
+function currentDocs() {
+  if (state.flowType !== 'receipt' && state.flowType !== 'payment') return [];
+  return docs[state.partnerId] || [];
+}
+function overdueDays(due) {
+  const d1 = new Date(TODAY + 'T00:00:00');
+  const d2 = new Date(due + 'T00:00:00');
+  return Math.floor((d1 - d2) / 86400000);
+}
+function daysUntil(due) {
+  const d1 = new Date(TODAY + 'T00:00:00');
+  const d2 = new Date(due + 'T00:00:00');
+  return Math.floor((d2 - d1) / 86400000);
+}
+function toast(msg, isError) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (isError ? ' error' : '');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.className = 'toast'; }, 2600);
+}
+
+/* ===== 渲染 ===== */
+function renderTypeTabs() {
+  const order = ['receipt', 'payment', 'expense', 'other'];
+  document.getElementById('typeTabs').innerHTML = order.map(k => {
+    const m = TYPE_META[k];
+    return `<div class="type-card ${state.flowType === k ? 'active' : ''}" onclick="setType('${k}')">
+      <div class="type-icon ${m.icon}">${ICONS[m.icon]}</div>
+      <div>
+        <div class="type-name">${m.label}</div>
+        <div class="type-desc">${m.desc}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderPartnerSelect() {
+  const sel = document.getElementById('partnerSelect');
+  const list = partners[state.flowType] || [];
+  sel.innerHTML = list.map(p => `<option value="${p.id}">${p.code} · ${p.name}</option>`).join('');
+  sel.value = state.partnerId || '';
+}
+
+function fillPayMethods() {
+  const sel = document.getElementById('payMethod');
+  const list = (state.flowType === 'expense' || state.flowType === 'other') ? PAY_METHODS.simple : PAY_METHODS.all;
+  sel.innerHTML = list.map(m => `<option value="${m.value}">${m.label}</option>`).join('');
+  if (!list.some(m => m.value === state.payMethod)) state.payMethod = 'bank';
+  sel.value = state.payMethod;
+}
+
+function fillAccountSelect() {
+  const sel = document.getElementById('accountSelect');
+  sel.innerHTML = accounts.map(a => {
+    const tail = a.tail ? ` · 尾号${a.tail}` : '';
+    return `<option value="${a.id}">${a.name}${tail} · ${a.type} · 余额 ${money(a.balance)}</option>`;
+  }).join('');
+  sel.value = state.accountId;
+}
+
+function renderFieldsVisibility() {
+  const isReceiptOrPayment = state.flowType === 'receipt' || state.flowType === 'payment';
+  document.getElementById('partnerField').classList.toggle('hidden', !isReceiptOrPayment);
+  document.getElementById('contactField').classList.toggle('hidden', !isReceiptOrPayment);
+  document.getElementById('phoneField').classList.toggle('hidden', !isReceiptOrPayment);
+  document.getElementById('expenseCategoryField').classList.toggle('hidden', state.flowType !== 'expense');
+  document.getElementById('expenseTargetField').classList.toggle('hidden', state.flowType !== 'expense');
+  document.getElementById('otherCategoryField').classList.toggle('hidden', state.flowType !== 'other');
+  document.getElementById('otherSourceField').classList.toggle('hidden', state.flowType !== 'other');
+
+  const m = typeMeta();
+  document.getElementById('partnerLabel').textContent = m.partnerLabel;
+  document.getElementById('accountLabel').textContent = m.accountLabel;
+  document.getElementById('amountLabel').textContent = m.amountLabel;
+  document.getElementById('payMethodLabel').textContent = m.payLabel;
+  document.getElementById('basicHint').textContent = state.flowType === 'expense'
+    ? '选择费用类别并填写收款方信息'
+    : (state.flowType === 'other' ? '选择收入类别并填写来源' : '选择往来对象，自动带出联系人信息与未结单据');
+  document.getElementById('writeoffTitle').textContent = state.flowType === 'payment' ? '核销应付单据' : '核销应收单据';
+}
+
+function renderAccountCard() {
+  const acc = getAccount(state.accountId);
+  const card = document.getElementById('accountCard');
+  if (!acc) { card.innerHTML = ''; return; }
+  const m = typeMeta();
+  const amount = Math.max(Number(state.amount) || 0, 0);
+  const fee = Math.max(Number(state.fee) || 0, 0);
+  const feeIncluded = (state.flowType === 'payment' || state.flowType === 'expense') ? fee : 0;
+  const delta = m.dir > 0 ? amount : -(amount + feeIncluded);
+  const after = acc.balance + delta;
+  const insufficient = delta < 0 && after < 0;
+  const gap = insufficient ? Math.abs(after) : 0;
+  const deltaClass = delta > 0 ? 'plus' : (delta < 0 ? 'minus' : '');
+  const deltaText = (delta > 0 ? '+' : '') + money(Math.abs(delta)).replace('¥', delta < 0 ? '-¥' : '¥');
+  card.innerHTML = `
+    <div class="account-card ${insufficient ? 'warn' : ''}">
+      <div class="account-head">
+        <div class="account-title">
+          <span>${acc.name}</span>
+          <span class="tag blue">${acc.type}</span>
+          ${acc.tail ? `<span class="tag gray">尾号 ${acc.tail}</span>` : ''}
+          <span class="tag green">${acc.status}</span>
+        </div>
+        <span class="account-meta">${state.flowType === 'receipt' || state.flowType === 'other' ? '收款到账后实时更新账户余额' : '付款后实时扣减账户余额'}</span>
+      </div>
+      <div class="balance-strip">
+        <div class="balance-cell">
+          <div class="k">当前余额</div>
+          <div class="v">${money(acc.balance)}</div>
+        </div>
+        <div class="balance-cell">
+          <div class="k">本次${m.label}${feeIncluded > 0 ? '（含手续费）' : ''}</div>
+          <div class="v ${deltaClass}">${delta === 0 ? '—' : deltaText}</div>
+        </div>
+        <div class="balance-cell after">
+          <div class="k">变动后余额</div>
+          <div class="v" style="${insufficient ? 'color:var(--red)' : ''}">${money(after)}</div>
+        </div>
+      </div>
+      ${insufficient ? `<div class="account-warn-text">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+        账户余额不足，还差 ${money(gap)}。请更换收付账户，或先到公共账户页面做账户金额调度。
+      </div>` : ''}
+    </div>`;
+}
+
+function tagForDue(due) {
+  const over = overdueDays(due);
+  if (over > 0) return `<span class="tag red due-tag">逾期 ${over} 天</span>`;
+  const left = daysUntil(due);
+  if (left <= 7) return `<span class="tag orange due-tag">${left === 0 ? '今天到期' : left + ' 天后到期'}</span>`;
+  return `<span class="tag gray due-tag">未到期</span>`;
+}
+
+function renderWriteoff() {
+  const section = document.getElementById('writeoffSection');
+  const content = document.getElementById('writeoffContent');
+  const toggle = document.getElementById('woToggle');
+  if (state.flowType !== 'receipt' && state.flowType !== 'payment') {
+    section.classList.add('hidden');
+    return;
+  }
+  section.classList.remove('hidden');
+  toggle.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.linkMode));
+
+  const docList = currentDocs();
+  if (state.linkMode === 'none') {
+    const prepay = state.flowType === 'receipt' ? '预收款' : '预付款';
+    content.innerHTML = `<div class="no-wo-box">
+      <b>本次${typeMeta().label}不核销已有单据。</b><br/>
+      保存后按独立流水记账，${money(state.amount)} 将计入「${typeMeta().partnerLabel}」名下的${prepay}，后续可再次通过核销关联到具体应收/应付单据。
+    </div>`;
+    return;
+  }
+  if (!docList.length) {
+    content.innerHTML = `<div class="no-wo-box">当前往来对象没有未结清的${state.flowType === 'receipt' ? '应收' : '应付'}单据。可切换为「不核销，作为预收/预付款」，保存为独立流水。</div>`;
+    return;
+  }
+  const totalOutstanding = docList.reduce((s, d) => s + d.balance, 0);
+  const rows = docList.map(d => {
+    const alloc = Number(state.allocations[d.id] || 0);
+    const remaining = d.balance - alloc;
+    const overBalance = alloc > d.balance + 0.0001;
+    const remClass = remaining < -0.0001 ? 'rem-neg' : (remaining === 0 ? 'rem-zero' : 'rem-muted');
+    return `<tr class="${overBalance ? 'invalid-row' : ''}" data-doc="${d.id}">
+      <td><input type="checkbox" ${alloc > 0 ? 'checked' : ''} onchange="toggleDoc('${d.id}', this.checked)" /></td>
+      <td><span class="flow-no">${d.id}</span></td>
+      <td>${d.source}</td>
+      <td>${d.due} ${tagForDue(d.due)}</td>
+      <td class="num">${money(d.total)}</td>
+      <td class="num"><b>${money(d.balance)}</b></td>
+      <td class="num"><input type="number" min="0" step="0.01" value="${alloc || ''}" placeholder="0.00" class="${overBalance ? 'invalid' : ''}" oninput="onAllocInput('${d.id}', this.value)" /></td>
+      <td class="num"><span class="${remClass}" id="rem-${d.id}">${money(remaining)}</span></td>
+    </tr>`;
+  }).join('');
+
+  content.innerHTML = `
+    <div class="wo-box">
+      <div class="wo-toolbar">
+        <div class="wo-stats">
+          <span>未结单据 <b>${docList.length}</b> 张</span>
+          <span>未结合计 <b>${money(totalOutstanding)}</b></span>
+          <span>本次${state.flowType === 'receipt' ? '收款' : '付款'}金额 <b>${money(state.amount)}</b></span>
+        </div>
+        <div class="wo-actions">
+          <button class="btn small" onclick="autoAllocate()">按到期日自动分配</button>
+          <button class="btn small" onclick="clearAllocations()">清空分配</button>
+        </div>
+      </div>
+      <div class="wo-table-wrap">
+        <table class="wo-table">
+          <thead>
+            <tr>
+              <th style="width:38px"><input type="checkbox" id="checkAll" onchange="toggleAllDocs(this.checked)" /></th>
+              <th>应收/应付单号</th>
+              <th>来源单号</th>
+              <th>到期日</th>
+              <th class="num">单据金额</th>
+              <th class="num">未结金额</th>
+              <th class="num">本次核销</th>
+              <th class="num">核销后剩余</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      <div class="wo-footer" id="woFooter"></div>
+    </div>
+    <div id="woTip"></div>`;
+  updateWriteoffDerived();
+}
+
+function updateWriteoffDerived() {
+  if (state.flowType !== 'receipt' && state.flowType !== 'payment') return;
+  if (state.linkMode !== 'writeoff') return;
+  const docList = currentDocs();
+  if (!docList.length) return;
+  const amount = Math.max(Number(state.amount) || 0, 0);
+  const allocated = docList.reduce((s, d) => s + Math.max(Number(state.allocations[d.id] || 0), 0), 0);
+  const unallocated = amount - allocated;
+
+  // 更新每行剩余与校验样式
+  docList.forEach(d => {
+    const alloc = Math.max(Number(state.allocations[d.id] || 0), 0);
+    const remaining = d.balance - alloc;
+    const remEl = document.getElementById('rem-' + d.id);
+    if (remEl) {
+      remEl.textContent = money(remaining);
+      remEl.className = remaining < -0.0001 ? 'rem-neg' : (remaining === 0 ? 'rem-zero' : 'rem-muted');
+    }
+    const row = document.querySelector(`tr[data-doc="${d.id}"]`);
+    const input = row ? row.querySelector('input[type="number"]') : null;
+    const overBalance = alloc > d.balance + 0.0001;
+    if (row) row.classList.toggle('invalid-row', overBalance);
+    if (input) input.classList.toggle('invalid', overBalance);
+  });
+
+  const anyAlloc = allocated > 0;
+  const checkAll = document.getElementById('checkAll');
+  if (checkAll) checkAll.checked = docList.every(d => Number(state.allocations[d.id] || 0) > 0);
+
+  const woFooter = document.getElementById('woFooter');
+  if (woFooter) {
+    const unallocClass = unallocated < -0.0001 ? 'over' : (unallocated > 0.0001 ? 'unallocated' : '');
+    const unallocLabel = unallocated < -0.0001 ? '超出本次金额' : '尚未分配金额';
+    woFooter.innerHTML = `
+      <div class="sums">
+        <span>本次核销合计 <b class="allocated">${money(allocated)}</b></span>
+        <span>${unallocLabel} <b class="${unallocClass}">${money(Math.abs(unallocated))}</b></span>
+      </div>
+      <span>${unallocated > 0.0001 ? `剩余 ${money(unallocated)} 将作为${state.flowType === 'receipt' ? '预收款' : '预付款'}，不核销单据` : (unallocated < -0.0001 ? '核销合计不能超过本次金额' : (anyAlloc ? '金额已全部分配到所选单据' : '尚未选择核销单据'))}</span>`;
+  }
+
+  const woTip = document.getElementById('woTip');
+  if (woTip) {
+    if (unallocated < -0.0001) {
+      woTip.innerHTML = `<div class="wo-tip warn">核销合计超出本次${state.flowType === 'receipt' ? '收款' : '付款'}金额 ${money(Math.abs(unallocated))}，请调低「本次核销」金额。</div>`;
+    } else if (unallocated > 0.0001) {
+      woTip.innerHTML = `<div class="wo-tip info">本次${state.flowType === 'receipt' ? '收款' : '付款'}还有 ${money(unallocated)} 未分配，保存后将作为${state.flowType === 'receipt' ? '预收款' : '预付款'}处理，后续可继续核销其他单据。</div>`;
+    } else {
+      woTip.innerHTML = '';
+    }
+  }
+}
+
+function renderFooter() {
+  const m = typeMeta();
+  const acc = getAccount(state.accountId);
+  const amount = Math.max(Number(state.amount) || 0, 0);
+  const fee = Math.max(Number(state.fee) || 0, 0);
+  const feeIncluded = (state.flowType === 'payment' || state.flowType === 'expense') ? fee : 0;
+  const delta = m.dir > 0 ? amount : -(amount + feeIncluded);
+  const after = acc ? acc.balance + delta : 0;
+  const isWo = state.flowType === 'receipt' || state.flowType === 'payment';
+  const docList = currentDocs();
+  let allocated = 0;
+  if (isWo && state.linkMode === 'writeoff') {
+    allocated = docList.reduce((s, d) => s + Math.max(Number(state.allocations[d.id] || 0), 0), 0);
+  }
+  const unallocated = amount - allocated;
+  const insufficient = delta < 0 && after < 0;
+
+  const accShort = acc ? `${acc.name}${acc.tail ? '（' + acc.tail + '）' : ''}` : '未选择';
+  const metrics = [];
+  metrics.push(`<div class="foot-metric"><div class="k">业务类型</div><div class="v">${m.flowName}</div></div>`);
+  metrics.push(`<div class="foot-metric"><div class="k">收付账户</div><div class="v" title="${accShort}">${accShort}</div></div>`);
+  metrics.push(`<div class="foot-metric"><div class="k">本次金额</div><div class="v">${money(amount)}</div></div>`);
+  if (isWo) {
+    metrics.push(`<div class="foot-metric"><div class="k">${state.linkMode === 'writeoff' ? '本次核销' : '核销方式'}</div><div class="v ${state.linkMode === 'none' ? 'muted' : (unallocated < -0.0001 ? 'red' : 'green')}">${state.linkMode === 'none' ? '不核销' : money(allocated)}</div></div>`);
+    metrics.push(`<div class="foot-metric"><div class="k">${unallocated < -0.0001 ? '超出金额' : '未分配金额'}</div><div class="v ${unallocated < -0.0001 ? 'red' : (unallocated > 0.0001 ? 'orange' : 'muted')}">${state.linkMode === 'none' ? money(amount) + '（预收付）' : money(Math.abs(unallocated))}</div></div>`);
+    metrics.push(`<div class="foot-metric"><div class="k">账户变动后余额</div><div class="v ${insufficient ? 'red' : 'blue'}">${money(after)}</div></div>`);
+  } else {
+    metrics.push(`<div class="foot-metric"><div class="k">${state.flowType === 'expense' ? '费用类别' : '收入类别'}</div><div class="v muted">${(state.flowType === 'expense' ? state.expenseCategory : state.otherCategory) || '未选择'}</div></div>`);
+    metrics.push(`<div class="foot-metric"><div class="k">账户变动后余额</div><div class="v ${insufficient ? 'red' : 'blue'}">${money(after)}</div></div>`);
+  }
+  document.getElementById('footSummary').style.gridTemplateColumns = `repeat(${metrics.length}, minmax(0, 1fr))`;
+  document.getElementById('footSummary').innerHTML = metrics.join('');
+}
+
+function renderAll() {
+  renderTypeTabs();
+  renderFieldsVisibility();
+  fillPayMethods();
+  fillAccountSelect();
+  renderPartnerSelect();
+  const p = currentPartner();
+  if (p) {
+    state.contact = p.contact;
+    state.phone = p.phone;
+  }
+  document.getElementById('contact').value = state.contact || '';
+  document.getElementById('phone').value = state.phone || '';
+  document.getElementById('bizDate').value = state.bizDate;
+  document.getElementById('dept').value = state.dept;
+  document.getElementById('amountInput').value = state.amount;
+  document.getElementById('feeInput').value = state.fee;
+  document.getElementById('invoiceNo').value = state.invoiceNo;
+  document.getElementById('remark').value = state.remark;
+  if (state.flowType === 'expense') {
+    document.getElementById('expenseCategory').value = state.expenseCategory;
+    document.getElementById('expenseTarget').value = state.expenseTarget;
+  }
+  if (state.flowType === 'other') {
+    document.getElementById('otherCategory').value = state.otherCategory;
+    document.getElementById('otherSource').value = state.otherSource;
+  }
+  renderAccountCard();
+  renderWriteoff();
+  renderFooter();
+}
+
+/* ===== 交互事件 ===== */
+function setType(type) {
+  if (state.flowType === type) return;
+  state.flowType = type;
+  state.amount = type === 'expense' ? 1280 : (type === 'other' ? 368.2 : 20000);
+  state.fee = 0;
+  state.payMethod = 'bank';
+  state.invoiceNo = '';
+  state.remark = '';
+  state.expenseCategory = '';
+  state.expenseTarget = '';
+  state.otherCategory = '';
+  state.otherSource = '';
+  state.linkMode = 'writeoff';
+  state.allocations = {};
+  if (type === 'receipt') {
+    state.partnerId = 'c1';
+    state.accountId = 'a1';
+    state.amount = 20000;
+    state.allocations = { AR202612001: 20000 };
+  } else if (type === 'payment') {
+    state.partnerId = 's1';
+    state.accountId = 'a2';
+    state.amount = 10000;
+  } else {
+    state.partnerId = null;
+    state.accountId = type === 'expense' ? 'a3' : 'a2';
+  }
+  state.contact = '';
+  state.phone = '';
+  renderAll();
+}
+
+function onPartnerChange(id) {
+  state.partnerId = id;
+  state.allocations = {};
+  const p = currentPartner();
+  if (p) {
+    state.contact = p.contact;
+    state.phone = p.phone;
+  }
+  document.getElementById('contact').value = state.contact;
+  document.getElementById('phone').value = state.phone;
+  renderWriteoff();
+  renderFooter();
+}
+
+function onAccountChange(id) {
+  state.accountId = id;
+  const acc = getAccount(id);
+  if (acc) {
+    if (acc.badge === 'cash') state.payMethod = 'cash';
+    else if (acc.badge === 'wechat') state.payMethod = 'wechat';
+    else if (acc.badge === 'alipay') state.payMethod = 'alipay';
+    else if (state.payMethod === 'cash' || state.payMethod === 'wechat' || state.payMethod === 'alipay') state.payMethod = 'bank';
+    fillPayMethods();
+    document.getElementById('payMethod').value = state.payMethod;
+  }
+  renderAccountCard();
+  renderFooter();
+}
+
+function onAmountInput(val) {
+  state.amount = val === '' ? 0 : Number(val);
+  renderAccountCard();
+  updateWriteoffDerived();
+  renderFooter();
+}
+
+function onFeeInput(val) {
+  state.fee = val === '' ? 0 : Number(val);
+  renderAccountCard();
+  renderFooter();
+}
+
+function setLinkMode(mode) {
+  state.linkMode = mode;
+  if (mode === 'writeoff') {
+    // 不自动分配，保持当前分配
+  }
+  renderWriteoff();
+  renderFooter();
+}
+
+function toggleDoc(id, checked) {
+  const doc = currentDocs().find(d => d.id === id);
+  if (!doc) return;
+  state.allocations[id] = checked ? doc.balance : 0;
+  renderWriteoff();
+  renderFooter();
+}
+
+function toggleAllDocs(checked) {
+  const list = currentDocs();
+  state.allocations = {};
+  if (checked) list.forEach(d => { state.allocations[d.id] = d.balance; });
+  renderWriteoff();
+  renderFooter();
+}
+
+function onAllocInput(id, val) {
+  state.allocations[id] = val === '' ? 0 : Number(val);
+  const row = document.querySelector(`tr[data-doc="${id}"]`);
+  if (row) {
+    const cb = row.querySelector('input[type="checkbox"]');
+    if (cb) cb.checked = Number(state.allocations[id]) > 0;
+  }
+  updateWriteoffDerived();
+  renderFooter();
+}
+
+function autoAllocate() {
+  const list = [...currentDocs()].sort((a, b) => a.due.localeCompare(b.due));
+  let remaining = Math.max(Number(state.amount) || 0, 0);
+  state.allocations = {};
+  list.forEach(d => {
+    const take = Math.min(d.balance, remaining);
+    if (take > 0) {
+      state.allocations[d.id] = Math.round(take * 100) / 100;
+      remaining -= take;
+    }
+  });
+  renderWriteoff();
+  renderFooter();
+  toast('已按到期日从早到晚自动分配本次金额');
+}
+
+function clearAllocations() {
+  state.allocations = {};
+  renderWriteoff();
+  renderFooter();
+}
+
+/* ===== 保存与列表 ===== */
+function saveFlow() {
+  const m = typeMeta();
+  const amount = Number(state.amount) || 0;
+  if (!state.bizDate) return toast('请选择业务日期', true);
+  if (amount <= 0) return toast(`请输入大于 0 的${m.amountLabel}`, true);
+
+  if (state.flowType === 'receipt' || state.flowType === 'payment') {
+    if (!state.partnerId) return toast(`请选择${m.partnerLabel}`, true);
+  }
+  if (state.flowType === 'expense' && !state.expenseCategory) return toast('请选择费用类别', true);
+  if (state.flowType === 'other' && !state.otherCategory) return toast('请选择收入类别', true);
+  if (!state.accountId) return toast('请选择收付账户', true);
+
+  const acc = getAccount(state.accountId);
+  const fee = Math.max(Number(state.fee) || 0, 0);
+  const feeIncluded = (state.flowType === 'payment' || state.flowType === 'expense') ? fee : 0;
+  const delta = m.dir > 0 ? amount : -(amount + feeIncluded);
+  if (delta < 0 && acc.balance + delta < 0) {
+    return toast(`账户余额不足，还差 ${money(Math.abs(acc.balance + delta))}，请更换账户或先做账户调度`, true);
+  }
+
+  let allocated = 0;
+  if ((state.flowType === 'receipt' || state.flowType === 'payment') && state.linkMode === 'writeoff') {
+    const list = currentDocs();
+    for (const d of list) {
+      const val = Number(state.allocations[d.id] || 0);
+      if (val < 0) return toast('核销金额不能为负数', true);
+      if (val > d.balance + 0.0001) return toast(`单据 ${d.id} 的本次核销金额不能超过未结金额 ${money(d.balance)}`, true);
+      allocated += val;
+    }
+    if (allocated > amount + 0.0001) return toast(`核销合计 ${money(allocated)} 超过本次金额 ${money(amount)}`, true);
+  }
+
+  // 模拟更新账户余额与单据余额
+  acc.balance = Math.round((acc.balance + delta) * 100) / 100;
+  if ((state.flowType === 'receipt' || state.flowType === 'payment') && state.linkMode === 'writeoff') {
+    currentDocs().forEach(d => {
+      const val = Number(state.allocations[d.id] || 0);
+      if (val > 0) d.balance = Math.round((d.balance - val) * 100) / 100;
+    });
+  }
+
+  const partnerName = (state.flowType === 'receipt' || state.flowType === 'payment')
+    ? currentPartner().name
+    : (state.flowType === 'expense' ? (state.expenseTarget || state.expenseCategory) : (state.otherSource || state.otherCategory));
+
+  const linkedCount = allocated > 0 ? currentDocs().filter(d => Number(state.allocations[d.id] || 0) > 0).length : 0;
+  const statusText = (state.flowType === 'receipt' || state.flowType === 'payment')
+    ? (linkedCount > 0 ? `关联 ${linkedCount} 张` : (state.linkMode === 'writeoff' ? '未关联' : '预收付'))
+    : '未关联';
+  const flowNo = 'FL20261223' + String(++flowSeq).padStart(3, '0');
+  flows.unshift({
+    no: flowNo,
+    type: m.flowName,
+    partner: partnerName || '—',
+    rel: statusText,
+    account: acc.name,
+    tail: acc.tail,
+    date: state.bizDate,
+    amount: m.dir > 0 ? amount : -(amount + feeIncluded),
+    status: (state.flowType === 'receipt' || state.flowType === 'payment') && linkedCount > 0 ? (allocated < amount ? '部分核销' : '已核销') : '已完成',
+    statusColor: (state.flowType === 'receipt' || state.flowType === 'payment') && linkedCount > 0 && allocated < amount ? 'orange' : 'green'
+  });
+  renderFlowTable();
+  closeModal();
+  toast(`已登记${m.label}流水 ${flowNo}，账户余额已更新为 ${money(acc.balance)}`);
+  resetStateForOpen();
+}
+
+function resetStateForOpen() {
+  const keepType = state.flowType;
+  state.allocations = {};
+  if (keepType === 'receipt') {
+    state.partnerId = 'c1';
+    state.accountId = 'a1';
+    state.amount = 20000;
+    state.allocations = { AR202612001: 20000 };
+    state.linkMode = 'writeoff';
+  } else if (keepType === 'payment') {
+    state.partnerId = 's1';
+    state.accountId = 'a2';
+    state.amount = 10000;
+    state.linkMode = 'writeoff';
+  } else if (keepType === 'expense') {
+    state.amount = 1280;
+    state.accountId = 'a3';
+    state.expenseCategory = '';
+    state.expenseTarget = '';
+  } else {
+    state.amount = 368.2;
+    state.accountId = 'a2';
+    state.otherCategory = '';
+    state.otherSource = '';
+  }
+  state.invoiceNo = '';
+  state.remark = '';
+  state.fee = 0;
+  state.bizDate = TODAY;
+  state.payMethod = 'bank';
+}
+
+function openModal() {
+  resetStateForOpen();
+  renderAll();
+  document.getElementById('modalMask').classList.add('show');
+}
+function closeModal() {
+  document.getElementById('modalMask').classList.remove('show');
+}
+
+function renderFlowTable() {
+  const typeColor = { '收款': 'green', '付款': 'blue', '费用支出': 'orange', '其他收入': 'purple' };
+  document.getElementById('flowTableBody').innerHTML = flows.map(f => {
+    const sign = f.amount >= 0 ? '+' : '-';
+    const cls = f.amount >= 0 ? 'money-in' : 'money-out';
+    return `<tr>
+      <td><span class="flow-no">${f.no}</span></td>
+      <td><span class="tag ${typeColor[f.type] || 'gray'}">${f.type}</span></td>
+      <td>${f.partner}</td>
+      <td>${f.rel}</td>
+      <td class="account-cell">${f.account}${f.tail ? `<small>（${f.tail}）</small>` : ''}</td>
+      <td>${f.date}</td>
+      <td class="num ${cls}">${sign}${money(Math.abs(f.amount))}</td>
+      <td><span class="tag ${f.statusColor}">${f.status}</span></td>
+      <td><button class="btn link" onclick="toast('原型示意：查看流水详情')">详情</button></td>
+    </tr>`;
+  }).join('');
+}
+
+/* ===== 初始化 ===== */
+renderFlowTable();
+renderAll();
+</script>
+</body>
+</html>

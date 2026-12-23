@@ -132,7 +132,8 @@ const allMenuGroups = [
       { label: '剪线任务', path: '/production/trimming', icon: SetUp },
       { label: '整烫任务', path: '/production/ironing', icon: SetUp },
       { label: '包装任务', path: '/production/packing', icon: SetUp },
-      { label: '质检任务', path: '/production/qc', icon: SetUp }
+      { label: '质检任务', path: '/production/qc', icon: SetUp },
+      { label: '委外受托加工', path: '/outsourcing', icon: Connection }
     ]
   },
   {

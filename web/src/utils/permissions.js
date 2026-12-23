@@ -29,6 +29,7 @@ export function permissionResource(path, query = {}) {
   if (path === '/') return '/'
   if (path.startsWith('/orders')) return '/orders'
   if (path === '/purchases/receipts') return '/purchases?tab=purchase-receipts'
+  if (path.startsWith('/outsourcing')) return '/outsourcing'
   if (path.startsWith('/purchases')) {
     return query.tab ? `/purchases?tab=${query.tab}` : '/purchases'
   }
