@@ -219,6 +219,13 @@ export const operationsConfigs = [
         "width": 130
       },
       {
+        "prop": "accountId",
+        "label": "收付账户",
+        "width": 150,
+        "type": "lookup",
+        "lookup": "companyAccounts"
+      },
+      {
         "prop": "bizDate",
         "label": "业务日期",
         "width": 130
@@ -356,7 +363,7 @@ export const operationsConfigs = [
         "prop": "accountId",
         "label": "收付账户",
         "type": "number",
-        "lookup": "banks"
+        "lookup": "companyAccounts"
       },
       {
         "prop": "payMethod",

@@ -8,6 +8,7 @@
           <div><span>联系人</span><strong>{{ detail.flow.contactName || '—' }}</strong></div>
           <div><span>联系方式</span><strong>{{ detail.flow.contactPhone || '—' }}</strong></div>
           <div><span>银行账户</span><strong>{{ bankText }}</strong></div>
+          <div><span>收付账户</span><strong>{{ accountText }}</strong></div>
           <div><span>来源单号</span><strong>{{ detail.flow.sourceNo || '—' }}</strong></div>
           <div><span>款项类型</span><strong>{{ nodeTypeText }}</strong></div>
           <div><span>关联结算单</span><strong>{{ detail.settleNo || '—' }}</strong></div>
@@ -54,6 +55,9 @@
           <el-table-column label="收付方式" width="110">
             <template #default="{ row }">{{ payMethodText(row.payMethod) }}</template>
           </el-table-column>
+          <el-table-column label="收付账户" width="140" show-overflow-tooltip>
+            <template #default="{ row }">{{ accountName(row.accountId) }}</template>
+          </el-table-column>
           <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
         </el-table>
 
@@ -88,6 +92,7 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import http from '../api/http'
+import { getCompanyAccountOptions } from '../api/companyAccounts'
 import { dictOptions } from '../utils/options'
 
 const props = defineProps({
@@ -102,6 +107,7 @@ const visible = computed({
 })
 const loading = ref(false)
 const detail = ref(null)
+const accounts = ref([])
 
 const dialogTitle = computed(() => `明细 · ${props.target?.flowNo || ''}`)
 const isLedger = computed(() => [1, 2].includes(Number(detail.value?.flow?.flowType)))
@@ -127,11 +133,27 @@ const bankText = computed(() => {
   if (!flow.bankName && !flow.bankAccount) return '—'
   return [flow.bankName, flow.bankAccount].filter(Boolean).join(' ')
 })
+const accountText = computed(() => accountName(detail.value?.flow?.accountId))
+function accountName(accountId) {
+  if (!accountId) return '—'
+  const item = accounts.value.find(acc => Number(acc.id) === Number(accountId))
+  return item ? item.accountName : '#' + accountId
+}
+async function loadAccounts() {
+  if (accounts.value.length) return
+  try {
+    const response = await getCompanyAccountOptions()
+    if (response.data?.code === 0) accounts.value = response.data?.data || []
+  } catch {
+    accounts.value = []
+  }
+}
 
 watch(() => props.modelValue, async open => {
   if (!open || !props.target?.id) return
   loading.value = true
   detail.value = null
+  await loadAccounts()
   try {
     const response = await http.get(`/fin/flows/${props.target.id}/detail`)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '查询明细失败')

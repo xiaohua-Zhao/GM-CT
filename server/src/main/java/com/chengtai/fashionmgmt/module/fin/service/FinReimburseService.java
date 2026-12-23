@@ -95,6 +95,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
     private final SysApprovalFlowNodeMapper approvalFlowNodeMapper;
     private final CodeGeneratorService codeGeneratorService;
     private final AuthorizationService authorizationService;
+    private final FinCompanyAccountService companyAccountService;
 
     /** 新建报账单初始化数据。 */
     public FinReimburseInitResponse init() {
@@ -203,6 +204,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         String bizDate = reimbursedAt.length() >= 10 ? reimbursedAt.substring(0, 10) : LocalDate.now().toString();
         int payMethod = request != null && request.getPayMethod() != null ? request.getPayMethod() : 5;
         Long accountId = request == null ? null : request.getAccountId();
+        companyAccountService.validateFlowAccount(BizEnums.FinFlowType.PAYMENT.getCode(), accountId);
         FinFlow flow = buildPaymentFlow(existing, bizDate, payMethod, accountId, request == null ? null : request.getRemark(), ctx);
         Integer columnCount = flowMapper.countLedgerColumns();
         int inserted = flowMapper.insertLedgerFlow(flow, columnCount != null && columnCount >= 9);

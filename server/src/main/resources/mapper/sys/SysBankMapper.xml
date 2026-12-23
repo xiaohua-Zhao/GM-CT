@@ -70,4 +70,174 @@
           AND owner_id = #{ownerId}
           AND is_del = 0
     </update>
+
+    <!-- 公司内部账户流水聚合：仅统计已审核且未删除的流水；账户调度按方向计入余额，不计入收支统计。 -->
+    <sql id="CompanyAccountAgg">
+        SELECT f.account_id,
+               SUM(CASE WHEN f.flow_type IN (3, 6) THEN f.amount ELSE 0 END) AS income_total,
+               SUM(CASE WHEN f.flow_type IN (4, 5) THEN f.amount ELSE 0 END) AS expense_total,
+               SUM(CASE WHEN f.flow_type = 7 AND f.transfer_dir = 1 THEN f.amount ELSE 0 END) AS transfer_in_total,
+               SUM(CASE WHEN f.flow_type = 7 AND f.transfer_dir = 2 THEN f.amount ELSE 0 END) AS transfer_out_total,
+               SUM(CASE WHEN f.flow_type IN (3, 6)
+                         AND DATE_FORMAT(f.biz_date, '%Y-%m') = DATE_FORMAT(CURDATE(), '%Y-%m')
+                        THEN f.amount ELSE 0 END) AS cur_income,
+               SUM(CASE WHEN f.flow_type IN (4, 5)
+                         AND DATE_FORMAT(f.biz_date, '%Y-%m') = DATE_FORMAT(CURDATE(), '%Y-%m')
+                        THEN f.amount ELSE 0 END) AS cur_expense,
+               SUM(CASE WHEN f.flow_type IN (3, 6)
+                         AND DATE_FORMAT(f.biz_date, '%Y-%m') = DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 1 MONTH), '%Y-%m')
+                        THEN f.amount ELSE 0 END) AS last_income,
+               SUM(CASE WHEN f.flow_type IN (4, 5)
+                         AND DATE_FORMAT(f.biz_date, '%Y-%m') = DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 1 MONTH), '%Y-%m')
+                        THEN f.amount ELSE 0 END) AS last_expense
+        FROM ct_gm.t_fin_flow f
+        WHERE f.is_del = 0
+          AND f.status = 2
+          AND f.account_id IS NOT NULL
+        GROUP BY f.account_id
+    </sql>
+
+    <!-- 用途：查询公司内部账户列表，含实时余额、管理人员和当月/上月收支统计。 -->
+    <select id="listCompanyAccountStats" resultType="com.chengtai.fashionmgmt.module.fin.dto.FinCompanyAccountStat">
+        SELECT b.bank_id AS id,
+               b.account_form,
+               b.account_type,
+               b.bank_name,
+               b.branch_name,
+               b.account_name,
+               b.account_no,
+               b.currency,
+               b.is_default,
+               b.status,
+               b.manager_id,
+               s.staff_name AS manager_name,
+               b.opening_balance,
+               b.eff_date,
+               b.remark,
+               COALESCE(b.opening_balance, 0)
+                 + COALESCE(a.income_total, 0) - COALESCE(a.expense_total, 0)
+                 + COALESCE(a.transfer_in_total, 0) - COALESCE(a.transfer_out_total, 0) AS current_balance,
+               COALESCE(a.cur_income, 0) AS current_month_income,
+               COALESCE(a.cur_expense, 0) AS current_month_expense,
+               COALESCE(a.last_income, 0) AS last_month_income,
+               COALESCE(a.last_expense, 0) AS last_month_expense
+        FROM ct_gm.t_sys_bank b
+        LEFT JOIN ct_gm.t_ct_staff s ON s.staff_id = b.manager_id AND s.is_del = 0
+        LEFT JOIN (<include refid="CompanyAccountAgg"/>) a ON a.account_id = b.bank_id
+        WHERE b.owner_type = 3
+          AND b.owner_id = 0
+          AND b.is_del = 0
+        ORDER BY b.is_default DESC, b.bank_id ASC
+    </select>
+
+    <!-- 用途：查询启用的公司内部账户下拉选项。 -->
+    <select id="listCompanyAccountOptions" resultType="com.chengtai.fashionmgmt.module.fin.dto.FinCompanyAccountOption">
+        SELECT b.bank_id AS id,
+               b.account_name,
+               b.account_form,
+               b.account_type,
+               b.bank_name,
+               b.account_no,
+               b.is_default,
+               COALESCE(b.opening_balance, 0)
+                 + COALESCE(a.income_total, 0) - COALESCE(a.expense_total, 0)
+                 + COALESCE(a.transfer_in_total, 0) - COALESCE(a.transfer_out_total, 0) AS current_balance
+        FROM ct_gm.t_sys_bank b
+        LEFT JOIN (<include refid="CompanyAccountAgg"/>) a ON a.account_id = b.bank_id
+        WHERE b.owner_type = 3
+          AND b.owner_id = 0
+          AND b.is_del = 0
+          AND b.status = 1
+        ORDER BY b.is_default DESC, b.bank_id ASC
+    </select>
+
+    <!-- 用途：按主键查询未删除的公司内部账户。 -->
+    <select id="findCompanyAccount" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysBank">
+        SELECT bank_id AS id, owner_type, owner_id, account_form, account_type, bank_name, branch_name,
+               account_name, account_no, currency, opening_balance, is_default, manager_id, status,
+               eff_date, remark, created_at, updated_at, created_by, is_del
+        FROM ct_gm.t_sys_bank
+        WHERE bank_id = #{id}
+          AND owner_type = 3
+          AND owner_id = 0
+          AND is_del = 0
+    </select>
+
+    <!-- 用途：统计公司内部账户账号重复数量。 -->
+    <select id="countCompanyAccountNo" resultType="java.lang.Integer">
+        SELECT COUNT(*)
+        FROM ct_gm.t_sys_bank
+        WHERE owner_type = 3
+          AND owner_id = 0
+          AND is_del = 0
+          AND account_no = #{accountNo}
+          AND bank_id != #{excludeId}
+    </select>
+
+    <!-- 用途：清除公司内部账户默认标记。 -->
+    <update id="clearCompanyDefault">
+        UPDATE ct_gm.t_sys_bank
+        SET is_default = 0, updated_at = NOW()
+        WHERE owner_type = 3
+          AND owner_id = 0
+          AND is_del = 0
+          AND is_default = 1
+          AND bank_id != #{excludeId}
+    </update>
+
+    <!-- 用途：设置指定公司内部账户为默认账户。 -->
+    <update id="setCompanyDefault">
+        UPDATE ct_gm.t_sys_bank
+        SET is_default = 1, updated_at = NOW()
+        WHERE bank_id = #{id}
+          AND owner_type = 3
+          AND owner_id = 0
+          AND is_del = 0
+    </update>
+
+    <!-- 用途：新增公司内部账户。 -->
+    <insert id="insertCompanyAccount" useGeneratedKeys="true" keyProperty="entity.id">
+        INSERT INTO ct_gm.t_sys_bank(
+            owner_type, owner_id, account_form, account_type, bank_name, branch_name,
+            account_name, account_no, currency, opening_balance, is_default, manager_id,
+            status, eff_date, remark, created_at, updated_at, created_by, is_del
+        ) VALUES (
+            3, 0, #{entity.accountForm}, #{entity.accountType}, #{entity.bankName}, #{entity.branchName},
+            #{entity.accountName}, #{entity.accountNo}, #{entity.currency}, #{entity.openingBalance}, #{entity.isDefault}, #{entity.managerId},
+            #{entity.status}, #{entity.effDate}, #{entity.remark}, NOW(), NOW(), #{createdBy}, 0
+        )
+    </insert>
+
+    <!-- 用途：修改公司内部账户。 -->
+    <update id="updateCompanyAccount">
+        UPDATE ct_gm.t_sys_bank
+        SET account_form = #{entity.accountForm},
+            account_type = #{entity.accountType},
+            bank_name = #{entity.bankName},
+            branch_name = #{entity.branchName},
+            account_name = #{entity.accountName},
+            account_no = #{entity.accountNo},
+            currency = #{entity.currency},
+            opening_balance = #{entity.openingBalance},
+            is_default = #{entity.isDefault},
+            manager_id = #{entity.managerId},
+            status = #{entity.status},
+            eff_date = #{entity.effDate},
+            remark = #{entity.remark},
+            updated_at = NOW()
+        WHERE bank_id = #{entity.id}
+          AND owner_type = 3
+          AND owner_id = 0
+          AND is_del = 0
+    </update>
+
+    <!-- 用途：逻辑删除公司内部账户。 -->
+    <update id="deleteCompanyAccount">
+        UPDATE ct_gm.t_sys_bank
+        SET is_del = 1, updated_at = NOW()
+        WHERE bank_id = #{id}
+          AND owner_type = 3
+          AND owner_id = 0
+          AND is_del = 0
+    </update>
 </mapper>

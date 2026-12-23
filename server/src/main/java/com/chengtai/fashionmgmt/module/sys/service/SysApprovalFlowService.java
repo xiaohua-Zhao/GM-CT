@@ -14,14 +14,18 @@ import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtRoleMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
+import com.chengtai.fashionmgmt.module.fin.entity.FinAccountTransfer;
+import com.chengtai.fashionmgmt.module.fin.mapper.FinAccountTransferMapper;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinReimburseMapper;
 import com.chengtai.fashionmgmt.module.sys.dto.ApprovalFlowNodeRequest;
 import com.chengtai.fashionmgmt.module.sys.dto.ApprovalFlowOptionResponse;
 import com.chengtai.fashionmgmt.module.sys.dto.ApprovalFlowSaveRequest;
 import com.chengtai.fashionmgmt.module.sys.entity.SysApprovalFlow;
 import com.chengtai.fashionmgmt.module.sys.entity.SysApprovalFlowNode;
+import com.chengtai.fashionmgmt.module.sys.entity.SysCommon;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysApprovalFlowMapper;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysApprovalFlowNodeMapper;
+import com.chengtai.fashionmgmt.module.sys.mapper.SysCommonMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.sourceforge.pinyin4j.PinyinHelper;
@@ -32,6 +36,7 @@ import net.sourceforge.pinyin4j.format.HanyuPinyinVCharType;
 import net.sourceforge.pinyin4j.format.exception.BadHanyuPinyinOutputFormatCombination;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
@@ -53,6 +58,14 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
     private static final String FLOW_CODE_SUFFIX = "APPROVAL";
     /** 流程名称简称最大长度，避免编码过长。 */
     private static final int FLOW_NAME_PREFIX_MAX = 4;
+    /** 使用类型字典编码，新增使用类型时在公共信息管理维护该字典即可，无需改代码。 */
+    private static final String DICT_APPROVAL_BIZ_TYPE = "APPROVAL_BIZ_TYPE";
+    /** 使用类型未配置扩展值时，按字典名称拼音首字母提取前缀的最大位数。 */
+    private static final int BIZ_PREFIX_MAX = 2;
+    /** 使用类型扩展值作为前缀时的最大长度。 */
+    private static final int BIZ_PREFIX_EXT_MAX = 6;
+    /** 使用类型字典缺失或名称无法生成前缀时的兜底前缀。 */
+    private static final String BIZ_PREFIX_FALLBACK = "SP";
     /** 生成简称时先剔除的业务/审批通用词，按长词优先匹配。 */
     private static final List<String> FLOW_NAME_NOISE_WORDS = List.of(
             "订单记录", "审批流程", "审批流", "审批", "流程", "报账", "财务");
@@ -64,6 +77,8 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
     private final CtStaffMapper staffMapper;
     private final CtDeptMapper deptMapper;
     private final FinReimburseMapper reimburseMapper;
+    private final FinAccountTransferMapper transferMapper;
+    private final SysCommonMapper commonMapper;
     private final AuthorizationService authorizationService;
 
     /** 分页查询审批流主信息，并回填节点、使用次数和操作标记。 */
@@ -247,16 +262,20 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
                 .orderByAsc("seq_no", "node_id"));
     }
 
-    /** 已被单据引用的总次数（含已删除单据，用于删除限制）。 */
+    /** 已被单据引用的总次数（报账单 + 公共账户调度申请，用于删除限制）。 */
     public long usedCount(Long flowId) {
-        Long count = reimburseMapper.countByFlow(flowId);
-        return count == null ? 0L : count;
+        Long reimburse = reimburseMapper.countByFlow(flowId);
+        Long transfer = transferMapper.selectCount(new QueryWrapper<FinAccountTransfer>().eq("flow_id", flowId));
+        return (reimburse == null ? 0L : reimburse) + (transfer == null ? 0L : transfer);
     }
 
-    /** 正在审批中的单据数量（用于编辑限制）。 */
+    /** 正在审批中的单据数量（报账单 + 公共账户调度申请，用于编辑限制）。 */
     public long runningCount(Long flowId) {
-        Long count = reimburseMapper.countRunningByFlow(flowId);
-        return count == null ? 0L : count;
+        Long reimburse = reimburseMapper.countRunningByFlow(flowId);
+        // 调度单 0=审批中
+        Long transfer = transferMapper.selectCount(new QueryWrapper<FinAccountTransfer>()
+                .eq("flow_id", flowId).eq("status", 0));
+        return (reimburse == null ? 0L : reimburse) + (transfer == null ? 0L : transfer);
     }
 
     private void enrich(List<SysApprovalFlow> flows, boolean withNodes) {
@@ -290,13 +309,13 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
     private void validateMain(ApprovalFlowSaveRequest request) {
         if (request == null) throw new BusinessValidationException("审批流内容不能为空");
         if (!StringUtils.hasText(request.getFlowName())) throw new BusinessValidationException("请填写审批流程名称");
-        if (request.getFlowName().trim().length() > 100) throw new BusinessValidationException("审批流程名称不能超过100个字符");
-        if (request.getFlowType() == null || request.getFlowType() < 1 || request.getFlowType() > 3) {
-            throw new BusinessValidationException("请选择正确的使用类型");
-        }
+        if (request.getFlowName().trim().length() > 100)
+            throw new BusinessValidationException("审批流程名称不能超过100个字符");
+        if (ObjectUtils.isEmpty(request.getFlowType())) throw new BusinessValidationException("请选择正确的使用类型");
+
         if (request.getAssignMode() == null
-                || (!Objects.equals(request.getAssignMode(), BizEnums.ApprovalAssignMode.ROLE.getCode())
-                && !Objects.equals(request.getAssignMode(), BizEnums.ApprovalAssignMode.STAFF.getCode()))) {
+            || (!Objects.equals(request.getAssignMode(), BizEnums.ApprovalAssignMode.ROLE.getCode())
+            && !Objects.equals(request.getAssignMode(), BizEnums.ApprovalAssignMode.STAFF.getCode()))) {
             throw new BusinessValidationException("请选择按角色或按人员配置");
         }
         if (request.getRemark() != null && request.getRemark().trim().length() > 500) {
@@ -312,16 +331,12 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
     }
 
     /**
-     * 自动生成审批流程编码：业务类型前缀（报账BZ/财务CW/订单记录DD）+ 流程名简称 + APPROVAL，
+     * 自动生成审批流程编码：使用类型前缀 + 流程名简称 + APPROVAL，
      * 例如「报账出纳审批流」生成 BZ_CN_APPROVAL；重名时在简称后追加序号（BZ_CN2_APPROVAL）。
+     * 使用类型前缀取自公共信息管理 APPROVAL_BIZ_TYPE 字典，新增使用类型不需要改代码。
      */
     private String generateFlowCode(Integer flowType, String flowName) {
-        String bizPrefix = switch (flowType == null ? 0 : flowType) {
-            case 1 -> "BZ";
-            case 2 -> "CW";
-            case 3 -> "DD";
-            default -> "SP";
-        };
+        String bizPrefix = resolveBizPrefix(flowType);
         String shortName = flowNameShortPrefix(flowName);
         for (int seq = 1; seq <= 999; seq++) {
             String number = seq == 1 ? "" : String.valueOf(seq);
@@ -335,6 +350,27 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
         throw new BusinessValidationException("审批流程编码生成失败，请调整审批流程名称");
     }
 
+    /**
+     * 解析审批流编码的使用类型前缀：取公共信息管理 APPROVAL_BIZ_TYPE 字典项，
+     * 优先使用扩展值（如 BZ），未配置扩展值时按字典名称拼音首字母自动生成（如 报账 → BZ）。
+     * 新增使用类型只需在公共信息管理中新增字典项，必要时填写扩展值即可。
+     */
+    private String resolveBizPrefix(Integer flowType) {
+        SysCommon dict = flowType == null ? null : commonMapper.selectOne(new QueryWrapper<SysCommon>()
+                .eq("dict_type", DICT_APPROVAL_BIZ_TYPE)
+                .eq("dict_code", String.valueOf(flowType))
+                .eq("is_del", 0)
+                .eq("status", 1)
+                .last("LIMIT 1"));
+        if (dict == null) {
+            throw new BusinessValidationException("审批流使用类型不存在或已停用，请先在公共信息管理中维护");
+        }
+        String prefix = normalizePrefix(dict.getExtValue(), BIZ_PREFIX_EXT_MAX);
+        if (!prefix.isEmpty()) return prefix;
+        prefix = pinyinInitials(dict.getDictName(), BIZ_PREFIX_MAX);
+        return prefix.isEmpty() ? BIZ_PREFIX_FALLBACK : prefix;
+    }
+
     /** 提取流程名简称：剔除报账/财务/审批流等通用词后，取剩余汉字和字母数字的拼音/字母首字，最多4位。 */
     private String flowNameShortPrefix(String flowName) {
         if (!StringUtils.hasText(flowName)) return "";
@@ -342,8 +378,14 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
         for (String word : FLOW_NAME_NOISE_WORDS) {
             cleaned = cleaned.replace(word, "");
         }
+        return pinyinInitials(cleaned, FLOW_NAME_PREFIX_MAX);
+    }
+
+    /** 取文本中汉字拼音首字母和字母数字的大写首字，达到 maxLen 后停止。 */
+    private String pinyinInitials(String text, int maxLen) {
+        if (!StringUtils.hasText(text)) return "";
         StringBuilder builder = new StringBuilder();
-        for (char ch : cleaned.toCharArray()) {
+        for (char ch : text.trim().toCharArray()) {
             if (Character.UnicodeScript.of(ch) == Character.UnicodeScript.HAN) {
                 try {
                     String[] pinyins = PinyinHelper.toHanyuPinyinStringArray(ch, PINYIN_FORMAT);
@@ -356,7 +398,20 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
             } else if (Character.isLetterOrDigit(ch)) {
                 builder.append(Character.toUpperCase(ch));
             }
-            if (builder.length() >= FLOW_NAME_PREFIX_MAX) break;
+            if (builder.length() >= maxLen) break;
+        }
+        return builder.toString();
+    }
+
+    /** 清洗字典扩展值作为编码前缀：仅保留 ASCII 字母数字并转大写，避免生成非法编码。 */
+    private String normalizePrefix(String value, int maxLen) {
+        if (!StringUtils.hasText(value)) return "";
+        StringBuilder builder = new StringBuilder();
+        for (char ch : value.trim().toCharArray()) {
+            if (ch < 128 && Character.isLetterOrDigit(ch)) {
+                builder.append(Character.toUpperCase(ch));
+            }
+            if (builder.length() >= maxLen) break;
         }
         return builder.toString();
     }

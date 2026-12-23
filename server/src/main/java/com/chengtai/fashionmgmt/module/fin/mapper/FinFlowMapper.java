@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.module.auth.security.DataScopeFilter;
+import com.chengtai.fashionmgmt.module.fin.dto.FinAccountFlowPage;
 import com.chengtai.fashionmgmt.module.fin.dto.FinFlowQuery;
 import com.chengtai.fashionmgmt.module.fin.dto.FinFlowSummary;
 import com.chengtai.fashionmgmt.module.fin.entity.FinFlow;
@@ -58,4 +59,21 @@ public interface FinFlowMapper extends BaseMapper<FinFlow> {
     /** 自动应收应付写入时，按数据库字段是否就绪选择是否写扩展列。 */
     int insertLedgerFlow(@Param("flow") FinFlow flow,
                          @Param("withLedgerFields") boolean withLedgerFields);
+
+    /** 公司内部账户流水分页查询（按业务日期倒序）。 */
+    IPage<FinFlow> pageAccountFlows(Page<FinFlow> page,
+                                    @Param("accountId") Long accountId,
+                                    @Param("month") String month,
+                                    @Param("direction") String direction,
+                                    @Param("flowType") Integer flowType,
+                                    @Param("status") Integer status,
+                                    @Param("keyword") String keyword);
+
+    /** 公司内部账户流水筛选条件下的收入/支出/调度合计。 */
+    FinAccountFlowPage sumAccountFlows(@Param("accountId") Long accountId,
+                                       @Param("month") String month,
+                                       @Param("direction") String direction,
+                                       @Param("flowType") Integer flowType,
+                                       @Param("status") Integer status,
+                                       @Param("keyword") String keyword);
 }

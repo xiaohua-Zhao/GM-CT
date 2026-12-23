@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>公司内部账户管理 · 原型</title>
+<style>
+  :root {
+    --bg: #f3f6fa;
+    --card: #ffffff;
+    --line: #e5eaf1;
+    --text: #1f2d3d;
+    --muted: #7b8798;
+    --primary: #2563eb;
+    --primary-soft: #eff5ff;
+    --green: #0f9f6e;
+    --green-soft: #edf9f4;
+    --red: #e05252;
+    --red-soft: #fff1f0;
+    --orange: #d98b1f;
+    --orange-soft: #fff7e6;
+    --radius: 12px;
+    --shadow: 0 6px 22px rgba(31, 45, 61, 0.06);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+  }
+  button, input, select { font-family: inherit; }
+  .topbar {
+    height: 56px;
+    background: #fff;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+  .brand-mark {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: linear-gradient(135deg, #2563eb, #4f8df7);
+    color: #fff; display: grid; place-items: center; font-size: 13px;
+  }
+  .topbar-right { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 50%; background: #dbe7ff;
+    color: var(--primary); display: grid; place-items: center; font-weight: 600;
+  }
+  .page { max-width: 1280px; margin: 0 auto; padding: 24px; }
+  .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+  .page-title { margin: 0 0 6px; font-size: 24px; letter-spacing: 0.3px; }
+  .page-desc { margin: 0; color: var(--muted); line-height: 1.6; }
+  .head-actions { display: flex; gap: 10px; flex-shrink: 0; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
+  .tab { border: 0; background: transparent; color: var(--muted); padding: 10px 14px; cursor: pointer; border-bottom: 2px solid transparent; font-size: 14px; }
+  .tab.active { color: var(--primary); border-color: var(--primary); font-weight: 600; }
+  .btn {
+    border: 1px solid var(--line); background: #fff; color: var(--text);
+    padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 13px;
+    transition: all .15s;
+  }
+  .btn:hover { border-color: #b9c9e5; color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { background: #1d4fd8; color: #fff; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 4px 6px; }
+  .btn.ghost:hover { color: var(--primary); background: var(--primary-soft); }
+  .btn.danger { color: var(--red); }
+  .btn.small { padding: 5px 10px; font-size: 12px; }
+  .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px; }
+  .summary-card {
+    background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 18px; box-shadow: 0 3px 12px rgba(31,45,61,.03);
+  }
+  .summary-label { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+  .summary-value { font-size: 23px; font-weight: 700; letter-spacing: 0.2px; }
+  .summary-sub { margin-top: 6px; color: #98a4b5; font-size: 12px; }
+  .summary-value.red { color: var(--red); }
+  .summary-value.green { color: var(--green); }
+  .summary-value.orange { color: #c47a10; }
+  .section-title { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 12px; }
+  .section-title h2 { margin: 0; font-size: 16px; }
+  .section-title span { color: var(--muted); font-size: 12px; }
+  .accounts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .account-card {
+    background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); overflow: hidden; position: relative;
+  }
+  .account-card.disabled { opacity: .72; }
+  .account-main { padding: 18px 20px 14px; }
+  .account-top { display: flex; justify-content: space-between; gap: 12px; }
+  .account-name { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+  .account-bank { color: var(--muted); font-size: 12px; }
+  .account-no {
+    margin-top: 10px; font-family: ui-monospace, Consolas, monospace;
+    color: #516173; font-size: 13px; letter-spacing: .5px;
+  }
+  .tags { display: flex; gap: 6px; align-items: flex-start; flex-shrink: 0; }
+  .tag { display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 11px; line-height: 18px; }
+  .tag.blue { color: var(--primary); background: var(--primary-soft); }
+  .tag.green { color: var(--green); background: var(--green-soft); }
+  .tag.red { color: var(--red); background: var(--red-soft); }
+  .tag.gray { color: #738195; background: #f0f3f7; }
+  .tag.orange { color: var(--orange); background: var(--orange-soft); }
+  .balance-row { margin-top: 14px; padding: 11px 13px; border-radius: 9px; background: #f7faff; border: 1px solid #e8f0fb; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .balance-label { color: #6e7f94; font-size: 12px; margin-bottom: 3px; }
+  .balance-value { font-size: 22px; font-weight: 700; color: #1f3a5f; letter-spacing: .2px; }
+  .balance-meta { text-align: right; color: #8090a3; font-size: 12px; line-height: 1.7; }
+  .low-balance-tip { color: #d98b1f; font-size: 11px; }
+  .account-stats { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); }
+  .stat-cell {
+    padding: 12px 14px 12px 18px; border-right: 1px solid var(--line);
+  }
+  .stat-cell:last-child { border-right: 0; }
+  .stat-label { color: var(--muted); font-size: 12px; margin-bottom: 5px; }
+  .stat-value { font-size: 17px; font-weight: 700; }
+  .stat-value.expense { color: var(--red); }
+  .stat-value.income { color: var(--green); }
+  .stat-cell.clickable { cursor: pointer; transition: background .15s; }
+  .stat-cell.clickable:hover { background: #f7faff; }
+  .stat-hint { margin-top: 3px; color: #9aa7b7; font-size: 11px; }
+  .account-foot {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 9px 16px; border-top: 1px solid var(--line); background: #fbfcfe;
+  }
+  .account-remark { color: #98a4b5; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 65%; }
+  .account-ops { display: flex; gap: 2px; }
+  .empty-tip { color: var(--muted); padding: 10px 2px 0; font-size: 12px; }
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(20, 31, 45, .45);
+    display: none; align-items: center; justify-content: center; z-index: 20; padding: 20px;
+  }
+  .modal-mask.show { display: flex; }
+  .modal {
+    width: min(860px, 96vw); max-height: 90vh; background: #fff; border-radius: 12px;
+    box-shadow: 0 18px 60px rgba(15, 25, 40, .25); display: flex; flex-direction: column;
+  }
+  .modal.small { width: min(560px, 96vw); }
+  .modal-head {
+    padding: 17px 20px; border-bottom: 1px solid var(--line);
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+  }
+  .modal-title { margin: 0; font-size: 16px; }
+  .modal-sub { margin-top: 4px; color: var(--muted); font-size: 12px; }
+  .modal-close { border: 0; background: transparent; font-size: 21px; color: #8b98aa; cursor: pointer; line-height: 1; padding: 0 3px; }
+  .modal-body { padding: 18px 20px; overflow: auto; }
+  .modal-foot { padding: 13px 20px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 10px; }
+  .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+  .form-item { display: flex; flex-direction: column; gap: 6px; }
+  .form-item.full { grid-column: 1 / -1; }
+  .form-item label { font-size: 13px; color: #516173; }
+  .form-item label em { color: var(--red); font-style: normal; margin-right: 2px; }
+  .form-item input, .form-item select {
+    height: 34px; border: 1px solid #d8e0eb; border-radius: 7px; padding: 0 10px;
+    outline: none; color: var(--text); background: #fff; width: 100%;
+  }
+  .form-item input:focus, .form-item select:focus { border-color: #8bb2f8; box-shadow: 0 0 0 3px rgba(37,99,235,.08); }
+  .flow-toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 13px; align-items: center; }
+  .flow-toolbar input, .flow-toolbar select {
+    height: 32px; border: 1px solid #d8e0eb; border-radius: 7px; padding: 0 9px; outline: none;
+  }
+  .flow-toolbar input[type="month"] { width: 135px; }
+  .flow-toolbar input[type="text"] { width: 170px; }
+  .flow-toolbar .spacer { flex: 1; }
+  .flow-result-tip { color: var(--muted); font-size: 12px; }
+  .table-wrap { border: 1px solid var(--line); border-radius: 9px; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { background: #f7f9fc; color: #617083; font-weight: 500; text-align: left; padding: 10px 12px; white-space: nowrap; }
+  td { padding: 10px 12px; border-top: 1px solid var(--line); white-space: nowrap; }
+  tbody tr:hover { background: #fafcff; }
+  .transfer-tip { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #fff8e8; border: 1px solid #f5dfb5; color: #8a651d; font-size: 12px; line-height: 1.65; }
+  .money-in { color: var(--green); font-weight: 600; }
+  .money-out { color: var(--red); font-weight: 600; }
+  .money-transfer { color: #3a6fc4; font-weight: 600; }
+  .pagination { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 12px; color: var(--muted); font-size: 12px; }
+  .pagination button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+  .toast {
+    position: fixed; top: 22px; left: 50%; transform: translateX(-50%); background: #1f2d3d; color: #fff; padding: 9px 16px;
+    border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s;
+    z-index: 99;
+  }
+  .toast.show { opacity: 1; }
+  .note {
+    margin-top: 16px; padding: 12px 15px; border: 1px dashed #cfdcef;
+    background: #f8fbff; border-radius: 9px; color: #5c6f87; font-size: 12px; line-height: 1.75;
+  }
+  @media (max-width: 980px) {
+    .summary-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 720px) {
+    .page { padding: 16px; }
+    .accounts-grid { grid-template-columns: 1fr; }
+    .summary-grid { grid-template-columns: 1fr 1fr; }
+    .form-grid { grid-template-columns: 1fr; }
+    .head-actions { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">成</span>
+      <span>成泰服装 · 管理系统</span>
+    </div>
+    <div class="topbar-right">
+      <span>财务管理</span>
+      <span class="avatar">陈</span>
+      <span>陈志远</span>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">公司内部账户</h1>
+        <p class="page-desc">统一管理公司银行卡、现金及微信/支付宝账户，所有公司收支流水归属到对应账户，并按月查看收支情况。</p>
+      </div>
+      <div class="head-actions">
+        <button class="btn" onclick="showToast('原型演示：跳转到资金流水登记')">去登记收支</button>
+        <button class="btn primary" onclick="openAccountModal()">＋ 新增公司账户</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active">内部账户</button>
+      <button class="tab" onclick="showToast('原型演示：切换到“资金流水”页签')">资金流水</button>
+      <button class="tab" onclick="showToast('原型演示：切换到“发票管理”页签')">发票管理</button>
+    </div>
+
+    <section class="summary-grid" id="summaryGrid"></section>
+
+    <div class="section-title">
+      <h2>内部账户</h2>
+      <span id="accountCount"></span>
+    </div>
+
+    <section class="accounts-grid" id="accountsGrid"></section>
+    <div class="empty-tip">提示：点击「本月支出」「上月支出」可直接查看对应月份的支出流水；点击「查看流水」可查看该账户全部流水。</div>
+
+    <div class="note">
+      <strong>原型设计说明（供确认）：</strong><br />
+      1. 公司内部账户分两类：<strong>银行账户</strong>需填写开户行、开户支行和银行卡号；<strong>虚拟账户</strong>支持现金、微信、支付宝及其他虚拟账户，不需要填写银行卡号和开户行信息。<br />
+      2. 内部账户来自公司自己维护的银行卡/现金/微信/支付宝账户，区别于客户、供应商的收付款账户。<br />
+      3. 所有收款、付款、费用支出、其他收入流水登记时都必须选择内部账户，流水自动挂到该账户下。<br />
+      4. 每个账户展示当前金额、账户管理人员、账户状态；余额不足时，账户管理人员可发起“资金调度申请”，从其他启用账户调入资金。<br />
+      5. 调度成功后生成独立的“账户调度”类型流水（分为调度转出/调度转入），仅用于账户间余额记录，不计入公司收入、支出和成本统计。<br />
+      6. 卡片统计口径：已审核流水，按业务日期归属月份；收入=收款+其他收入，支出=付款+费用支出；账户调度不参与统计。<br />
+      7. 删除账户前校验是否已有流水，有流水时只允许停用，避免历史流水丢失归属。
+    </div>
+  </main>
+
+  <!-- ===== 弹窗：新增/编辑公司账户 ===== -->
+  <div class="modal-mask" id="accountModalMask">
+    <div class="modal small">
+      <div class="modal-head">
+        <div>
+          <h3 class="modal-title" id="accountModalTitle">新增公司账户</h3>
+          <div class="modal-sub">维护公司自己的银行账户，以及现金、微信、支付宝等虚拟账户</div>
+        </div>
+        <button class="modal-close" onclick="closeAccountModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-item"><label><em>*</em>账户形态</label><select id="fAccountForm" onchange="onAccountFormChange()"><option value="bank">银行账户</option><option value="virtual">虚拟账户（现金/微信/支付宝等）</option></select></div>
+          <div class="form-item"><label><em>*</em>账户类型</label><select id="fAccountType"></select></div>
+          <div class="form-item full"><label><em>*</em>账户名称</label><input id="fAccountName" placeholder="如：成泰服装厂基本户 / 成泰微信收款账户" /></div>
+          <div class="form-item" id="bankNameItem"><label><em>*</em>开户行</label><input id="fBankName" placeholder="如：中国建设银行" /></div>
+          <div class="form-item" id="branchNameItem"><label>开户支行</label><input id="fBranchName" placeholder="如：郑州高新技术产业开发区支行" /></div>
+          <div class="form-item" id="accountNoItem"><label id="fAccountNoLabel"><em>*</em>账号 / 账户编号</label><input id="fAccountNo" placeholder="银行卡号或现金账户编号" /></div>
+          <div class="form-item"><label><em>*</em>账户管理人员</label><select id="fManager"><option value="陈志远">陈志远</option><option value="赵晓华">赵晓华</option><option value="李静">李静</option></select></div>
+          <div class="form-item"><label>期初 / 当前余额</label><input id="fBalance" type="number" step="0.01" placeholder="0.00" /></div>
+          <div class="form-item"><label>状态</label><select id="fStatus"><option value="1">启用</option><option value="0">停用</option></select></div>
+          <div class="form-item"><label>是否默认账户</label><select id="fDefault"><option value="0">否</option><option value="1">是</option></select></div>
+          <div class="form-item"><label>启用日期</label><input id="fEffDate" type="date" /></div>
+          <div class="form-item full"><label>备注</label><input id="fRemark" placeholder="选填，如用途说明" /></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" onclick="closeAccountModal()">取消</button>
+        <button class="btn primary" onclick="saveAccount()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 弹窗：账户资金调度申请 ===== -->
+  <div class="modal-mask" id="transferModalMask">
+    <div class="modal small">
+      <div class="modal-head">
+        <div>
+          <h3 class="modal-title">账户资金调度申请</h3>
+          <div class="modal-sub" id="transferModalSub">从其他内部账户调入资金，解决当前账户余额不足</div>
+        </div>
+        <button class="modal-close" onclick="closeTransferModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-item full"><label><em>*</em>调入账户（需用款账户）</label><select id="tTargetAccount"></select></div>
+          <div class="form-item full"><label><em>*</em>调出账户（资金来源账户）</label><select id="tSourceAccount" onchange="updateTransferSourceTip()"></select></div>
+          <div class="form-item"><label><em>*</em>调度金额</label><input id="tAmount" type="number" min="0.01" step="0.01" placeholder="请输入调度金额" oninput="updateTransferSourceTip()" /></div>
+          <div class="form-item"><label>调度日期</label><input id="tDate" type="date" /></div>
+          <div class="form-item"><label>申请人</label><input id="tApplicant" readonly /></div>
+          <div class="form-item"><label>目标账户管理人员</label><input id="tManager" readonly /></div>
+          <div class="form-item full"><label>调度原因</label><input id="tReason" placeholder="如：现金账户备付金不足，申请从基本户调拨" /></div>
+        </div>
+        <div class="transfer-tip" id="transferSourceTip"></div>
+        <div class="transfer-tip">
+          规则说明：调度确认后，调出账户与调入账户各生成一条「账户调度」类型流水，单独展示；<strong>不计入公司收入、支出、成本统计</strong>。
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" onclick="closeTransferModal()">取消</button>
+        <button class="btn primary" onclick="submitTransfer()">提交调度申请</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 弹窗：账户流水 ===== -->
+  <div class="modal-mask" id="flowModalMask">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <h3 class="modal-title" id="flowModalTitle">账户流水</h3>
+          <div class="modal-sub" id="flowModalSub"></div>
+        </div>
+        <button class="modal-close" onclick="closeFlowModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="flow-toolbar">
+          <input type="month" id="flowMonth" onchange="renderFlows()" />
+          <select id="flowDirection" onchange="renderFlows()">
+            <option value="">全部类型</option>
+            <option value="expense">只看支出</option>
+            <option value="income">只看收入</option>
+            <option value="transfer">只看账户调度</option>
+          </select>
+          <input type="text" id="flowKeyword" placeholder="搜索流水号 / 往来对象 / 备注" oninput="renderFlows()" />
+          <span class="spacer"></span>
+          <span class="flow-result-tip" id="flowResultTip"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>业务日期</th><th>流水单号</th><th>收支</th><th>类型</th>
+                <th>往来对象</th><th>来源单号</th><th>金额</th><th>状态</th><th>备注</th>
+              </tr>
+            </thead>
+            <tbody id="flowTableBody"></tbody>
+          </table>
+        </div>
+        <div class="pagination">
+          <span id="flowPageInfo"></span>
+          <button onclick="changeFlowPage(-1)">上一页</button>
+          <button onclick="changeFlowPage(1)">下一页</button>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" onclick="closeFlowModal()">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+  // ===== 原型演示数据 =====
+  const accounts = [
+    { id: 1, accountForm: 'bank', accountName: '成泰服装厂基本户', bankName: '中国建设银行', branchName: '郑州高新技术产业开发区支行', accountNo: '4100 **** 3801', accountType: 1, isDefault: 1, status: 1, effDate: '2024-03-01', manager: '陈志远', balance: 286500, remark: '日常经营主账户' },
+    { id: 2, accountForm: 'virtual', accountName: '成泰服装厂现金账户', bankName: '', branchName: '', accountNo: 'CASH-001', accountType: 2, isDefault: 0, status: 1, effDate: '2024-03-01', manager: '赵晓华', balance: 3800, remark: '备用金及零星支出' },
+    { id: 3, accountForm: 'virtual', accountName: '成泰微信收款账户', bankName: '', branchName: '', accountNo: 'WX-001', accountType: 3, isDefault: 0, status: 1, effDate: '2025-01-01', manager: '李静', balance: 12400, remark: '客户小额收款' },
+    { id: 4, accountForm: 'virtual', accountName: '成泰支付宝收款账户', bankName: '', branchName: '', accountNo: '', accountType: 4, isDefault: 0, status: 1, effDate: '2025-06-01', manager: '李静', balance: 5600, remark: '线上客户收款' }
+  ];
+
+  // 按当前月动态生成示例流水（当前为 2026-12，上月为 2026-11）
+  const now = new Date();
+  const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const lastMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const lastMonth = `${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, '0')}`;
+
+  const flows = [
+    { id: 101, accountId: 1, bizDate: `${curMonth}-03`, flowNo: 'FF202612001', flowType: 3, flowName: '收款', direction: 'income', partner: '上海沐兰女装品牌管理有限公司', sourceNo: 'SO202612001', amount: 128000, status: 2, remark: '订单尾款' },
+    { id: 102, accountId: 1, bizDate: `${curMonth}-05`, flowNo: 'FF202612002', flowType: 4, flowName: '付款', direction: 'expense', partner: '绍兴柯桥恒达面料商行', sourceNo: 'PO202612003', amount: 56200, status: 2, remark: '面料到货款' },
+    { id: 103, accountId: 1, bizDate: `${curMonth}-09`, flowNo: 'FF202612004', flowType: 5, flowName: '费用支出', direction: 'expense', partner: '办公室租金', sourceNo: 'FY202612006', amount: 12800, status: 2, remark: '12月厂房租金' },
+    { id: 104, accountId: 1, bizDate: `${curMonth}-12`, flowNo: 'FF202612008', flowType: 4, flowName: '付款', direction: 'expense', partner: '郑州宏达辅料有限公司', sourceNo: 'PO202612005', amount: 18600, status: 2, remark: '辅料到货款' },
+    { id: 105, accountId: 1, bizDate: `${lastMonth}-06`, flowNo: 'FF202611002', flowType: 4, flowName: '付款', direction: 'expense', partner: '绍兴柯桥恒达面料商行', sourceNo: 'PO202611002', amount: 43600, status: 2, remark: '11月面料采购付款' },
+    { id: 106, accountId: 1, bizDate: `${lastMonth}-15`, flowNo: 'FF202611005', flowType: 5, flowName: '费用支出', direction: 'expense', partner: '办公室租金', sourceNo: 'FY202611003', amount: 12800, status: 2, remark: '11月厂房租金' },
+    { id: 107, accountId: 2, bizDate: `${curMonth}-02`, flowNo: 'FF202612009', flowType: 5, flowName: '费用支出', direction: 'expense', partner: '快递费', sourceNo: '', amount: 380, status: 2, remark: '样衣寄件' },
+    { id: 108, accountId: 2, bizDate: `${curMonth}-10`, flowNo: 'FF202612010', flowType: 5, flowName: '费用支出', direction: 'expense', partner: '车间零星采购', sourceNo: '', amount: 1260, status: 2, remark: '五金配件' },
+    { id: 109, accountId: 2, bizDate: `${lastMonth}-11`, flowNo: 'FF202611010', flowType: 4, flowName: '付款', direction: 'expense', partner: '临时搬运费', sourceNo: '', amount: 2600, status: 2, remark: '仓库搬运' },
+    { id: 110, accountId: 3, bizDate: `${curMonth}-08`, flowNo: 'FF202612011', flowType: 3, flowName: '收款', direction: 'income', partner: '零售客户', sourceNo: '', amount: 5800, status: 2, remark: '小程序订单收款' },
+    { id: 111, accountId: 3, bizDate: `${curMonth}-11`, flowNo: 'FF202612012', flowType: 6, flowName: '其他收入', direction: 'income', partner: '包装废料处理', sourceNo: '', amount: 900, status: 2, remark: '废料出售' },
+    { id: 112, accountId: 3, bizDate: `${lastMonth}-18`, flowNo: 'FF202611012', flowType: 5, flowName: '费用支出', direction: 'expense', partner: '微信提现手续费', sourceNo: '', amount: 120, status: 2, remark: '手续费' },
+    // 账户调度示例：一出一入两条独立类型流水，不计入收支与成本统计
+    { id: 201, accountId: 1, bizDate: `${curMonth}-13`, flowNo: 'FT202612001', flowType: 7, flowName: '账户调度', direction: 'transfer', transferDir: 'out', partner: '成泰服装厂现金账户', sourceNo: 'FT202612001', amount: 10000, status: 2, remark: '现金账户备付金调度' },
+    { id: 202, accountId: 2, bizDate: `${curMonth}-13`, flowNo: 'FT202612001', flowType: 7, flowName: '账户调度', direction: 'transfer', transferDir: 'in', partner: '成泰服装厂基本户', sourceNo: 'FT202612001', amount: 10000, status: 2, remark: '现金账户备付金调度' }
+  ];
+
+  let editingAccountId = null;
+  let flowModalAccount = null;
+  let flowPage = 1;
+  const flowPageSize = 5;
+
+  function money(v) {
+    return '¥' + Number(v || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function typeLabel(t) { return t === 1 ? '银行账户' : t === 2 ? '现金账户' : t === 3 ? '微信账户' : t === 4 ? '支付宝账户' : '其他虚拟账户'; }
+  function flowTagClass(f) { return f.direction === 'income' ? 'green' : 'red'; }
+  function monthLabel(ym) {
+    if (!ym) return '';
+    const [y, m] = ym.split('-');
+    return `${y}年${Number(m)}月`;
+  }
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(window.__toastTimer);
+    window.__toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  function accountStats(acc) {
+    const accFlows = flows.filter(f => f.accountId === acc.id && Number(f.status) === 2);
+    const sum = (month, dir) => accFlows
+      .filter(f => f.bizDate.startsWith(month) && f.direction === dir)
+      .reduce((s, f) => s + Number(f.amount), 0);
+    return {
+      currentExpense: sum(curMonth, 'expense'),
+      lastExpense: sum(lastMonth, 'expense'),
+      currentIncome: sum(curMonth, 'income')
+    };
+  }
+
+  function renderSummary() {
+    const totalCurrent = accounts.reduce((s, a) => s + accountStats(a).currentExpense, 0);
+    const totalLast = accounts.reduce((s, a) => s + accountStats(a).lastExpense, 0);
+    const totalIncome = accounts.reduce((s, a) => s + accountStats(a).currentIncome, 0);
+    const totalBalance = accounts.reduce((s, a) => s + Number(a.balance || 0), 0);
+    const activeCount = accounts.filter(a => Number(a.status) === 1).length;
+    document.getElementById('summaryGrid').innerHTML = `
+      <div class="summary-card">
+        <div class="summary-label">内部账户总余额</div>
+        <div class="summary-value">${money(totalBalance)}</div>
+        <div class="summary-sub">启用 ${activeCount} 个 / 共 ${accounts.length} 个账户</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">${monthLabel(curMonth)}支出（全部账户）</div>
+        <div class="summary-value red">${money(totalCurrent)}</div>
+        <div class="summary-sub">已审核付款 + 费用支出</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">${monthLabel(lastMonth)}支出（全部账户）</div>
+        <div class="summary-value">${money(totalLast)}</div>
+        <div class="summary-sub">点击账户卡片可查看明细</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">${monthLabel(curMonth)}收入（全部账户）</div>
+        <div class="summary-value green">${money(totalIncome)}</div>
+        <div class="summary-sub">账户调度不计入收支统计</div>
+      </div>`;
+    document.getElementById('accountCount').textContent = `共 ${accounts.length} 个账户`;
+  }
+
+  function renderAccounts() {
+    const grid = document.getElementById('accountsGrid');
+    if (!accounts.length) {
+      grid.innerHTML = '<div class="summary-card">还没有公司内部账户，点击右上角「新增公司账户」添加。</div>';
+      return;
+    }
+    grid.innerHTML = accounts.map(acc => {
+      const s = accountStats(acc);
+      const disabled = Number(acc.status) !== 1;
+      const isVirtual = (acc.accountForm || (Number(acc.accountType) === 1 ? 'bank' : 'virtual')) === 'virtual';
+      const accountSub = isVirtual
+        ? `虚拟账户 · ${typeLabel(Number(acc.accountType))}`
+        : `${acc.bankName}${acc.branchName ? ' · ' + acc.branchName : ''} · ${typeLabel(Number(acc.accountType))}`;
+      const accountNoLine = isVirtual
+        ? (acc.accountNo ? `账户编号：${acc.accountNo}` : '无银行卡号 / 开户行信息')
+        : acc.accountNo;
+      return `
+        <article class="account-card ${disabled ? 'disabled' : ''}">
+          <div class="account-main">
+            <div class="account-top">
+              <div>
+                <div class="account-name">${acc.accountName}</div>
+                <div class="account-bank">${accountSub}</div>
+                <div class="account-no">${accountNoLine}</div>
+                <div class="account-bank" style="margin-top:6px">账户管理人员：${acc.manager || '未指定'}</div>
+              </div>
+              <div class="tags">
+                ${Number(acc.isDefault) === 1 ? '<span class="tag blue">默认</span>' : ''}
+                <span class="tag ${disabled ? 'gray' : 'green'}">${disabled ? '停用' : '启用'}</span>
+              </div>
+            </div>
+            <div class="balance-row">
+              <div>
+                <div class="balance-label">当前金额 / 账户余额</div>
+                <div class="balance-value">${money(acc.balance)}</div>
+              </div>
+              <div class="balance-meta">
+                <div>类型：${typeLabel(Number(acc.accountType))}</div>
+                ${Number(acc.balance) <= 5000 && !disabled ? '<div class="low-balance-tip">余额偏低，可申请其他账户调度</div>' : ''}
+              </div>
+            </div>
+          </div>
+          <div class="account-stats">
+            <div class="stat-cell clickable" onclick="openFlows(${acc.id}, '${lastMonth}', 'expense')" title="点击查看上月支出流水">
+              <div class="stat-label">上月支出</div>
+              <div class="stat-value expense">${money(s.lastExpense)}</div>
+              <div class="stat-hint">${monthLabel(lastMonth)} · 点击查看</div>
+            </div>
+            <div class="stat-cell clickable" onclick="openFlows(${acc.id}, '${curMonth}', 'expense')" title="点击查看当月支出流水">
+              <div class="stat-label">当月支出</div>
+              <div class="stat-value expense">${money(s.currentExpense)}</div>
+              <div class="stat-hint">${monthLabel(curMonth)} · 点击查看</div>
+            </div>
+            <div class="stat-cell">
+              <div class="stat-label">当月收入</div>
+              <div class="stat-value income">${money(s.currentIncome)}</div>
+              <div class="stat-hint">${monthLabel(curMonth)}</div>
+            </div>
+          </div>
+          <div class="account-foot">
+            <span class="account-remark">${acc.remark || '暂无备注'}</span>
+            <div class="account-ops">
+              <button class="btn ghost small" onclick="openTransferModal(${acc.id})">申请调度</button>
+              <button class="btn ghost small" onclick="openFlows(${acc.id}, '', '')">查看流水</button>
+              <button class="btn ghost small" onclick="openAccountModal(${acc.id})">编辑</button>
+              <button class="btn ghost small danger" onclick="deleteAccount(${acc.id})">删除</button>
+            </div>
+          </div>
+        </article>`;
+    }).join('');
+  }
+
+  function renderAll() {
+    renderSummary();
+    renderAccounts();
+  }
+
+  // ===== 新增 / 编辑账户 =====
+  const ACCOUNT_TYPE_OPTIONS = {
+    bank: [{ value: 1, label: '银行账户' }],
+    virtual: [
+      { value: 2, label: '现金账户' },
+      { value: 3, label: '微信账户' },
+      { value: 4, label: '支付宝账户' },
+      { value: 5, label: '其他虚拟账户' }
+    ]
+  };
+  function onAccountFormChange(preserveType) {
+    const form = document.getElementById('fAccountForm').value;
+    const isBank = form === 'bank';
+    const options = ACCOUNT_TYPE_OPTIONS[form] || ACCOUNT_TYPE_OPTIONS.bank;
+    const typeSelect = document.getElementById('fAccountType');
+    typeSelect.innerHTML = options.map(o => `<option value="${o.value}">${o.label}</option>`).join('');
+    const keep = Number(preserveType);
+    typeSelect.value = options.some(o => o.value === keep) ? keep : options[0].value;
+    document.getElementById('bankNameItem').style.display = isBank ? '' : 'none';
+    document.getElementById('branchNameItem').style.display = isBank ? '' : 'none';
+    document.getElementById('fAccountNoLabel').innerHTML = isBank ? '<em>*</em>账号 / 账户编号' : '账户编号（选填）';
+    document.getElementById('fAccountNo').placeholder = isBank ? '银行卡号' : '选填，如现金备用金 / 微信商户号';
+  }
+  function openAccountModal(id = null) {
+    editingAccountId = id;
+    const acc = accounts.find(a => a.id === id);
+    document.getElementById('accountModalTitle').textContent = acc ? '编辑公司账户' : '新增公司账户';
+    document.getElementById('fAccountForm').value = acc?.accountForm || (acc && Number(acc.accountType) !== 1 ? 'virtual' : 'bank');
+    onAccountFormChange(acc?.accountType || (document.getElementById('fAccountForm').value === 'bank' ? 1 : 2));
+    document.getElementById('fAccountName').value = acc?.accountName || '';
+    document.getElementById('fBankName').value = acc?.bankName || '';
+    document.getElementById('fBranchName').value = acc?.branchName || '';
+    document.getElementById('fAccountNo').value = acc?.accountNo || '';
+    document.getElementById('fManager').value = acc?.manager || '陈志远';
+    document.getElementById('fBalance').value = acc?.balance ?? 0;
+    document.getElementById('fStatus').value = acc?.status ?? 1;
+    document.getElementById('fDefault').value = acc?.isDefault ?? 0;
+    document.getElementById('fEffDate').value = acc?.effDate || `${curMonth}-01`;
+    document.getElementById('fRemark').value = acc?.remark || '';
+    document.getElementById('accountModalMask').classList.add('show');
+  }
+  function closeAccountModal() {
+    document.getElementById('accountModalMask').classList.remove('show');
+  }
+  function saveAccount() {
+    const accountForm = document.getElementById('fAccountForm').value;
+    const isBank = accountForm === 'bank';
+    const accountName = document.getElementById('fAccountName').value.trim();
+    const bankName = isBank ? document.getElementById('fBankName').value.trim() : '';
+    const branchName = isBank ? document.getElementById('fBranchName').value.trim() : '';
+    const accountNo = document.getElementById('fAccountNo').value.trim();
+    if (!accountName) {
+      showToast('请填写账户名称');
+      return;
+    }
+    if (isBank && (!bankName || !accountNo)) {
+      showToast('银行账户需填写开户行和银行卡号');
+      return;
+    }
+    const data = {
+      accountForm, accountName, bankName, branchName, accountNo,
+      accountType: Number(document.getElementById('fAccountType').value),
+      manager: document.getElementById('fManager').value,
+      balance: Number(document.getElementById('fBalance').value || 0),
+      status: Number(document.getElementById('fStatus').value),
+      isDefault: Number(document.getElementById('fDefault').value),
+      effDate: document.getElementById('fEffDate').value,
+      remark: document.getElementById('fRemark').value.trim()
+    };
+    if (data.isDefault === 1) accounts.forEach(a => a.isDefault = 0);
+    if (editingAccountId) {
+      const target = accounts.find(a => a.id === editingAccountId);
+      Object.assign(target, data);
+    } else {
+      accounts.push({ id: Date.now(), ...data });
+    }
+    if (!accounts.some(a => Number(a.isDefault) === 1) && accounts.length) accounts[0].isDefault = 1;
+    closeAccountModal();
+    renderAll();
+    showToast(editingAccountId ? '账户已保存（原型演示）' : '账户已新增（原型演示）');
+  }
+  function deleteAccount(id) {
+    const acc = accounts.find(a => a.id === id);
+    const related = flows.filter(f => f.accountId === id);
+    if (related.length) {
+      showToast(`该账户已有 ${related.length} 条流水，不能删除，请改为停用`);
+      return;
+    }
+    accounts.splice(accounts.findIndex(a => a.id === id), 1);
+    if (!accounts.some(a => Number(a.isDefault) === 1) && accounts.length) accounts[0].isDefault = 1;
+    renderAll();
+    showToast('账户已删除（原型演示）');
+  }
+
+  // ===== 账户资金调度 =====
+  function openTransferModal(targetId) {
+    const target = accounts.find(a => a.id === targetId);
+    if (!target) return;
+    if (Number(target.status) !== 1) {
+      showToast('停用账户不能申请资金调度');
+      return;
+    }
+    const sources = accounts.filter(a => a.id !== target.id && Number(a.status) === 1);
+    if (!sources.length) {
+      showToast('没有可用的其他内部账户作为调出账户');
+      return;
+    }
+    document.getElementById('transferModalSub').textContent = `为「${target.accountName}」申请从其他内部账户调入资金`;
+    const targetSelect = document.getElementById('tTargetAccount');
+    const sourceSelect = document.getElementById('tSourceAccount');
+    targetSelect.innerHTML = `<option value="${target.id}">${target.accountName} · 当前余额 ${money(target.balance)}</option>`;
+    targetSelect.disabled = true;
+    sourceSelect.innerHTML = sources.map(a =>
+      `<option value="${a.id}">${a.accountName} · 当前余额 ${money(a.balance)}</option>`
+    ).join('');
+    document.getElementById('tAmount').value = '';
+    document.getElementById('tDate').value = todayText();
+    document.getElementById('tApplicant').value = '当前登录人（财务）';
+    document.getElementById('tManager').value = target.manager || '未指定';
+    document.getElementById('tReason').value = '';
+    updateTransferSourceTip();
+    document.getElementById('transferModalMask').classList.add('show');
+  }
+  function closeTransferModal() {
+    document.getElementById('transferModalMask').classList.remove('show');
+  }
+  function todayText() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  function updateTransferSourceTip() {
+    const source = accounts.find(a => a.id === Number(document.getElementById('tSourceAccount').value));
+    const amount = Number(document.getElementById('tAmount').value || 0);
+    const tip = document.getElementById('transferSourceTip');
+    if (!source) { tip.textContent = ''; return; }
+    const after = Number(source.balance || 0) - amount;
+    tip.innerHTML = amount > 0
+      ? `调出账户当前余额 ${money(source.balance)}，调度后余额 ${after < 0 ? '<strong style="color:#e05252">' + money(after) + '（余额不足）</strong>' : money(after)}。`
+      : `调出账户当前余额 ${money(source.balance)}。`;
+  }
+  function submitTransfer() {
+    const target = accounts.find(a => a.id === Number(document.getElementById('tTargetAccount').value));
+    const source = accounts.find(a => a.id === Number(document.getElementById('tSourceAccount').value));
+    const amount = Number(document.getElementById('tAmount').value || 0);
+    const date = document.getElementById('tDate').value || todayText();
+    const reason = document.getElementById('tReason').value.trim() || '账户之间资金调度';
+    if (!target || !source) { showToast('请选择调入和调出账户'); return; }
+    if (!(amount > 0)) { showToast('请输入大于 0 的调度金额'); return; }
+    if (Number(source.balance || 0) < amount) { showToast('调出账户余额不足，请调整调度金额或更换调出账户'); return; }
+    source.balance = Number(source.balance) - amount;
+    target.balance = Number(target.balance) + amount;
+    const no = 'FT' + date.replaceAll('-', '') + String(Math.floor(Math.random() * 900) + 100);
+    const base = { flowType: 7, flowName: '账户调度', direction: 'transfer', sourceNo: no, amount, status: 2, remark: reason };
+    flows.push({ id: Date.now(), accountId: source.id, bizDate: date, flowNo: no, transferDir: 'out', partner: target.accountName, ...base });
+    flows.push({ id: Date.now() + 1, accountId: target.id, bizDate: date, flowNo: no, transferDir: 'in', partner: source.accountName, ...base });
+    closeTransferModal();
+    renderAll();
+    showToast('资金调度已提交（原型演示），仅生成账户调度流水');
+  }
+
+  // ===== 账户流水弹窗 =====
+  function openFlows(accountId, month = curMonth, direction = '') {
+    flowModalAccount = accounts.find(a => a.id === accountId);
+    if (!flowModalAccount) return;
+    flowPage = 1;
+    document.getElementById('flowModalTitle').textContent = `账户流水 · ${flowModalAccount.accountName}`;
+    document.getElementById('flowModalSub').textContent = `${flowModalAccount.bankName} · ${flowModalAccount.accountNo}`;
+    document.getElementById('flowMonth').value = month || '';
+    document.getElementById('flowDirection').value = direction || '';
+    document.getElementById('flowKeyword').value = '';
+    document.getElementById('flowModalMask').classList.add('show');
+    renderFlows();
+  }
+  function closeFlowModal() {
+    document.getElementById('flowModalMask').classList.remove('show');
+  }
+  function filteredFlows() {
+    const month = document.getElementById('flowMonth').value;
+    const direction = document.getElementById('flowDirection').value;
+    const keyword = document.getElementById('flowKeyword').value.trim().toLowerCase();
+    return flows
+      .filter(f => f.accountId === flowModalAccount.id)
+      .filter(f => !month || f.bizDate.startsWith(month))
+      .filter(f => !direction || f.direction === direction)
+      .filter(f => !keyword || [f.flowNo, f.partner, f.sourceNo, f.remark].some(v => String(v || '').toLowerCase().includes(keyword)))
+      .sort((a, b) => b.bizDate.localeCompare(a.bizDate) || b.id - a.id);
+  }
+  function renderFlows() {
+    if (!flowModalAccount) return;
+    const list = filteredFlows();
+    const totalPages = Math.max(1, Math.ceil(list.length / flowPageSize));
+    if (flowPage > totalPages) flowPage = totalPages;
+    const pageRows = list.slice((flowPage - 1) * flowPageSize, flowPage * flowPageSize);
+    const month = document.getElementById('flowMonth').value;
+    const direction = document.getElementById('flowDirection').value;
+    let totalOut = 0, totalIn = 0, transferTotal = 0;
+    list.forEach(f => {
+      if (f.direction === 'expense') totalOut += Number(f.amount);
+      else if (f.direction === 'income') totalIn += Number(f.amount);
+      else transferTotal += Number(f.amount);
+    });
+    const dirText = direction === 'expense' ? '支出' : direction === 'income' ? '收入' : direction === 'transfer' ? '账户调度' : '全部类型';
+    const scopeText = [month ? monthLabel(month) : '全部月份', dirText].join(' · ');
+    const transferText = transferTotal ? ` / 账户调度 ${money(transferTotal)}（不计收支）` : '';
+    document.getElementById('flowResultTip').textContent = `${scopeText}：支出 ${money(totalOut)} / 收入 ${money(totalIn)}${transferText}`;
+    const tbody = document.getElementById('flowTableBody');
+    if (!pageRows.length) {
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:#98a4b5;padding:28px">当前筛选条件下没有流水</td></tr>';
+    } else {
+      tbody.innerHTML = pageRows.map(f => `
+        <tr>
+          <td>${f.bizDate}</td>
+          <td>${f.flowNo}</td>
+          <td><span class="tag ${f.direction === 'transfer' ? 'blue' : flowTagClass(f)}">${f.direction === 'transfer' ? (f.transferDir === 'in' ? '调度转入' : '调度转出') : (f.direction === 'income' ? '收入' : '支出')}</span></td>
+          <td>${f.flowName}</td>
+          <td>${f.partner || '—'}</td>
+          <td>${f.sourceNo || '—'}</td>
+          <td class="${f.direction === 'transfer' ? 'money-transfer' : (f.direction === 'income' ? 'money-in' : 'money-out')}">${f.direction === 'transfer' ? (f.transferDir === 'in' ? '+' : '-') : (f.direction === 'income' ? '+' : '-')}${money(f.amount)}</td>
+          <td><span class="tag ${Number(f.status) === 2 ? 'green' : 'orange'}">${Number(f.status) === 2 ? '已审核' : '待审核'}</span></td>
+          <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis">${f.remark || '—'}</td>
+        </tr>`).join('');
+    }
+    document.getElementById('flowPageInfo').textContent = `共 ${list.length} 条 · 第 ${flowPage}/${totalPages} 页`;
+  }
+  function changeFlowPage(delta) {
+    const total = Math.max(1, Math.ceil(filteredFlows().length / flowPageSize));
+    flowPage = Math.min(total, Math.max(1, flowPage + delta));
+    renderFlows();
+  }
+
+  // 点击遮罩关闭弹窗
+  document.getElementById('accountModalMask').addEventListener('click', e => {
+    if (e.target.id === 'accountModalMask') closeAccountModal();
+  });
+  document.getElementById('flowModalMask').addEventListener('click', e => {
+    if (e.target.id === 'flowModalMask') closeFlowModal();
+  });
+  document.getElementById('transferModalMask').addEventListener('click', e => {
+    if (e.target.id === 'transferModalMask') closeTransferModal();
+  });
+
+  renderAll();
+</script>
+</body>
+</html>

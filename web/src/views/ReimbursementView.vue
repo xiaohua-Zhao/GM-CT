@@ -274,8 +274,8 @@
             <el-option v-for="item in payMethodOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
         </el-form-item>
-        <el-form-item label="付款账户">
-          <el-select v-model="paymentForm.accountId" clearable filterable placeholder="可选，选择付款账户" style="width: 100%">
+        <el-form-item label="付款账户" required>
+          <el-select v-model="paymentForm.accountId" filterable placeholder="请选择公共账户" style="width: 100%">
             <el-option v-for="item in banks" :key="item.id" :label="bankLabel(item)" :value="item.id" />
           </el-select>
         </el-form-item>
@@ -297,7 +297,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { uploadAttachment } from '../api/system'
-import { loadLookupData } from '../api/lookups'
+import { getCompanyAccountOptions } from '../api/companyAccounts'
 import { getStoredUser } from '../utils/auth'
 import { enumOptions, dictOptions } from '../utils/options'
 import FinFlowDetailDialog from '../components/FinFlowDetailDialog.vue'
@@ -387,7 +387,7 @@ function statusTagType(value) {
 }
 
 function bankLabel(item) {
-  return (item?.accountName || '') + (item?.accountNo ? ' · ' + String(item.accountNo).slice(-4) : '')
+  return (item?.accountName || '') + (item?.accountNo ? ' · ' + String(item.accountNo).slice(-4) : '') + (Number(item?.isDefault) === 1 ? '（默认）' : '')
 }
 
 // 审批流节点展示：角色节点显示“节点名（角色）”，人员节点显示“节点名（人员）”。
@@ -636,6 +636,10 @@ function openReimburse(row) {
 }
 
 async function confirmReimburse() {
+  if (!paymentForm.accountId) {
+    ElMessage.warning('请选择公共账户')
+    return
+  }
   actionLoading.value = true
   try {
     const response = await confirmReimbursement(reimburseRow.value.id, { ...paymentForm })
@@ -777,9 +781,11 @@ async function openDetail(row) {
 
 onMounted(async () => {
   try {
-    banks.value = await loadLookupData('banks')
+    // 付款账户统一使用启用的公司内部账户
+    const response = await getCompanyAccountOptions()
+    if (response.data?.code === 0) banks.value = response.data?.data || []
   } catch (error) {
-    // 普通员工可能没有银行账户页面权限，报销付款账户由财务人员选择。
+    // 普通员工可能没有内部账户页面权限，报销付款账户由财务人员选择。
   }
   await load()
 })

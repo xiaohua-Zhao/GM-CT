@@ -1,6 +1,8 @@
 package com.chengtai.fashionmgmt.module.sys.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.chengtai.fashionmgmt.module.fin.dto.FinCompanyAccountOption;
+import com.chengtai.fashionmgmt.module.fin.dto.FinCompanyAccountStat;
 import com.chengtai.fashionmgmt.module.sys.entity.SysBank;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
@@ -23,4 +25,32 @@ public interface SysBankMapper extends BaseMapper<SysBank> {
 
     /** 逻辑删除指定单位或供应商名下的银行账户。 */
     int deleteBusiness(@Param("id") Long id, @Param("ownerType") Integer ownerType, @Param("ownerId") Long ownerId);
+
+    /** 查询公司内部账户列表（含实时余额与当月/上月收支统计）。 */
+    List<FinCompanyAccountStat> listCompanyAccountStats();
+
+    /** 查询启用的公司内部账户下拉选项（含当前余额）。 */
+    List<FinCompanyAccountOption> listCompanyAccountOptions();
+
+    /** 按主键查询未删除的公司内部账户。 */
+    SysBank findCompanyAccount(@Param("id") Long id);
+
+    /** 统计同一公司内部账户中账号重复数量。 */
+    int countCompanyAccountNo(@Param("accountNo") String accountNo, @Param("excludeId") Long excludeId);
+
+    /** 清除公司内部账户默认标记（排除指定账户）。 */
+    int clearCompanyDefault(@Param("excludeId") Long excludeId);
+
+    /** 设置指定公司内部账户为默认账户。 */
+    int setCompanyDefault(@Param("id") Long id);
+
+    /** 新增公司内部账户。 */
+    @Options(useGeneratedKeys = true, keyProperty = "entity.id")
+    int insertCompanyAccount(@Param("entity") SysBank entity, @Param("createdBy") Long createdBy);
+
+    /** 修改公司内部账户。 */
+    int updateCompanyAccount(@Param("entity") SysBank entity);
+
+    /** 逻辑删除公司内部账户。 */
+    int deleteCompanyAccount(@Param("id") Long id);
 }

@@ -47,16 +47,27 @@
         LIMIT 1
     </select>
 
-    <!-- 用途：字典维护页分页列表；keywordColumn 由接口层常量指定，只做前后模糊。 -->
+    <!-- 用途：字典维护页分页列表；keywordColumn 由接口层常量指定，只做前后模糊。
+         页面名称、页面编码来自 t_sys_common_page（一个字典类型可关联多个页面，用顿号拼接）。 -->
     <select id="pageDicts" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysCommon">
         SELECT
-        <include refid="DictColumns"/>
+        <include refid="DictColumns"/>,
+        (SELECT GROUP_CONCAT(dp.page_name ORDER BY dp.page_code SEPARATOR '、')
+           FROM ct_gm.t_sys_common_page dp
+          WHERE dp.dict_type = c.dict_type) AS page_name,
+        (SELECT GROUP_CONCAT(dp.page_code ORDER BY dp.page_code SEPARATOR '、')
+           FROM ct_gm.t_sys_common_page dp
+          WHERE dp.dict_type = c.dict_type) AS page_code
         FROM ct_gm.t_sys_common c
         WHERE c.is_del = 0
         <if test="keyword != null and keyword != ''">
             AND (c.dict_type LIKE CONCAT('%', #{keyword}, '%')
                  OR c.dict_code LIKE CONCAT('%', #{keyword}, '%')
-                 OR c.dict_name LIKE CONCAT('%', #{keyword}, '%'))
+                 OR c.dict_name LIKE CONCAT('%', #{keyword}, '%')
+                 OR EXISTS (SELECT 1 FROM ct_gm.t_sys_common_page dp
+                             WHERE dp.dict_type = c.dict_type
+                               AND (dp.page_name LIKE CONCAT('%', #{keyword}, '%')
+                                    OR dp.page_code LIKE CONCAT('%', #{keyword}, '%'))))
         </if>
         <if test="dictType != null and dictType != ''">
             AND c.dict_type LIKE CONCAT('%', #{dictType}, '%')
@@ -66,6 +77,16 @@
         </if>
         <if test="dictName != null and dictName != ''">
             AND c.dict_name LIKE CONCAT('%', #{dictName}, '%')
+        </if>
+        <if test="pageName != null and pageName != ''">
+            AND EXISTS (SELECT 1 FROM ct_gm.t_sys_common_page dp
+                         WHERE dp.dict_type = c.dict_type
+                           AND dp.page_name LIKE CONCAT('%', #{pageName}, '%'))
+        </if>
+        <if test="pageCode != null and pageCode != ''">
+            AND EXISTS (SELECT 1 FROM ct_gm.t_sys_common_page dp
+                         WHERE dp.dict_type = c.dict_type
+                           AND dp.page_code LIKE CONCAT('%', #{pageCode}, '%'))
         </if>
         ORDER BY c.dict_type ASC, c.sort_no ASC, c.dict_id ASC
     </select>

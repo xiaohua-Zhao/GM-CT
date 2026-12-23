@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>委外加工 / 受托加工 · 原型</title>
+<style>
+  :root {
+    --bg:#f3f6fa; --card:#fff; --line:#e5eaf1; --text:#1f2d3d; --muted:#7b8798;
+    --primary:#2563eb; --primary-soft:#eff5ff; --green:#0f9f6e; --green-soft:#edf9f4;
+    --red:#e05252; --red-soft:#fff1f0; --orange:#d98b1f; --orange-soft:#fff7e6;
+    --purple:#6f55d9; --purple-soft:#f2efff; --radius:12px; --shadow:0 6px 22px rgba(31,45,61,.06);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:14px}
+  button,input,select,textarea{font-family:inherit}
+  .topbar{height:56px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 24px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
+  .brand-mark{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#2563eb,#4f8df7);color:#fff;display:grid;place-items:center;font-size:13px}
+  .topbar-right{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px}
+  .avatar{width:28px;height:28px;border-radius:50%;background:#dbe7ff;color:var(--primary);display:grid;place-items:center;font-weight:600}
+  .page{max-width:1320px;margin:0 auto;padding:24px}
+  .page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:16px}
+  .page-title{margin:0 0 6px;font-size:24px}
+  .page-desc{margin:0;color:var(--muted);line-height:1.6}
+  .btn{border:1px solid var(--line);background:#fff;color:var(--text);padding:8px 14px;border-radius:8px;cursor:pointer;font-size:13px;transition:.15s}
+  .btn:hover{border-color:#b9c9e5;color:var(--primary)}
+  .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  .btn.primary:hover{background:#1d4fd8;color:#fff}
+  .btn.ghost{background:transparent;border-color:transparent;color:var(--muted);padding:4px 7px}
+  .btn.ghost:hover{color:var(--primary);background:var(--primary-soft)}
+  .btn.small{padding:5px 10px;font-size:12px}
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:20px}
+  .tab{border:0;background:transparent;color:var(--muted);padding:11px 18px;cursor:pointer;border-bottom:2px solid transparent;font-size:15px}
+  .tab.active{color:var(--primary);border-color:var(--primary);font-weight:700}
+  .tab .count{font-size:12px;color:#9aa7b7;font-weight:400;margin-left:4px}
+  .summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
+  .summary-card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;box-shadow:0 3px 12px rgba(31,45,61,.03)}
+  .summary-label{color:var(--muted);font-size:12px;margin-bottom:8px}
+  .summary-value{font-size:23px;font-weight:700}
+  .summary-value.red{color:var(--red)} .summary-value.green{color:var(--green)} .summary-value.blue{color:var(--primary)} .summary-value.orange{color:#c47a10}
+  .summary-sub{margin-top:6px;color:#98a4b5;font-size:12px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+  .toolbar input,.toolbar select{height:34px;border:1px solid #d8e0eb;border-radius:8px;padding:0 10px;outline:none;background:#fff}
+  .toolbar input[type=text]{width:190px}
+  .toolbar .spacer{flex:1}
+  .panel{background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+  .table-wrap{overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{background:#f7f9fc;color:#617083;font-weight:500;text-align:left;padding:11px 12px;white-space:nowrap}
+  td{padding:11px 12px;border-top:1px solid var(--line);white-space:nowrap}
+  tbody tr{cursor:pointer;transition:background .12s}
+  tbody tr:hover{background:#fafcff}
+  .tag{display:inline-block;padding:2px 8px;border-radius:5px;font-size:11px;line-height:18px}
+  .tag.blue{color:var(--primary);background:var(--primary-soft)}
+  .tag.green{color:var(--green);background:var(--green-soft)}
+  .tag.red{color:var(--red);background:var(--red-soft)}
+  .tag.orange{color:var(--orange);background:var(--orange-soft)}
+  .tag.gray{color:#738195;background:#f0f3f7}
+  .tag.purple{color:var(--purple);background:var(--purple-soft)}
+  .money{font-weight:600}
+  .order-link{color:var(--primary);font-weight:700;cursor:pointer;text-decoration:none;border-bottom:1px dashed #9bb9ee}
+  .order-link:hover{color:#1746b8;border-bottom-style:solid}
+  .linked-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
+  .progress-text{font-size:12px;color:#5d6f84}
+  .bar{height:6px;background:#edf1f7;border-radius:4px;margin-top:4px;width:110px;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:4px;background:var(--primary)}
+  .flow-strip{display:flex;align-items:center;gap:8px;padding:12px 16px;background:#f8fbff;border:1px dashed #cfdcef;border-radius:10px;color:#52677f;font-size:12px;margin-bottom:16px;flex-wrap:wrap}
+  .flow-strip b{color:#263a50}
+  .flow-strip .arrow{color:#9fb2c8}
+  .modal-mask{position:fixed;inset:0;background:rgba(20,31,45,.45);display:none;align-items:center;justify-content:center;z-index:20;padding:20px}
+  .modal-mask.show{display:flex}
+  .modal{width:min(760px,96vw);max-height:90vh;background:#fff;border-radius:12px;box-shadow:0 18px 60px rgba(15,25,40,.25);display:flex;flex-direction:column}
+  .modal.small{width:min(520px,96vw)}
+  .modal-head{padding:17px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+  .modal-title{margin:0;font-size:16px}
+  .modal-sub{margin-top:4px;color:var(--muted);font-size:12px}
+  .modal-close{border:0;background:transparent;font-size:21px;color:#8b98aa;cursor:pointer;line-height:1;padding:0 3px}
+  .modal-body{padding:18px 20px;overflow:auto}
+  .modal-foot{padding:13px 20px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px}
+  .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
+  .form-item{display:flex;flex-direction:column;gap:6px}
+  .form-item.full{grid-column:1/-1}
+  .form-item label{font-size:13px;color:#516173}
+  .form-item label em{color:var(--red);font-style:normal;margin-right:2px}
+  .form-item input,.form-item select,.form-item textarea{height:34px;border:1px solid #d8e0eb;border-radius:7px;padding:0 10px;outline:none;color:var(--text);background:#fff;width:100%}
+  .form-item textarea{height:70px;padding:8px 10px;resize:vertical}
+  .form-item input:focus,.form-item select:focus,.form-item textarea:focus{border-color:#8bb2f8;box-shadow:0 0 0 3px rgba(37,99,235,.08)}
+  .drawer-mask{position:fixed;inset:0;background:rgba(20,31,45,.35);display:none;z-index:15}
+  .drawer-mask.show{display:block}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(680px,96vw);background:#fff;box-shadow:-12px 0 40px rgba(15,25,40,.18);z-index:16;transform:translateX(102%);transition:transform .2s;display:flex;flex-direction:column}
+  .drawer.show{transform:translateX(0)}
+  .drawer-head{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+  .drawer-body{padding:18px 20px;overflow:auto;flex:1}
+  .drawer-foot{padding:13px 20px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px}
+  .info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;margin-bottom:16px}
+  .info-item{font-size:13px;line-height:1.5}
+  .info-item span{color:var(--muted);display:inline-block;width:86px}
+  .sub-title{font-size:14px;font-weight:700;margin:16px 0 8px;display:flex;justify-content:space-between;align-items:center}
+  .sub-title small{font-weight:400;color:var(--muted);font-size:12px}
+  .mini-table{border:1px solid var(--line);border-radius:8px;overflow:auto}
+  .mini-table table{font-size:12px}
+  .mini-table th,.mini-table td{padding:8px 10px}
+  .timeline{display:flex;gap:0;margin:8px 0 4px}
+  .step{flex:1;text-align:center;position:relative;color:#9aa7b7;font-size:12px}
+  .step::before{content:"";display:block;width:10px;height:10px;border-radius:50%;background:#d5deea;margin:0 auto 6px}
+  .step.done{color:var(--green)} .step.done::before{background:var(--green)}
+  .step.current{color:var(--primary);font-weight:600} .step.current::before{background:var(--primary);box-shadow:0 0 0 4px var(--primary-soft)}
+  .step:not(:last-child)::after{content:"";position:absolute;top:4px;left:50%;width:100%;height:2px;background:#e5eaf1;z-index:-1}
+  .step.done:not(:last-child)::after{background:#b7e2d2}
+  .note{margin-top:16px;padding:12px 15px;border:1px dashed #cfdcef;background:#f8fbff;border-radius:9px;color:#5c6f87;font-size:12px;line-height:1.75}
+  .toast{position:fixed;top:22px;left:50%;transform:translateX(-50%);background:#1f2d3d;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:99}
+  .toast.show{opacity:1}
+  @media(max-width:900px){.summary-grid{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:640px){.page{padding:16px}.summary-grid{grid-template-columns:1fr 1fr}.form-grid,.info-grid{grid-template-columns:1fr}.page-head{flex-direction:column}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark">成</span><span>成泰服装 · 管理系统</span></div>
+  <div class="topbar-right"><span>生产管理</span><span class="avatar">陈</span><span>陈志远</span></div>
+</header>
+
+<main class="page">
+  <div id="listView">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">委外 / 受托加工</h1>
+      <p class="page-desc">管理委外加工（我方发料给外部工厂）、受托加工（客户来料、我方加工交付）以及胚布染色（采购到货直发染色厂、可不入原料仓）的全过程。</p>
+    </div>
+    <div><button class="btn primary" id="newBtn" onclick="openNewModal()">＋ 新增委外加工单</button></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" id="tab-out" onclick="switchTab('out')">委外加工 <span class="count" id="outCount"></span></button>
+    <button class="tab" id="tab-in" onclick="switchTab('in')">受托加工 <span class="count" id="inCount"></span></button>
+    <button class="tab" id="tab-dye" onclick="switchTab('dye')">胚布染色 <span class="count" id="dyeCount"></span></button>
+  </div>
+
+  <!-- 顶部汇总暂时隐藏，后续需要时恢复 -->
+  <div class="flow-strip" id="flowStrip"></div>
+
+  <div class="toolbar">
+    <input type="text" id="keyword" placeholder="搜索单号 / 对方 / 款号" oninput="renderTable()" />
+    <select id="statusFilter" onchange="renderTable()"></select>
+    <span class="spacer"></span>
+    <span style="color:#98a4b5;font-size:12px" id="resultTip"></span>
+  </div>
+
+  <div class="panel">
+    <div class="table-wrap">
+      <table>
+        <thead id="tableHead"></thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="note">
+    <strong>原型流程思路：</strong><br />
+    <strong>委外加工：</strong>新增委外单 → 发料出库（面料/辅料/半成品）→ 外部加工 → 回货登记/入库 → 回货对账 → 加工费结算付款。<br />
+    <strong>受托加工：</strong>登记客户来料收货 → 来料质检/入库 → 领料生产（裁剪/车缝/后整）→ 成品交付 → 加工费对账开票收款。<br />
+    <strong>胚布染色：</strong>采购单下的胚布到货后可直接发染色厂，不经过原料仓入库（也可先入库再外发）→ 染色加工 → 染色回货入库 → 加工费结算付款。
+    两边都保留「来源单据、外发/来料明细、回货/交付记录、损耗、结算状态」，便于后续与仓库、财务应收应付打通。
+  </div>
+  </div><!-- /listView -->
+  <div id="detailView" style="display:none"></div>
+</main>
+
+<!-- ===== 新增委外单弹窗 ===== -->
+<div class="modal-mask" id="newModalMask">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <h3 class="modal-title" id="newModalTitle">新增委外加工单</h3>
+        <div class="modal-sub" id="newModalSub"></div>
+      </div>
+      <button class="modal-close" onclick="closeNewModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid" id="newForm"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeNewModal()">取消</button>
+      <button class="btn primary" onclick="saveNewOrder()">保存草稿</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 收货/回货登记弹窗 ===== -->
+<div class="modal-mask" id="receiveModalMask">
+  <div class="modal small">
+    <div class="modal-head">
+      <div>
+        <h3 class="modal-title" id="receiveTitle">回货登记</h3>
+        <div class="modal-sub" id="receiveSub"></div>
+      </div>
+      <button class="modal-close" onclick="closeReceiveModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-item"><label><em>*</em>本次数量</label><input id="rQty" type="number" min="1" /></div>
+        <div class="form-item"><label><em>*</em>业务日期</label><input id="rDate" type="date" /></div>
+        <div class="form-item"><label>仓库</label><select id="rWarehouse"><option>成品仓</option><option>原料仓</option><option>半成品仓</option></select></div>
+        <div class="form-item"><label>检验结果</label><select id="rInspect"><option>合格</option><option>部分合格</option><option>待检</option></select></div>
+        <div class="form-item full"><label>备注</label><input id="rRemark" placeholder="如：回货批次、次品数量说明" /></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeReceiveModal()">取消</button>
+      <button class="btn primary" onclick="saveReceive()">确认登记</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 仓库单据登记弹窗 ===== -->
+<div class="modal-mask" id="warehouseModalMask">
+  <div class="modal small">
+    <div class="modal-head">
+      <div>
+        <h3 class="modal-title" id="whTitle">仓库单据登记</h3>
+        <div class="modal-sub" id="whSub"></div>
+      </div>
+      <button class="modal-close" onclick="closeWarehouseModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-item full"><label><em>*</em>业务类型</label><select id="whType"></select></div>
+        <div class="form-item"><label><em>*</em>仓库</label><select id="whWarehouse"><option>原料仓</option><option>辅料仓</option><option>半成品仓</option><option>成品仓</option></select></div>
+        <div class="form-item"><label><em>*</em>业务日期</label><input id="whDate" type="date" value="2026-12-22" /></div>
+        <div class="form-item full"><label><em>*</em>数量 / 明细</label><input id="whQty" placeholder="如：面料 50m / 纽扣 300 粒，或 成品 100 件" /></div>
+        <div class="form-item full"><label>备注</label><input id="whRemark" placeholder="经办人、批次、异常说明等" /></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeWarehouseModal()">取消</button>
+      <button class="btn primary" onclick="saveWarehouseDoc()">确认登记</button>
+    </div>
+  </div>
+</div>
+
+<!-- 详情页由脚本渲染到 #detailView -->
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ===== 原型数据 =====
+  const outOrders = [
+    { id:'WJ202612001', partner:'新乡华美绣花厂', orderNo:'SO202612001', style:'CT-2601 女士风衣', process:'整单外发 · 车缝+锁眼', outQty:600, backQty:420, price:18, amount:10800, sendDate:'2026-12-05', dueDate:'2026-12-20', status:'加工中', items:[{name:'CT-2601 女士风衣', spec:'卡其 / L', scope:'车缝+锁眼', qty:300, price:18}, {name:'CT-2601 女士风衣', spec:'藏青 / XL', scope:'车缝+锁眼+整烫', qty:300, price:18}], records:[{date:'2026-12-05', type:'发料出库', qty:600, remark:'面料+里布+纽扣发出'}, {date:'2026-12-15', type:'回货入库', qty:420, remark:'第一批回货，检验合格'}] },
+    { id:'WJ202612002', partner:'郑州鑫达印花厂', orderNo:'SO202612003', style:'CT-2603 圆领卫衣', process:'工序外发 · 印花', outQty:800, backQty:800, price:4.5, amount:3600, sendDate:'2026-12-03', dueDate:'2026-12-12', status:'已回货', items:[{name:'CT-2603 圆领卫衣', spec:'黑色 / M', scope:'印花', qty:400, price:4.5}, {name:'CT-2603 圆领卫衣', spec:'黑色 / L', scope:'印花', qty:400, price:4.5}], records:[{date:'2026-12-03', type:'发料出库', qty:800, remark:'裁片发出印花'}, {date:'2026-12-10', type:'回货入库', qty:800, remark:'全部回货'}] },
+    { id:'WJ202612003', partner:'洛阳恒信水洗厂', orderNo:'SO202612005', style:'CT-2605 工装裤', process:'工序外发 · 水洗', outQty:500, backQty:0, price:2.8, amount:1400, sendDate:'2026-12-12', dueDate:'2026-12-19', status:'逾期', items:[{name:'CT-2605 工装裤', spec:'砂灰 / 32', scope:'水洗', qty:250, price:2.8}, {name:'CT-2605 工装裤', spec:'砂灰 / 34', scope:'水洗', qty:250, price:2.8}], records:[{date:'2026-12-12', type:'发料出库', qty:500, remark:'成衣半成品发出水洗'}] },
+    { id:'WJ202612004', partner:'新乡华美绣花厂', orderNo:'SO202612008', style:'CT-2608 衬衫', process:'工序外发 · 绣花', outQty:300, backQty:0, price:6, amount:1800, sendDate:'2026-12-18', dueDate:'2026-12-26', status:'待回货', items:[{name:'CT-2608 衬衫', spec:'白色 / M', scope:'前片绣花', qty:300, price:6}], records:[{date:'2026-12-18', type:'发料出库', qty:300, remark:'前片发出绣花'}] }
+  ];
+
+  const inOrders = [
+    { id:'ST202612001', partner:'杭州青禾服饰有限公司', clientNo:'QH-PO-1120', style:'女装针织开衫', process:'裁剪+车缝+后整', inQty:520, deliveryQty:480, targetQty:500, price:12, amount:6000, inDate:'2026-12-02', dueDate:'2026-12-22', status:'加工中', items:[{name:'客户来料 · 针织面料', spec:'燕麦色 / 180cm', qty:520, remark:'损耗率 2%'}, {name:'客户来料 · 纽扣', spec:'8mm 木质扣', qty:1600, remark:'每件 3 粒'}], records:[{date:'2026-12-02', type:'来料收货', qty:520, remark:'客户送达原料仓'}, {date:'2026-12-16', type:'成品交付', qty:480, remark:'第一批交付，剩余 20 件在制'}] },
+    { id:'ST202612002', partner:'南京简木贸易有限公司', clientNo:'JM-2026-085', style:'男装休闲衬衫', process:'车缝+锁眼+整烫', inQty:300, deliveryQty:300, targetQty:300, price:9.5, amount:2850, inDate:'2026-12-01', dueDate:'2026-12-15', status:'已交付', items:[{name:'客户来料 · 棉质面料', spec:'浅蓝 / 150cm', qty:310, remark:'含备布 10m'}, {name:'客户来料 · 衬布', spec:'白色', qty:320, remark:''}], records:[{date:'2026-12-01', type:'来料收货', qty:310, remark:'原料仓入库'}, {date:'2026-12-14', type:'成品交付', qty:300, remark:'全部交付完成'}] },
+    { id:'ST202612003', partner:'上海森屿品牌管理有限公司', clientNo:'SY-2026-116', style:'童装连衣裙', process:'整单加工', inQty:200, deliveryQty:0, targetQty:200, price:15, amount:3000, inDate:'2026-12-19', dueDate:'2026-12-28', status:'待加工', items:[{name:'客户来料 · 棉麻混纺面料', spec:'碎花 / 145cm', qty:200, remark:''}], records:[{date:'2026-12-19', type:'来料收货', qty:200, remark:'已收货，待排产'}] },
+    { id:'ST202612004', partner:'苏州云想服饰有限公司', clientNo:'YX-2026-030', style:'羊毛大衣', process:'车缝+整烫', inQty:120, deliveryQty:80, targetQty:120, price:28, amount:3360, inDate:'2026-12-06', dueDate:'2026-12-18', status:'逾期', items:[{name:'客户来料 · 双面呢面料', spec:'驼色', qty:120, remark:''}, {name:'客户来料 · 里布', spec:'深咖', qty:120, remark:''}], records:[{date:'2026-12-06', type:'来料收货', qty:120, remark:'原料仓入库'}, {date:'2026-12-17', type:'成品交付', qty:80, remark:'剩余 40 件未交付'}] }
+  ];
+
+  const dyeOrders = [
+    {
+      id:'RZ202612001', partner:'绍兴柯桥恒彩染整厂', fabricSupplier:'苏州盛泽纺布厂', purchaseNo:'CG202612018',
+      style:'32S 纯棉汗布', spec:'本白 · 160cm', process:'胚布染色', color:'藏青', colorNo:'D-2318',
+      inQty:3200, outQty:3200, backQty:1200, price:2.6, amount:8320,
+      sendDate:'2026-12-18', dueDate:'2026-12-25', status:'染色中', stockIn:false,
+      items:[{ name:'32S 纯棉汗布', spec:'本白 · 160cm', scope:'胚布染色', color:'藏青', colorNo:'D-2318', qty:3200, price:2.6, stockIn:false }],
+      records:[
+        { date:'2026-12-18', type:'采购到货直发', qty:3200, remark:'采购单 CG202612018 到货后直接发往染色厂，未入原料仓' },
+        { date:'2026-12-22', type:'染色回货', qty:1200, remark:'第一批回货，颜色对样合格' }
+      ],
+      warehouseDocs:[
+        { docNo:'ZF202612003', type:'采购到货直发（不入库）', warehouse:'不经过仓库（采购直发）', date:'2026-12-18', qty:'胚布 3200m', remark:'采购到货直发绍兴柯桥恒彩染整厂', status:'已直发' },
+        { docNo:'RK202612016', type:'染色回货入库', warehouse:'原料仓', date:'2026-12-22', qty:'染色汗布 1200m', remark:'第一批回货入库', status:'已入库' }
+      ],
+      finance:{ paid:0, flows:[] }
+    },
+    {
+      id:'RZ202612002', partner:'无锡恒新纺织品染整有限公司', fabricSupplier:'常州永盛针织厂', purchaseNo:'CG202612021',
+      style:'40S 精梳棉', spec:'本白 · 180cm', process:'胚布染色', color:'雾霾蓝', colorNo:'B-0921',
+      inQty:3000, outQty:3000, backQty:0, price:2.4, amount:7200,
+      sendDate:'2026-12-23', dueDate:'2026-12-30', status:'待采购到货', stockIn:false,
+      items:[{ name:'40S 精梳棉', spec:'本白 · 180cm', scope:'胚布染色', color:'雾霾蓝', colorNo:'B-0921', qty:3000, price:2.4, stockIn:false }],
+      records:[{ date:'2026-12-23', type:'新建胚布染色单', qty:3000, remark:'等待采购到货后直发染色厂' }],
+      warehouseDocs:[],
+      finance:{ paid:0, flows:[] }
+    },
+    {
+      id:'RZ202612003', partner:'绍兴柯桥恒彩染整厂', fabricSupplier:'苏州盛泽纺布厂', purchaseNo:'CG202612011',
+      style:'棉氨弹力布', spec:'本白 · 165cm', process:'胚布染色', color:'酒红', colorNo:'R-7712',
+      inQty:2000, outQty:2000, backQty:2000, price:3.1, amount:6200,
+      sendDate:'2026-12-08', dueDate:'2026-12-15', status:'已回货', stockIn:true,
+      items:[{ name:'棉氨弹力布', spec:'本白 · 165cm', scope:'胚布染色', color:'酒红', colorNo:'R-7712', qty:2000, price:3.1, stockIn:true }],
+      records:[
+        { date:'2026-12-08', type:'库存胚布外发', qty:2000, remark:'胚布已入原料仓后发往染色厂' },
+        { date:'2026-12-14', type:'染色回货', qty:2000, remark:'全部回货，颜色对样合格' }
+      ],
+      warehouseDocs:[
+        { docNo:'RK202612003', type:'采购入库', warehouse:'原料仓', date:'2026-12-05', qty:'胚布 2000m', remark:'采购入库验收', status:'已入库' },
+        { docNo:'CK202612007', type:'胚布库存外发', warehouse:'原料仓', date:'2026-12-08', qty:'胚布 2000m', remark:'发往绍兴柯桥恒彩染整厂', status:'已出库' },
+        { docNo:'RK202612014', type:'染色回货入库', warehouse:'原料仓', date:'2026-12-14', qty:'染色弹力布 2000m', remark:'全部回货入库', status:'已入库' }
+      ],
+      finance:{ paid:6200, flows:[{ flowNo:'FF202612018', type:'委外染色费付款', date:'2026-12-16', amount:6200, status:'已审核', remark:'RZ202612003 染色费结清' }] }
+    }
+  ];
+
+  // 委外加工：我方送出去的材料明细
+  const outMaterialMap = {
+    'WJ202612001': [
+      { code:'CT-2601-FL', name:'风衣面料', spec:'卡其/藏青 · 160cm', unit:'米', qty:620, loss:'3%', remain:25, remark:'含备布 20 米' },
+      { code:'CT-2601-LL', name:'里布', spec:'深咖 · 150cm', unit:'米', qty:610, loss:'3%', remain:20, remark:'' },
+      { code:'CT-2601-NK', name:'树脂纽扣', spec:'20mm 深咖', unit:'粒', qty:3600, loss:'1%', remain:30, remark:'每件 6 粒' },
+      { code:'CT-2601-ZL', name:'金属拉链', spec:'60cm 古铜色', unit:'条', qty:610, loss:'2%', remain:10, remark:'每件 1 条' },
+      { code:'CT-2601-CP', name:'已裁剪裁片', spec:'前片/后片/袖片', unit:'套', qty:600, loss:'0%', remain:0, remark:'裁片直接外发' }
+    ],
+    'WJ202612002': [
+      { code:'CT-2603-CP', name:'卫衣裁片', spec:'黑色 · M/L', unit:'套', qty:800, loss:'0%', remain:0, remark:'裁片外发印花' },
+      { code:'CT-2603-BZ', name:'包装胶袋', spec:'磨砂 30×40cm', unit:'个', qty:800, loss:'0%', remain:0, remark:'随回货配套' }
+    ],
+    'WJ202612003': [
+      { code:'CT-2605-CP', name:'工装裤半成品', spec:'砂灰 · 32/34', unit:'条', qty:500, loss:'0%', remain:0, remark:'成衣半成品外发水洗' },
+      { code:'CT-2605-BQ', name:'水洗标', spec:'砂灰款', unit:'个', qty:500, loss:'0%', remain:0, remark:'随半成品发出' }
+    ],
+    'WJ202612004': [
+      { code:'CT-2608-CP', name:'衬衫前片裁片', spec:'白色 · M', unit:'套', qty:300, loss:'0%', remain:0, remark:'前片外发绣花' },
+      { code:'CT-2608-XH', name:'绣花线', spec:'米白色 120D', unit:'卷', qty:12, loss:'5%', remain:1, remark:'配套色线' }
+    ]
+  };
+
+  // 受托加工：客户来料明细 + 具体加工工序及单价
+  const inMaterialMap = {
+    'ST202612001': [
+      { code:'KH-FL-01', name:'针织面料', spec:'燕麦色 · 180cm', unit:'米', qty:480, quota:'0.9 米/件', loss:'2%', used:470, remain:10, remark:'客户来料' },
+      { code:'KH-NK-01', name:'木质纽扣', spec:'8mm 原木色', unit:'粒', qty:1600, quota:'3 粒/件', loss:'0%', used:1560, remain:40, remark:'客户来料' },
+      { code:'KH-LB-01', name:'洗水唛', spec:'青禾品牌标', unit:'个', qty:520, quota:'1 个/件', loss:'0%', used:500, remain:20, remark:'客户来料' }
+    ],
+    'ST202612002': [
+      { code:'KH-ML-02', name:'棉质面料', spec:'浅蓝 · 150cm', unit:'米', qty:310, quota:'1.0 米/件', loss:'2%', used:300, remain:10, remark:'含备布 10 米' },
+      { code:'KH-CB-02', name:'衬布', spec:'白色', unit:'米', qty:320, quota:'1.05 米/件', loss:'1%', used:310, remain:10, remark:'客户来料' },
+      { code:'KH-NK-02', name:'衬衫扣', spec:'14mm 珠光白', unit:'粒', qty:2400, quota:'8 粒/件', loss:'0%', used:2400, remain:0, remark:'客户来料' }
+    ],
+    'ST202612003': [
+      { code:'KH-MM-03', name:'棉麻混纺面料', spec:'碎花 · 145cm', unit:'米', qty:220, quota:'1.1 米/件', loss:'2%', used:0, remain:220, remark:'已收货，待领料' },
+      { code:'KH-ZL-03', name:'隐形拉链', spec:'20cm 米白', unit:'条', qty:200, quota:'1 条/件', loss:'0%', used:0, remain:200, remark:'客户来料' }
+    ],
+    'ST202612004': [
+      { code:'KH-NM-04', name:'双面呢面料', spec:'驼色 · 150cm', unit:'米', qty:150, quota:'1.25 米/件', loss:'3%', used:130, remain:20, remark:'客户来料' },
+      { code:'KH-LB-04', name:'里布', spec:'深咖 · 140cm', unit:'米', qty:140, quota:'1.15 米/件', loss:'2%', used:125, remain:15, remark:'客户来料' },
+      { code:'KH-NK-04', name:'牛角扣', spec:'20mm 深咖', unit:'粒', qty:960, quota:'8 粒/件', loss:'0%', used:720, remain:240, remark:'剩余随尾货交付' }
+    ]
+  };
+
+  const inProcessMap = {
+    'ST202612001': [
+      { seq:1, name:'裁剪', qty:500, price:1.0, remark:'铺布、裁剪、验片' },
+      { seq:2, name:'车缝', qty:500, price:6.0, remark:'前后片、袖子、罗纹拼接' },
+      { seq:3, name:'锁眼钉扣', qty:500, price:1.5, remark:'门襟锁眼、钉木扣' },
+      { seq:4, name:'整烫', qty:500, price:2.0, remark:'蒸汽整烫、检查' },
+      { seq:5, name:'包装', qty:500, price:1.5, remark:'挂吊牌、折叠入袋' }
+    ],
+    'ST202612002': [
+      { seq:1, name:'裁剪', qty:300, price:0.8, remark:'验布、裁剪' },
+      { seq:2, name:'车缝', qty:300, price:5.5, remark:'衬衫整件车缝' },
+      { seq:3, name:'锁眼钉扣', qty:300, price:1.0, remark:'门襟锁眼、钉扣' },
+      { seq:4, name:'整烫', qty:300, price:1.2, remark:'领口、袖口定型' },
+      { seq:5, name:'包装', qty:300, price:1.0, remark:'折叠入袋' }
+    ],
+    'ST202612003': [
+      { seq:1, name:'裁剪', qty:200, price:1.2, remark:'碎花对花裁剪' },
+      { seq:2, name:'车缝', qty:200, price:8.0, remark:'裙身、袖子、领口车缝' },
+      { seq:3, name:'锁眼钉扣', qty:200, price:1.5, remark:'后背隐形拉链、锁眼' },
+      { seq:4, name:'整烫', qty:200, price:2.0, remark:'裙摆整烫' },
+      { seq:5, name:'包装', qty:200, price:2.3, remark:'吊牌、独立包装' }
+    ],
+    'ST202612004': [
+      { seq:1, name:'裁剪', qty:120, price:2.0, remark:'双面呢手工裁剪' },
+      { seq:2, name:'车缝', qty:120, price:16.0, remark:'手工拱针、上袖、上领' },
+      { seq:3, name:'锁眼钉扣', qty:120, price:2.0, remark:'锁眼、钉牛角扣' },
+      { seq:4, name:'整烫', qty:120, price:4.0, remark:'大衣定型整烫' },
+      { seq:5, name:'包装', qty:120, price:4.0, remark:'防尘袋、纸箱包装' }
+    ]
+  };
+
+  // ===== 联动数据：仓库单据、财务收付款流水（只读） =====
+  const outWarehouseMap = {
+    'WJ202612001': [
+      { docNo:'CK202612006', type:'委外发料出库', warehouse:'原料仓', date:'2026-12-05', qty:'面料620m / 里布610m / 辅料', remark:'发往新乡华美绣花厂', status:'已出库' },
+      { docNo:'RK202612012', type:'委外回货入库', warehouse:'成品仓', date:'2026-12-15', qty:'420 件', remark:'第一批回货，检验合格', status:'已入库' }
+    ],
+    'WJ202612002': [
+      { docNo:'CK202612004', type:'委外发料出库', warehouse:'半成品仓', date:'2026-12-03', qty:'裁片 800 套 / 包装袋 800 个', remark:'发往郑州鑫达印花厂', status:'已出库' },
+      { docNo:'RK202612008', type:'委外回货入库', warehouse:'半成品仓', date:'2026-12-10', qty:'800 件', remark:'全部回货', status:'已入库' }
+    ],
+    'WJ202612003': [
+      { docNo:'CK202612009', type:'委外发料出库', warehouse:'半成品仓', date:'2026-12-12', qty:'工装裤半成品 500 条 / 洗标 500 个', remark:'发往洛阳恒信水洗厂', status:'已出库' }
+    ],
+    'WJ202612004': [
+      { docNo:'CK202612015', type:'委外发料出库', warehouse:'半成品仓', date:'2026-12-18', qty:'衬衫前片 300 套 / 绣花线 12 卷', remark:'发往新乡华美绣花厂', status:'已出库' }
+    ]
+  };
+
+  const inWarehouseMap = {
+    'ST202612001': [
+      { docNo:'RL202612002', type:'客户来料入库', warehouse:'原料仓', date:'2026-12-02', qty:'针织面料480m / 纽扣1600粒 / 洗水唛520个', remark:'杭州青禾送达', status:'已入库' },
+      { docNo:'LL202612005', type:'生产领料出库', warehouse:'原料仓', date:'2026-12-08', qty:'面料470m / 纽扣1560粒 / 洗水唛500个', remark:'开衫生产领料', status:'已出库' },
+      { docNo:'CP202612006', type:'成品交付出库', warehouse:'成品仓', date:'2026-12-16', qty:'480 件', remark:'第一批交付客户', status:'已出库' }
+    ],
+    'ST202612002': [
+      { docNo:'RL202612001', type:'客户来料入库', warehouse:'原料仓', date:'2026-12-01', qty:'棉布310m / 衬布320m / 扣2400粒', remark:'南京简木送达', status:'已入库' },
+      { docNo:'LL202612002', type:'生产领料出库', warehouse:'原料仓', date:'2026-12-03', qty:'棉布300m / 衬布310m / 扣2400粒', remark:'衬衫生产领料', status:'已出库' },
+      { docNo:'CP202612004', type:'成品交付出库', warehouse:'成品仓', date:'2026-12-14', qty:'300 件', remark:'全部交付', status:'已出库' }
+    ],
+    'ST202612003': [
+      { docNo:'RL202612010', type:'客户来料入库', warehouse:'原料仓', date:'2026-12-19', qty:'棉麻面料220m / 拉链200条', remark:'上海森屿送达，待排产', status:'已入库' }
+    ],
+    'ST202612004': [
+      { docNo:'RL202612003', type:'客户来料入库', warehouse:'原料仓', date:'2026-12-06', qty:'双面呢150m / 里布140m / 牛角扣960粒', remark:'苏州云想送达', status:'已入库' },
+      { docNo:'LL202612004', type:'生产领料出库', warehouse:'原料仓', date:'2026-12-09', qty:'双面呢130m / 里布125m / 扣720粒', remark:'大衣生产领料', status:'已出库' },
+      { docNo:'CP202612010', type:'成品交付出库', warehouse:'成品仓', date:'2026-12-17', qty:'80 件', remark:'剩余 40 件未交付', status:'已出库' }
+    ]
+  };
+
+  const outFinanceMap = {
+    'WJ202612001': { paid: 0, flows: [] },
+    'WJ202612002': { paid: 3600, flows: [{ flowNo:'FF202612020', type:'委外加工费付款', date:'2026-12-12', amount:3600, status:'已审核', remark:'WJ202612002 加工费结清' }] },
+    'WJ202612003': { paid: 0, flows: [] },
+    'WJ202612004': { paid: 0, flows: [] }
+  };
+
+  const inFinanceMap = {
+    'ST202612001': { received: 0, flows: [] },
+    'ST202612002': { received: 2850, flows: [{ flowNo:'FF202612021', type:'受托加工费收款', date:'2026-12-15', amount:2850, status:'已审核', remark:'ST202612002 加工费结清' }] },
+    'ST202612003': { received: 0, flows: [] },
+    'ST202612004': { received: 0, flows: [] }
+  };
+
+  outOrders.forEach(o => { o.warehouseDocs = outWarehouseMap[o.id] || []; o.finance = outFinanceMap[o.id] || { paid: 0, flows: [] }; });
+  inOrders.forEach(o => { o.warehouseDocs = inWarehouseMap[o.id] || []; o.finance = inFinanceMap[o.id] || { received: 0, flows: [] }; });
+
+  let activeTab = 'out';
+  let detail = null;
+  let receiveCtx = null;
+
+  function money(v){ return '¥' + Number(v||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+  function showToast(msg){ const el=document.getElementById('toast'); el.textContent=msg; el.classList.add('show'); clearTimeout(window.__t); window.__t=setTimeout(()=>el.classList.remove('show'),1800); }
+  function statusTag(status){
+    const map = {'待接单':'orange','待加工':'orange','待采购到货':'orange','染色中':'blue','加工中':'blue','待回货':'purple','已回货':'green','逾期':'red','待交付':'purple','已交付':'green'};
+    return `<span class="tag ${map[status]||'gray'}">${status}</span>`;
+  }
+  function pct(a,b){ return b ? Math.min(100, Math.round(a/b*100)) : 0; }
+  function rows(){ return activeTab === 'out' ? outOrders : activeTab === 'in' ? inOrders : dyeOrders; }
+
+  function switchTab(tab){
+    activeTab = tab;
+    document.getElementById('tab-out').classList.toggle('active', tab==='out');
+    document.getElementById('tab-in').classList.toggle('active', tab==='in');
+    document.getElementById('tab-dye').classList.toggle('active', tab==='dye');
+    document.getElementById('newBtn').textContent = tab==='out' ? '＋ 新增委外加工单' : tab==='in' ? '＋ 新增受托加工单' : '＋ 新增胚布染色单';
+    document.getElementById('keyword').value = '';
+    renderAll();
+  }
+
+  function renderSummary(){
+    // 顶部汇总卡片暂时去除，保留流程条与列表操作。
+    document.getElementById('flowStrip').innerHTML = activeTab === 'out'
+      ? '<b>委外加工流程：</b> 新增委外单 <span class="arrow">→</span> 发料出库 <span class="arrow">→</span> 外部加工 <span class="arrow">→</span> 回货登记/入库 <span class="arrow">→</span> 回货对账 <span class="arrow">→</span> 加工费结算付款'
+      : activeTab === 'in'
+      ? '<b>受托加工流程：</b> 客户来料收货 <span class="arrow">→</span> 来料质检/入库 <span class="arrow">→</span> 领料生产 <span class="arrow">→</span> 成品交付 <span class="arrow">→</span> 加工费对账开票收款'
+      : '<b>胚布染色流程：</b> 采购下单 <span class="arrow">→</span> 采购到货 <span class="arrow">→</span> 直发染色厂（可不入原料仓）<span class="arrow">→</span> 染料加工 <span class="arrow">→</span> 染色回货入库 <span class="arrow">→</span> 染色费结算付款';
+    document.getElementById('outCount').textContent = `(${outOrders.length})`;
+    document.getElementById('inCount').textContent = `(${inOrders.length})`;
+    document.getElementById('dyeCount').textContent = `(${dyeOrders.length})`;
+  }
+
+  function renderFilters(){
+    const list = rows();
+    const statuses = [...new Set(list.map(o=>o.status))];
+    const sel = document.getElementById('statusFilter');
+    const prev = sel.value;
+    sel.innerHTML = `<option value="">全部状态</option>` + statuses.map(s=>`<option value="${s}">${s}</option>`).join('');
+    if (statuses.includes(prev)) sel.value = prev; else sel.value = '';
+  }
+
+  function renderTable(){
+    const isOut = activeTab === 'out';
+    const isDye = activeTab === 'dye';
+    const kw = document.getElementById('keyword').value.trim().toLowerCase();
+    const st = document.getElementById('statusFilter').value;
+    const list = rows().filter(o => (!st || o.status === st)
+      && (!kw || [o.id,o.partner,o.style,o.orderNo,o.clientNo,o.purchaseNo,o.fabricSupplier,o.color,o.spec].some(v=>String(v||'').toLowerCase().includes(kw))));
+    document.getElementById('tableHead').innerHTML = isOut
+      ? `<tr><th>委外单号</th><th>加工厂</th><th>来源订单</th><th>款式</th><th>发出数量</th><th>回货数量</th><th>加工单价</th><th>加工金额</th><th>发出日期</th><th>预计回货</th><th>状态</th><th>操作</th></tr>`
+      : isDye
+      ? `<tr><th>染色单号</th><th>染色厂</th><th>来源采购单</th><th>胚布品名 / 规格</th><th>直发数量</th><th>已回货</th><th>染色单价</th><th>加工金额</th><th>直发日期</th><th>预计回货</th><th>胚布入库</th><th>状态</th><th>操作</th></tr>`
+      : `<tr><th>受托单号</th><th>委托方</th><th>客户单号</th><th>款式 / 加工范围</th><th>来料数量</th><th>应交付</th><th>已交付</th><th>加工单价</th><th>加工费金额</th><th>来料日期</th><th>交期</th><th>状态</th><th>操作</th></tr>`;
+    const tbody = document.getElementById('tableBody');
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="13" style="text-align:center;color:#98a4b5;padding:32px">没有匹配的单据</td></tr>`;
+    } else if (isOut) {
+      tbody.innerHTML = list.map(o=>`
+        <tr onclick="openDetail('${o.id}')">
+          <td><span class="order-link" onclick="event.stopPropagation();openDetail('${o.id}')">${o.id}</span></td>
+          <td>${o.partner}</td>
+          <td>${o.orderNo}</td>
+          <td>${o.style}</td>
+          <td>${o.outQty}</td>
+          <td>${o.backQty}<div class="bar"><i style="width:${pct(o.backQty,o.outQty)}%"></i></div></td>
+          <td>${money(o.price)}</td>
+          <td class="money">${money(o.amount)}</td>
+          <td>${o.sendDate}</td>
+          <td>${o.dueDate}</td>
+          <td>${statusTag(o.status)}</td>
+          <td><button class="btn ghost small" onclick="event.stopPropagation();openReceiveModal('${o.id}')">回货登记</button><button class="btn ghost small" onclick="event.stopPropagation();openDetail('${o.id}')">详情</button></td>
+        </tr>`).join('');
+    } else if (isDye) {
+      tbody.innerHTML = list.map(o=>`
+        <tr onclick="openDetail('${o.id}')">
+          <td><span class="order-link" onclick="event.stopPropagation();openDetail('${o.id}')">${o.id}</span></td>
+          <td>${o.partner}<div style="color:#98a4b5;font-size:12px">胚布：${o.fabricSupplier}</div></td>
+          <td>${o.purchaseNo}</td>
+          <td>${o.style}<div style="color:#98a4b5;font-size:12px">${o.spec} · 目标 ${o.color}（${o.colorNo}）</div></td>
+          <td>${o.outQty} m</td>
+          <td>${o.backQty}<div class="bar"><i style="width:${pct(o.backQty,o.outQty)}%"></i></div></td>
+          <td>${money(o.price)}</td>
+          <td class="money">${money(o.amount)}</td>
+          <td>${o.sendDate}</td>
+          <td>${o.dueDate}</td>
+          <td><span class="tag ${o.stockIn?'gray':'orange'}">${o.stockIn?'已入原料仓':'未入库·采购直发'}</span></td>
+          <td>${statusTag(o.status)}</td>
+          <td><button class="btn ghost small" onclick="event.stopPropagation();openReceiveModal('${o.id}')">染色回货</button><button class="btn ghost small" onclick="event.stopPropagation();openDetail('${o.id}')">详情</button></td>
+        </tr>`).join('');
+    } else {
+      tbody.innerHTML = list.map(o=>`
+        <tr onclick="openDetail('${o.id}')">
+          <td><span class="order-link" onclick="event.stopPropagation();openDetail('${o.id}')">${o.id}</span></td>
+          <td>${o.partner}</td>
+          <td>${o.clientNo}</td>
+          <td>${o.style}<div style="color:#98a4b5;font-size:12px">${o.process}</div></td>
+          <td>${o.inQty}</td>
+          <td>${o.targetQty}</td>
+          <td>${o.deliveryQty}<div class="bar"><i style="width:${pct(o.deliveryQty,o.targetQty)}%"></i></div></td>
+          <td>${money(o.price)}</td>
+          <td class="money">${money(o.amount)}</td>
+          <td>${o.inDate}</td>
+          <td>${o.dueDate}</td>
+          <td>${statusTag(o.status)}</td>
+          <td><button class="btn ghost small" onclick="event.stopPropagation();openReceiveModal('${o.id}')">交付登记</button><button class="btn ghost small" onclick="event.stopPropagation();openDetail('${o.id}')">详情</button></td>
+        </tr>`).join('');
+    }
+    document.getElementById('resultTip').textContent = `共 ${list.length} 条`;
+  }
+
+  function renderAll(){ renderSummary(); renderFilters(); renderTable(); }
+
+  // ===== 详情页面（独立整页） =====
+  function openDetail(id){
+    if (activeTab === 'dye') { openDyeDetail(id); return; }
+    const isOut = activeTab === 'out';
+    const o = rows().find(x=>x.id===id);
+    if (!o) return;
+    detail = { kind: activeTab, isOut, id };
+    const steps = isOut ? ['已下单','已发料','加工中','回货完成'] : ['已接单','来料收货','加工中','成品交付'];
+    const currentIndex = isOut
+      ? (o.status==='已回货' ? 3 : (o.status==='待回货'||o.status==='加工中'||o.status==='逾期') ? 2 : 1)
+      : (o.status==='已交付' ? 3 : (o.status==='加工中'||o.status==='逾期') ? 2 : 1);
+
+    const info = isOut ? `
+      <div class="info-item"><span>加工厂</span>${o.partner}</div>
+      <div class="info-item"><span>来源订单</span>${o.orderNo || '—'}</div>
+      <div class="info-item"><span>款式</span>${o.style}</div>
+      <div class="info-item"><span>发出数量</span>${o.outQty} 件</div>
+      <div class="info-item"><span>已回货数量</span>${o.backQty} 件</div>
+      <div class="info-item"><span>加工单价</span>${money(o.price)}</div>
+      <div class="info-item"><span>加工金额</span><strong>${money(o.amount)}</strong></div>
+      <div class="info-item"><span>发出日期</span>${o.sendDate}</div>
+      <div class="info-item"><span>预计回货日期</span>${o.dueDate}</div>
+      <div class="info-item"><span>当前状态</span>${statusTag(o.status)}</div>
+      <div class="info-item"><span>结算状态</span><span class="tag gray">未结算（原型）</span></div>`
+      : `
+      <div class="info-item"><span>委托方</span>${o.partner}</div>
+      <div class="info-item"><span>客户单号</span>${o.clientNo || '—'}</div>
+      <div class="info-item"><span>款式 / 产品</span>${o.style}</div>
+      <div class="info-item"><span>加工范围</span>${o.process}</div>
+      <div class="info-item"><span>来料数量</span>${o.inQty}</div>
+      <div class="info-item"><span>应交付 / 已交付</span>${o.targetQty} / ${o.deliveryQty} 件</div>
+      <div class="info-item"><span>综合加工单价</span>${money(o.price)} / 件</div>
+      <div class="info-item"><span>加工费金额</span><strong>${money(o.amount)}</strong></div>
+      <div class="info-item"><span>来料日期</span>${o.inDate}</div>
+      <div class="info-item"><span>约定交期</span>${o.dueDate}</div>
+      <div class="info-item"><span>当前状态</span>${statusTag(o.status)}</div>
+      <div class="info-item"><span>结算状态</span><span class="tag gray">未结算（原型）</span></div>`;
+
+    const materials = (isOut ? outMaterialMap[o.id] : inMaterialMap[o.id]) || [];
+    let materialHtml = '';
+    if (isOut) {
+      const rowsHtml = (materials.length ? materials : [{ code:'—', name:'待登记外发材料', spec:'—', unit:'—', qty:o.outQty, loss:'—', remain:0, remark:'请在发料时登记材料明细' }])
+        .map(m=>`<tr><td>${m.code||'—'}</td><td>${m.name}</td><td>${m.spec||'—'}</td><td>${m.unit||'—'}</td><td><strong>${m.qty}</strong></td><td>${m.loss||'—'}</td><td>${m.remain ?? '—'}</td><td>${m.remark||'—'}</td></tr>`).join('');
+      materialHtml = `
+        <div class="sub-title">送出材料明细 <small>我方发料给加工厂的面料、辅料、裁片 / 半成品</small></div>
+        <div class="panel" style="box-shadow:none"><div class="table-wrap"><table>
+          <thead><tr><th>材料编码</th><th>材料名称</th><th>规格 / 颜色</th><th>单位</th><th>送出数量</th><th>约定损耗</th><th>余料 / 回收</th><th>备注</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table></div></div>`;
+    } else {
+      const rowsHtml = (materials.length ? materials : o.items.map((it,i)=>({ code:'—', name:it.name, spec:it.spec, unit:'—', qty:it.qty, quota:'—', loss:'—', used:0, remain:it.qty, remark:it.remark||'' })))
+        .map(m=>`<tr><td>${m.code||'—'}</td><td>${m.name}</td><td>${m.spec||'—'}</td><td>${m.unit||'—'}</td><td><strong>${m.qty}</strong></td><td>${m.quota||'—'}</td><td>${m.loss||'—'}</td><td>${m.used ?? 0}</td><td>${m.remain ?? '—'}</td><td>${m.remark||'—'}</td></tr>`).join('');
+      materialHtml = `
+        <div class="sub-title">客户来料明细 <small>我方收到的客户材料、来料批次及领用 / 结余情况</small></div>
+        <div class="panel" style="box-shadow:none"><div class="table-wrap"><table>
+          <thead><tr><th>来料编码</th><th>材料名称</th><th>规格 / 颜色</th><th>单位</th><th>收到数量</th><th>定额耗用</th><th>损耗率</th><th>已领用</th><th>结余</th><th>备注</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table></div></div>`;
+    }
+
+    // 委外：加工成品/半成品明细；受托：具体加工工序及单价
+    let processHtml = '';
+    if (isOut) {
+      const itemRows = o.items.map(it=>`<tr><td>${it.name}</td><td>${it.spec}</td><td>${it.scope || o.process || '—'}</td><td>${it.qty}</td><td>${money(it.price)}</td><td>${money(it.qty*it.price)}</td></tr>`).join('');
+      processHtml = `
+        <div class="sub-title">外发加工成品 / 半成品明细 <small>按成品明细分别填写加工范围，支持不同款式 / 规格的加工范围不一致</small></div>
+        <div class="panel" style="box-shadow:none"><div class="table-wrap"><table>
+          <thead><tr><th>款式 / 半成品</th><th>规格</th><th>加工范围</th><th>数量</th><th>加工单价</th><th>金额</th></tr></thead>
+          <tbody>${itemRows}</tbody>
+          <tfoot><tr style="background:#fafcff;font-weight:700"><td colspan="3">合计</td><td>${o.outQty}</td><td>—</td><td>${money(o.amount)}</td></tr></tfoot>
+        </table></div></div>`;
+    } else {
+      const processes = inProcessMap[o.id] || [{ seq:1, name:o.process || '加工', qty:o.targetQty, price:o.price, remark:'按综合加工单价' }];
+      const processRows = processes.map(p=>`<tr><td>${p.seq}</td><td><strong>${p.name}</strong></td><td>${p.qty}</td><td>${money(p.price)}</td><td class="money">${money(p.qty*p.price)}</td><td>${p.remark||'—'}</td></tr>`).join('');
+      const total = processes.reduce((s,p)=>s+Number(p.qty)*Number(p.price),0);
+      const totalQty = processes.length ? processes[0].qty : o.targetQty;
+      processHtml = `
+        <div class="sub-title">加工工序及单价 <small>具体每道工序的加工数量、单价、金额</small></div>
+        <div class="panel" style="box-shadow:none"><div class="table-wrap"><table>
+          <thead><tr><th>序号</th><th>工序名称</th><th>加工数量</th><th>加工单价（元/件）</th><th>工序金额</th><th>工序说明</th></tr></thead>
+          <tbody>${processRows}</tbody>
+          <tfoot><tr style="background:#fafcff;font-weight:700"><td colspan="2">工序合计</td><td>${totalQty}</td><td>综合 ${money(total/totalQty)}</td><td>${money(total)}</td><td>与订单加工费一致</td></tr></tfoot>
+        </table></div></div>`;
+    }
+
+    const recordRows = o.records.map(r=>`<tr><td>${r.date}</td><td>${r.type}</td><td>${r.qty}</td><td>${r.handler || '陈志远'}</td><td>${r.remark||'—'}</td></tr>`).join('');
+    const recordTitle = isOut ? '发料 / 回货记录' : '来料收货 / 成品交付记录';
+
+    // 仓库联动 + 财务收付款流水（只读）
+    const warehouseDocs = o.warehouseDocs || [];
+    const whRows = warehouseDocs.length
+      ? warehouseDocs.map(d=>`<tr><td><strong>${d.docNo}</strong></td><td>${d.type}</td><td>${d.warehouse}</td><td>${d.date}</td><td>${d.qty}</td><td><span class="tag ${d.status==='已入库'?'green':'blue'}">${d.status}</span></td><td>${d.remark||'—'}</td></tr>`).join('')
+      : `<tr><td colspan="7" style="text-align:center;color:#98a4b5;padding:18px">还没有关联仓库单据，点击上方按钮登记</td></tr>`;
+    const whActions = isOut
+      ? `<button class="btn small" onclick="openWarehouseModal('委外发料出库')">＋ 发料出库</button><button class="btn small" onclick="openWarehouseModal('委外回货入库')">＋ 回货入库</button>`
+      : `<button class="btn small" onclick="openWarehouseModal('客户来料入库')">＋ 来料收货入库</button><button class="btn small" onclick="openWarehouseModal('生产领料出库')">＋ 生产领料出库</button><button class="btn small" onclick="openWarehouseModal('成品交付出库')">＋ 成品交付出库</button>`;
+
+    const finance = o.finance || (isOut ? { paid:0, flows:[] } : { received:0, flows:[] });
+    const financeFlows = finance.flows || [];
+    const finRows = financeFlows.length
+      ? financeFlows.map(f=>`<tr><td>${f.flowNo}</td><td>${f.type}</td><td>${f.date}</td><td class="money ${isOut?'':'money-in'}">${money(f.amount)}</td><td><span class="tag green">${f.status}</span></td><td>${f.remark||'—'}</td></tr>`).join('')
+      : `<tr><td colspan="6" style="text-align:center;color:#98a4b5;padding:18px">财务暂未生成关联的收付款流水</td></tr>`;
+    const linkedHtml = `
+      <div class="sub-title">仓库联动 <small>关联出入库单据，登记后同步库存</small></div>
+      <div class="panel" style="box-shadow:none;margin-bottom:16px">
+        <div style="padding:10px 12px;border-bottom:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          ${whActions}
+          <span style="color:#98a4b5;font-size:12px">仓库：原料仓 / 辅料仓 / 半成品仓 / 成品仓</span>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>仓库单号</th><th>业务类型</th><th>仓库</th><th>日期</th><th>数量 / 明细</th><th>状态</th><th>备注</th></tr></thead>
+          <tbody>${whRows}</tbody>
+        </table></div>
+      </div>
+
+      <div class="sub-title">财务收付款流水 <small>由财务在资金流水模块登记，本页面仅查看</small></div>
+      <div class="panel" style="box-shadow:none;margin-bottom:16px">
+        <div style="padding:10px 12px;border-bottom:1px solid var(--line);color:#98a4b5;font-size:12px">
+          只读展示：${isOut ? '委外加工费付款流水' : '受托加工费收款流水'}，本页面不操作付款和收款。
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>流水号</th><th>业务类型</th><th>日期</th><th>金额</th><th>状态</th><th>备注</th></tr></thead>
+          <tbody>${finRows}</tbody>
+        </table></div>
+      </div>`;
+
+    document.getElementById('detailView').innerHTML = `
+      <div class="page-head">
+        <div style="display:flex;align-items:flex-start;gap:12px">
+          <button class="btn" onclick="closeDetail()">← 返回列表</button>
+          <div>
+            <h1 class="page-title" style="font-size:21px;display:flex;align-items:center;gap:8px">${isOut ? '委外加工单' : '受托加工单'} · ${o.id} ${statusTag(o.status)}</h1>
+            <p class="page-desc">${isOut ? `${o.partner} · ${o.style}` : `${o.partner} · ${o.style} · ${o.process}`}</p>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;flex-shrink:0">
+          <button class="btn" onclick="showToast('原型演示：打印加工单')">打印</button>
+          <button class="btn primary" onclick="openReceiveModal('${o.id}')">${isOut ? '回货登记' : '交付登记'}</button>
+        </div>
+      </div>
+
+      <div class="panel" style="padding:16px 18px;margin-bottom:16px;box-shadow:none">
+        <div class="timeline">${steps.map((s,i)=>`<div class="step ${i<currentIndex?'done':''} ${i===currentIndex?'current':''}">${s}</div>`).join('')}</div>
+      </div>
+
+      <div class="panel" style="padding:18px;margin-bottom:16px;box-shadow:none">
+        <div class="sub-title" style="margin-top:0">基本信息 <small>${isOut ? '委外加工基础信息' : '受托加工及来料委托信息'}</small></div>
+        <div class="info-grid" style="margin-bottom:0">${info}</div>
+      </div>
+
+      ${materialHtml}
+
+      ${processHtml}
+
+      <div class="sub-title">${recordTitle} <small>${o.records.length} 条记录</small></div>
+      <div class="panel" style="box-shadow:none;margin-bottom:16px"><div class="table-wrap"><table>
+        <thead><tr><th>日期</th><th>业务类型</th><th>数量</th><th>经办人</th><th>备注</th></tr></thead>
+        <tbody>${recordRows}</tbody>
+      </table></div></div>
+
+      ${linkedHtml}
+
+      <div class="note">
+        ${isOut ? '联动说明：仓库出库/入库单直接回写在委外单下；财务收付款流水在本页面只读查看，不展示公共账户信息，也不能在本页面操作付款或收款。' : '联动说明：客户来料入库、生产领料、成品交付出库直接回写在受托单下；财务收付款流水在本页面只读查看，不展示公共账户信息，也不能在本页面操作付款或收款。'}
+      </div>`;
+
+    document.getElementById('listView').style.display = 'none';
+    document.getElementById('detailView').style.display = 'block';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  // ===== 胚布染色详情（采购到货可直发，不经过原料仓） =====
+  function openDyeDetail(id){
+    const o = dyeOrders.find(x=>x.id===id);
+    if (!o) return;
+    detail = { kind:'dye', isOut:false, id };
+    const steps = ['采购下单','采购到货','直发染色','染色回货'];
+    const currentIndex = o.status==='已回货' ? 3 : (o.status==='染色中'||o.status==='逾期') ? 2 : 1;
+    const info = `
+      <div class="info-item"><span>染色厂</span>${o.partner}</div>
+      <div class="info-item"><span>胚布供应商</span>${o.fabricSupplier || '—'}</div>
+      <div class="info-item"><span>来源采购单</span>${o.purchaseNo || '—'}</div>
+      <div class="info-item"><span>胚布品名</span>${o.style}</div>
+      <div class="info-item"><span>胚布规格</span>${o.spec || '—'}</div>
+      <div class="info-item"><span>采购数量</span>${o.inQty} m</div>
+      <div class="info-item"><span>直发染色数量</span>${o.outQty} m</div>
+      <div class="info-item"><span>已回货数量</span>${o.backQty} m</div>
+      <div class="info-item"><span>胚布入库情况</span><span class="tag ${o.stockIn?'gray':'orange'}">${o.stockIn ? '已入原料仓后外发' : '未入库 · 采购到货直发'}</span></div>
+      <div class="info-item"><span>加工范围</span>${o.process || '胚布染色'}</div>
+      <div class="info-item"><span>目标颜色 / 色号</span>${o.color} / ${o.colorNo}</div>
+      <div class="info-item"><span>染色单价</span>${money(o.price)} / m</div>
+      <div class="info-item"><span>加工金额</span><strong>${money(o.amount)}</strong></div>
+      <div class="info-item"><span>直发日期</span>${o.sendDate}</div>
+      <div class="info-item"><span>预计回货日期</span>${o.dueDate}</div>
+      <div class="info-item"><span>当前状态</span>${statusTag(o.status)}</div>`;
+
+    const itemRows = o.items.map(it=>`<tr>
+      <td>${it.name}</td><td>${it.spec}</td><td>${it.scope}</td><td>${it.color} / ${it.colorNo}</td>
+      <td>${it.qty} m</td><td>${money(it.price)}</td><td class="money">${money(it.qty*it.price)}</td>
+      <td><span class="tag ${it.stockIn?'gray':'orange'}">${it.stockIn?'已入原料仓':'未入库·采购直发'}</span></td>
+    </tr>`).join('');
+
+    const recordRows = o.records.map(r=>`<tr><td>${r.date}</td><td>${r.type}</td><td>${r.qty}</td><td>${r.handler || '陈志远'}</td><td>${r.remark||'—'}</td></tr>`).join('');
+
+    const warehouseDocs = o.warehouseDocs || [];
+    const whRows = warehouseDocs.length
+      ? warehouseDocs.map(d=>`<tr><td><strong>${d.docNo}</strong></td><td>${d.type}</td><td>${d.warehouse}</td><td>${d.date}</td><td>${d.qty}</td><td><span class="tag ${d.status==='已入库'?'green':d.status==='已直发'?'orange':'blue'}">${d.status}</span></td><td>${d.remark||'—'}</td></tr>`).join('')
+      : `<tr><td colspan="7" style="text-align:center;color:#98a4b5;padding:18px">还没有关联仓库/直发单据，点击上方按钮登记</td></tr>`;
+
+    const financeFlows = o.finance.flows || [];
+    const finRows = financeFlows.length
+      ? financeFlows.map(f=>`<tr><td>${f.flowNo}</td><td>${f.type}</td><td>${f.date}</td><td class="money">${money(f.amount)}</td><td><span class="tag green">${f.status}</span></td><td>${f.remark||'—'}</td></tr>`).join('')
+      : `<tr><td colspan="6" style="text-align:center;color:#98a4b5;padding:18px">财务暂未生成关联的收付款流水</td></tr>`;
+
+    document.getElementById('detailView').innerHTML = `
+      <div class="page-head">
+        <div style="display:flex;align-items:flex-start;gap:12px">
+          <button class="btn" onclick="closeDetail()">← 返回列表</button>
+          <div>
+            <h1 class="page-title" style="font-size:21px;display:flex;align-items:center;gap:8px">胚布染色单 · ${o.id} ${statusTag(o.status)}</h1>
+            <p class="page-desc">${o.partner} · ${o.style} · 来源采购单 ${o.purchaseNo}</p>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;flex-shrink:0">
+          <button class="btn" onclick="showToast('原型演示：打印胚布染色单')">打印</button>
+          <button class="btn primary" onclick="openReceiveModal('${o.id}')">染色回货登记</button>
+        </div>
+      </div>
+
+      <div class="panel" style="padding:16px 18px;margin-bottom:16px;box-shadow:none">
+        <div class="timeline">${steps.map((s,i)=>`<div class="step ${i<currentIndex?'done':''} ${i===currentIndex?'current':''}">${s}</div>`).join('')}</div>
+      </div>
+
+      <div class="note" style="margin-top:0;margin-bottom:16px">
+        <strong>采购直发说明：</strong>${o.stockIn
+          ? '该单胚布已入原料仓后再外发染色，原料仓有胚布入库和出库记录。'
+          : '该单胚布为采购到货后直接发染色厂，<strong>不生成胚布入库单、不进入原料仓库存</strong>；染色完成后只登记「染色回货入库」。采购到货数量与直发数量需保持一致。'}
+      </div>
+
+      <div class="panel" style="padding:18px;margin-bottom:16px;box-shadow:none">
+        <div class="sub-title" style="margin-top:0">基本信息 <small>胚布染色及采购直发信息</small></div>
+        <div class="info-grid" style="margin-bottom:0">${info}</div>
+      </div>
+
+      <div class="sub-title">胚布染色明细 <small>按胚布规格维护加工范围、目标颜色及染色数量</small></div>
+      <div class="panel" style="box-shadow:none;margin-bottom:16px"><div class="table-wrap"><table>
+        <thead><tr><th>胚布品名</th><th>规格</th><th>加工范围</th><th>目标颜色 / 色号</th><th>直发数量</th><th>染色单价</th><th>金额</th><th>胚布入库</th></tr></thead>
+        <tbody>${itemRows}</tbody>
+        <tfoot><tr style="background:#fafcff;font-weight:700"><td colspan="4">合计</td><td>${o.outQty} m</td><td>—</td><td>${money(o.amount)}</td><td>—</td></tr></tfoot>
+      </table></div></div>
+
+      <div class="sub-title">采购到货 / 直发 / 回货记录 <small>${o.records.length} 条记录</small></div>
+      <div class="panel" style="box-shadow:none;margin-bottom:16px"><div class="table-wrap"><table>
+        <thead><tr><th>日期</th><th>业务类型</th><th>数量</th><th>经办人</th><th>备注</th></tr></thead>
+        <tbody>${recordRows}</tbody>
+      </table></div></div>
+
+      <div class="sub-title">仓库 / 直发联动 <small>采购直发不生成胚布入库单；染色回货按实际入库登记</small></div>
+      <div class="panel" style="box-shadow:none;margin-bottom:16px">
+        <div style="padding:10px 12px;border-bottom:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="btn small" onclick="openWarehouseModal('采购到货直发（不入库）')">＋ 采购到货直发</button>
+          <button class="btn small" onclick="openWarehouseModal('染色回货入库')">＋ 染色回货入库</button>
+          <span style="color:#98a4b5;font-size:12px">直发单据仓库记为“不经过仓库（采购直发）”</span>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>仓库单号</th><th>业务类型</th><th>仓库</th><th>日期</th><th>数量 / 明细</th><th>状态</th><th>备注</th></tr></thead>
+          <tbody>${whRows}</tbody>
+        </table></div>
+      </div>
+
+      <div class="sub-title">财务收付款流水 <small>由财务在资金流水模块登记，本页面仅查看</small></div>
+      <div class="panel" style="box-shadow:none;margin-bottom:16px">
+        <div style="padding:10px 12px;border-bottom:1px solid var(--line);color:#98a4b5;font-size:12px">
+          只读展示：委外染色费付款流水，本页面不操作付款和收款。
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>流水号</th><th>业务类型</th><th>日期</th><th>金额</th><th>状态</th><th>备注</th></tr></thead>
+          <tbody>${finRows}</tbody>
+        </table></div>
+      </div>
+
+      <div class="note">
+        联动说明：采购管理选择胚布并指定染色厂直发时，生成胚布染色单，采购到货直接记入直发记录（不增加原料仓胚布库存）；染色完成回货时再生成染色回货入库单并增加原料仓库存。财务收付款流水在本页面只读查看。
+      </div>`;
+
+    document.getElementById('listView').style.display = 'none';
+    document.getElementById('detailView').style.display = 'block';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function closeDetail(){
+    detail = null;
+    document.getElementById('detailView').style.display = 'none';
+    document.getElementById('listView').style.display = 'block';
+    renderAll();
+  }
+
+  // ===== 新增单据 =====
+  function openNewModal(){
+    const isOut = activeTab === 'out';
+    const isDye = activeTab === 'dye';
+    document.getElementById('newModalTitle').textContent = isDye ? '新增胚布染色单' : isOut ? '新增委外加工单' : '新增受托加工单';
+    document.getElementById('newModalSub').textContent = isDye
+      ? '选择采购单，可设置胚布到货直接发染色厂（不经过原料仓入库）'
+      : isOut ? '填写外发加工厂、款式数量、加工范围（按成品明细维护）和交期，保存后可在详情中发料出库' : '填写委托方、客户来料、加工范围和交期，保存后先做来料收货';
+    document.getElementById('newForm').innerHTML = isDye ? `
+      <div class="form-item"><label><em>*</em>染色厂</label><select id="nPartner"><option>绍兴柯桥恒彩染整厂</option><option>无锡恒新纺织品染整有限公司</option><option>常州宏远印染厂</option></select></div>
+      <div class="form-item"><label><em>*</em>胚布供应商</label><input id="nFabricSupplier" placeholder="采购单对应的胚布供应商" value="苏州盛泽纺布厂" /></div>
+      <div class="form-item"><label><em>*</em>来源采购单</label><input id="nPurchaseNo" placeholder="选择采购单" value="CG202612025" /></div>
+      <div class="form-item"><label><em>*</em>胚布品名</label><input id="nStyle" placeholder="如：32S 纯棉汗布" value="32S 纯棉汗布" /></div>
+      <div class="form-item"><label>胚布规格</label><input id="nSpec" placeholder="如：本白 · 160cm" value="本白 · 160cm" /></div>
+      <div class="form-item"><label><em>*</em>直发数量（m）</label><input id="nQty" type="number" min="1" value="3000" /></div>
+      <div class="form-item"><label><em>*</em>染色单价（元/m）</label><input id="nPrice" type="number" min="0" step="0.01" value="2.6" /></div>
+      <div class="form-item"><label>加工范围</label><input id="nProcess" value="胚布染色" readonly /></div>
+      <div class="form-item"><label>目标颜色</label><input id="nColor" value="藏青" /></div>
+      <div class="form-item"><label>色号</label><input id="nColorNo" value="D-2318" /></div>
+      <div class="form-item"><label><em>*</em>胚布是否已入库</label><select id="nStockIn"><option value="no">否 · 采购到货直接发染色厂（不入库）</option><option value="yes">是 · 从原料仓外发</option></select></div>
+      <div class="form-item"><label>直发日期</label><input id="nSendDate" type="date" value="2026-12-23" /></div>
+      <div class="form-item"><label>预计回货日期</label><input id="nDueDate" type="date" value="2026-12-30" /></div>
+      <div class="form-item full"><label>采购到货 / 直发备注</label><textarea id="nRemark" placeholder="如：采购到货 3000m，验收后由供应商直接送至染色厂，不办理原料仓入库"></textarea></div>
+    ` : isOut ? `
+      <div class="form-item"><label><em>*</em>加工厂</label><select id="nPartner"><option>新乡华美绣花厂</option><option>郑州鑫达印花厂</option><option>洛阳恒信水洗厂</option><option>新开外部加工厂…</option></select></div>
+      <div class="form-item"><label><em>*</em>来源订单</label><input id="nOrderNo" placeholder="选择生产订单 / 生产计划" value="SO202612010" /></div>
+      <div class="form-item"><label><em>*</em>加工范围（按成品明细）</label><select id="nProcess"><option>整单外发</option><option>车缝+锁眼+整烫</option><option>纯车缝加工</option><option>印花</option><option>绣花</option><option>水洗</option></select></div>
+      <div class="form-item"><label><em>*</em>款式</label><input id="nStyle" placeholder="款号 / 款式名称" value="CT-2610 女士外套" /></div>
+      <div class="form-item"><label><em>*</em>发出数量</label><input id="nQty" type="number" min="1" value="300" /></div>
+      <div class="form-item"><label><em>*</em>加工单价</label><input id="nPrice" type="number" min="0" step="0.01" value="16" /></div>
+      <div class="form-item"><label>发出日期</label><input id="nSendDate" type="date" value="2026-12-22" /></div>
+      <div class="form-item"><label>预计回货日期</label><input id="nDueDate" type="date" value="2026-12-30" /></div>
+      <div class="form-item full"><label>外发材料 / 半成品说明</label><textarea id="nRemark" placeholder="如：面料 320m、里布 310m、纽扣 900 粒，裁片 300 套"></textarea></div>
+    ` : `
+      <div class="form-item"><label><em>*</em>委托方</label><input id="nPartner" placeholder="客户 / 外部单位名称" value="杭州青禾服饰有限公司" /></div>
+      <div class="form-item"><label>客户单号</label><input id="nClientNo" placeholder="对方委托单号" value="QH-PO-1201" /></div>
+      <div class="form-item"><label><em>*</em>款式 / 产品</label><input id="nStyle" placeholder="款式名称 / 加工产品" value="女装针织开衫" /></div>
+      <div class="form-item"><label><em>*</em>加工范围</label><select id="nProcess"><option>整单加工</option><option>裁剪+车缝+后整</option><option>车缝+锁眼+整烫</option><option>纯车缝加工</option></select></div>
+      <div class="form-item"><label><em>*</em>来料数量</label><input id="nInQty" type="number" min="1" value="300" /></div>
+      <div class="form-item"><label><em>*</em>应交付数量</label><input id="nQty" type="number" min="1" value="300" /></div>
+      <div class="form-item"><label><em>*</em>加工单价</label><input id="nPrice" type="number" min="0" step="0.01" value="12" /></div>
+      <div class="form-item"><label>来料日期</label><input id="nSendDate" type="date" value="2026-12-22" /></div>
+      <div class="form-item"><label>约定交期</label><input id="nDueDate" type="date" value="2026-12-30" /></div>
+      <div class="form-item full"><label>来料明细 / 备注</label><textarea id="nRemark" placeholder="如：客户来料针织面料 320 卷、木扣 900 粒；损耗率 2%"></textarea></div>
+    `;
+    document.getElementById('newModalMask').classList.add('show');
+  }
+  function closeNewModal(){ document.getElementById('newModalMask').classList.remove('show'); }
+  function saveNewOrder(){
+    const isOut = activeTab === 'out';
+    const isDye = activeTab === 'dye';
+    const partner = document.getElementById('nPartner').value.trim();
+    const style = document.getElementById('nStyle').value.trim();
+    const qty = Number(document.getElementById('nQty').value || 0);
+    const price = Number(document.getElementById('nPrice').value || 0);
+    if (!partner || !style || !(qty>0)) { showToast('请填写对方名称、款式和数量'); return; }
+    const date = document.getElementById('nSendDate').value || '2026-12-22';
+    const due = document.getElementById('nDueDate').value || '2026-12-30';
+    const seq = String(rows().length + 1).padStart(3,'0');
+    let newId = '';
+    if (isDye) {
+      newId = `RZ202612${seq}`;
+      const stockIn = document.getElementById('nStockIn').value === 'yes';
+      const color = document.getElementById('nColor').value.trim() || '待定';
+      const colorNo = document.getElementById('nColorNo').value.trim() || '待定';
+      const spec = document.getElementById('nSpec').value.trim() || '—';
+      const fabricSupplier = document.getElementById('nFabricSupplier').value.trim();
+      dyeOrders.unshift({
+        id:newId, partner, fabricSupplier, purchaseNo:document.getElementById('nPurchaseNo').value.trim(),
+        style, spec, process:'胚布染色', color, colorNo, inQty:qty, outQty:qty, backQty:0, price, amount:qty*price,
+        sendDate:date, dueDate:due, status: stockIn ? '染色中' : '待采购到货', stockIn,
+        items:[{ name:style, spec, scope:'胚布染色', color, colorNo, qty, price, stockIn }],
+        records:[{ date, type:'新建胚布染色单', qty, remark: stockIn ? '从原料仓外发染色厂' : '等待采购到货后直发染色厂，不经过原料仓入库' }],
+        warehouseDocs:[], finance:{ paid:0, flows:[] }
+      });
+    } else if (isOut) {
+      newId = `WJ202612${seq}`;
+      outOrders.unshift({ id:newId, partner, orderNo:document.getElementById('nOrderNo').value.trim(), style, process:document.getElementById('nProcess').value, outQty:qty, backQty:0, price, amount:qty*price, sendDate:date, dueDate:due, status:'待回货', items:[{name:style, spec:'按订单明细', scope:document.getElementById('nProcess').value, qty, price}], records:[{date, type:'新建委外单', qty, remark:'待发料出库'}], warehouseDocs:[], finance:{ paid:0, flows:[] } });
+    } else {
+      newId = `ST202612${seq}`;
+      inOrders.unshift({ id:newId, partner, clientNo:document.getElementById('nClientNo').value.trim(), style, process:document.getElementById('nProcess').value, inQty:Number(document.getElementById('nInQty').value||qty), targetQty:qty, deliveryQty:0, price, amount:qty*price, inDate:date, dueDate:due, status:'待加工', items:[{name:'客户来料', spec:'待登记', qty:Number(document.getElementById('nInQty').value||qty), remark:''}], records:[{date, type:'新建受托单', qty, remark:'待来料收货'}], warehouseDocs:[], finance:{ received:0, flows:[] } });
+    }
+    closeNewModal();
+    renderAll();
+    openDetail(newId);
+    showToast(isDye ? '胚布染色单已保存，已进入详情页（原型演示）' : isOut ? '委外加工单已保存，已进入详情页（原型演示）' : '受托加工单已保存，已进入详情页（原型演示）');
+  }
+
+  // ===== 回货 / 交付登记 =====
+  function openReceiveModal(id){
+    const kind = activeTab;
+    const isOut = kind === 'out';
+    const isDye = kind === 'dye';
+    const o = rows().find(x=>x.id===id);
+    if (!o) return;
+    receiveCtx = { kind, isOut, id };
+    document.getElementById('receiveTitle').textContent = isDye ? '染色回货登记' : isOut ? '回货登记' : '成品交付登记';
+    document.getElementById('receiveSub').textContent = `${o.id} · ${o.partner}`;
+    document.getElementById('rQty').value = 50;
+    document.getElementById('rDate').value = '2026-12-22';
+    document.getElementById('rRemark').value = '';
+    document.getElementById('receiveModalMask').classList.add('show');
+  }
+  function closeReceiveModal(){ document.getElementById('receiveModalMask').classList.remove('show'); }
+  function saveReceive(){
+    const qty = Number(document.getElementById('rQty').value||0);
+    if (!(qty>0)) { showToast('请输入本次数量'); return; }
+    const o = rows().find(x=>x.id===receiveCtx.id);
+    const date = document.getElementById('rDate').value || '2026-12-22';
+    const remark = document.getElementById('rRemark').value.trim();
+    if (receiveCtx.kind === 'dye') {
+      o.backQty = Math.min(o.outQty, Number(o.backQty) + qty);
+      o.status = o.backQty >= o.outQty ? '已回货' : '染色中';
+      o.records.unshift({ date, type:'染色回货', qty, remark:remark || '染色回货登记' });
+    } else if (receiveCtx.isOut) {
+      o.backQty = Math.min(o.outQty, Number(o.backQty) + qty);
+      o.status = o.backQty >= o.outQty ? '已回货' : '加工中';
+      o.records.unshift({ date, type:'回货入库', qty, remark:remark || '回货登记' });
+    } else {
+      o.deliveryQty = Math.min(o.targetQty, Number(o.deliveryQty) + qty);
+      o.status = o.deliveryQty >= o.targetQty ? '已交付' : '加工中';
+      o.records.unshift({ date, type:'成品交付', qty, remark:remark || '交付登记' });
+    }
+    closeReceiveModal();
+    if (detail) { openDetail(detail.id); }
+    renderAll();
+    showToast(receiveCtx.kind === 'dye' ? '染色回货已登记（原型演示）' : receiveCtx.isOut ? '回货已登记（原型演示）' : '交付已登记（原型演示）');
+  }
+
+  // ===== 仓库单据联动 =====
+  function openWarehouseModal(type){
+    if (!detail) return;
+    const kind = detail.kind;
+    const isOut = kind === 'out';
+    const isDye = kind === 'dye';
+    const o = rows().find(x=>x.id===detail.id);
+    document.getElementById('whTitle').textContent = isDye ? '胚布染色仓库 / 直发单据登记' : isOut ? '委外仓库单据登记' : '受托仓库单据登记';
+    document.getElementById('whSub').textContent = `${o.id} · ${o.partner}`;
+    const types = isDye
+      ? ['采购到货直发（不入库）','染色回货入库']
+      : isOut ? ['委外发料出库','委外回货入库'] : ['客户来料入库','生产领料出库','成品交付出库'];
+    const sel = document.getElementById('whType');
+    sel.innerHTML = types.map(t=>`<option>${t}</option>`).join('');
+    sel.value = types.includes(type) ? type : types[0];
+    sel.onchange = syncWhWarehouseOptions;
+    syncWhWarehouseOptions();
+    document.getElementById('whDate').value = '2026-12-22';
+    document.getElementById('whQty').value = isDye
+      ? (sel.value.includes('直发') ? '胚布 3000m' : '染色成品 500m')
+      : isOut ? '面料 50m / 纽扣 300 粒' : '客户来料 50m';
+    document.getElementById('whRemark').value = '';
+    document.getElementById('warehouseModalMask').classList.add('show');
+  }
+  function syncWhWarehouseOptions(){
+    const whSel = document.getElementById('whWarehouse');
+    const isDye = detail && detail.kind === 'dye';
+    const type = document.getElementById('whType').value;
+    if (isDye && type.includes('直发')) {
+      whSel.innerHTML = '<option>不经过仓库（采购直发）</option>';
+    } else {
+      whSel.innerHTML = '<option>原料仓</option><option>辅料仓</option><option>半成品仓</option><option>成品仓</option>';
+      whSel.value = isDye ? '原料仓' : (detail && detail.kind === 'out' ? '半成品仓' : '原料仓');
+    }
+  }
+  function closeWarehouseModal(){ document.getElementById('warehouseModalMask').classList.remove('show'); }
+  function saveWarehouseDoc(){
+    if (!detail) return;
+    const kind = detail.kind;
+    const detailId = detail.id;
+    const o = rows().find(x=>x.id===detailId);
+    const type = document.getElementById('whType').value;
+    const qty = document.getElementById('whQty').value.trim();
+    if (!qty) { showToast('请填写数量或明细'); return; }
+    const prefixMap = {'委外发料出库':'CK', '委外回货入库':'RK', '客户来料入库':'RL', '生产领料出库':'LL', '成品交付出库':'CP', '采购到货直发（不入库）':'ZF', '染色回货入库':'RK'};
+    const docNo = (prefixMap[type] || 'WH') + '202612' + String(Math.floor(Math.random()*900)+100);
+    const date = document.getElementById('whDate').value || '2026-12-22';
+    const warehouse = document.getElementById('whWarehouse').value;
+    const remark = document.getElementById('whRemark').value.trim();
+    const status = type.includes('直发') ? '已直发' : type.includes('出库') ? '已出库' : '已入库';
+    const doc = { docNo, type, warehouse, date, qty, remark: remark || `关联${o.id}`, status };
+    o.warehouseDocs = o.warehouseDocs || [];
+    o.warehouseDocs.unshift(doc);
+    o.records = o.records || [];
+    o.records.unshift({ date, type, qty, remark: `${warehouse} · ${docNo}` });
+    if (kind === 'dye' && type.includes('直发')) {
+      o.directShip = true;
+      o.stockIn = false;
+      if (o.status === '待采购到货') o.status = '染色中';
+    }
+    closeWarehouseModal();
+    renderAll();
+    openDetail(detailId);
+    showToast(kind === 'dye' && type.includes('直发')
+      ? '采购到货直发已登记：不生成胚布入库单、不增加原料仓库存（原型演示）'
+      : `${type}已登记，已同步写入关联仓库单据（原型演示）`);
+  }
+
+  // 财务收付款流水仅只读展示，不在本页面操作支付/收款或展示公共账户信息。
+
+  // 遮罩关闭
+  ['newModalMask','receiveModalMask','warehouseModalMask'].forEach(id=>{
+    document.getElementById(id).addEventListener('click', e=>{ if(e.target.id===id) document.getElementById(id).classList.remove('show'); });
+  });
+
+  renderAll();
+</script>
+</body>
+</html>

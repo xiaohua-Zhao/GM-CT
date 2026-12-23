@@ -20,8 +20,8 @@
           <el-option v-for="item in payMethods" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
       </el-form-item>
-      <el-form-item :label="mode === 'receipt' ? '收款账户' : '付款账户'">
-        <el-select v-model="form.accountId" clearable filterable placeholder="选择账户（可选）" style="width:100%">
+      <el-form-item :label="mode === 'receipt' ? '收款账户' : '付款账户'" required>
+        <el-select v-model="form.accountId" filterable placeholder="请选择公共账户" style="width:100%">
           <el-option v-for="bank in banks" :key="bank.id" :label="bankLabel(bank)" :value="bank.id" />
         </el-select>
       </el-form-item>
@@ -45,7 +45,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import http from '../api/http'
-import { getPage } from '../api/crud'
+import { getCompanyAccountOptions } from '../api/companyAccounts'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -92,21 +92,27 @@ watch(() => props.modelValue, async open => {
 
 async function loadBanks() {
   try {
-    const response = await getPage('/sys/banks', { current: 1, size: 100 })
-    banks.value = response.data?.data?.records || []
+    // 账户下拉统一使用启用的公司内部账户，不再混用客户/供应商账户
+    const response = await getCompanyAccountOptions()
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '加载内部账户失败')
+    banks.value = response.data?.data || []
   } catch {
     banks.value = []
   }
 }
 
 function bankLabel(bank) {
-  return (bank.accountName || bank.bankName || '账户') + (bank.accountNo ? ' · ' + String(bank.accountNo).slice(-4) : '')
+  return (bank.accountName || '账户') + (bank.accountNo ? ' · ' + String(bank.accountNo).slice(-4) : '') + (Number(bank.isDefault) === 1 ? '（默认）' : '')
 }
 
 async function save() {
   if (!props.target?.id) return
   if (!(Number(form.amount) > 0)) {
     ElMessage.warning('请输入大于 0 的金额')
+    return
+  }
+  if (!form.accountId) {
+    ElMessage.warning('请选择公共账户')
     return
   }
   saving.value = true

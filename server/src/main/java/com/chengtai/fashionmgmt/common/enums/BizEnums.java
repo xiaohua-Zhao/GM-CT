@@ -1713,7 +1713,8 @@ public final class BizEnums {
         RECEIPT(3, "收款"),
         PAYMENT(4, "付款"),
         EXPENSE(5, "费用支出"),
-        OTHER_INCOME(6, "其他收入");
+        OTHER_INCOME(6, "其他收入"),
+        TRANSFER(7, "账户调度");
 
         private final int value;
         private final String text;

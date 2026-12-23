@@ -74,6 +74,7 @@ public class ApiPermissionRegistry {
         if (uri.startsWith("/api/fin/receivables")) return "/finance?tab=finance-receivables";
         if (uri.startsWith("/api/fin/payables")) return "/finance?tab=finance-payables";
         if (uri.startsWith("/api/fin/settles")) return "/finance?tab=finance-settles";
+        if (uri.startsWith("/api/fin/company-accounts")) return "/public-accounts";
         if (uri.startsWith("/api/fin/flows")) return "/finance?tab=finance-flows";
         if (uri.startsWith("/api/fin/plans")) return "/finance?tab=finance-plans";
         if (uri.startsWith("/api/fin/invoices")) return "/finance?tab=finance-invoices";

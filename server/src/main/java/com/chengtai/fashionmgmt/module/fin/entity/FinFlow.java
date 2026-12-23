@@ -20,7 +20,10 @@ public class FinFlow extends LogicEntity {
     private Long deptId; // 归属部门
     private String flowNo; // 流水单号
     private String businessKey; // 幂等业务键
-    private Integer flowType; // 流水类型
+    private Integer flowType; // 流水类型 1应收 2应付 3收款 4付款 5费用支出 6其他收入 7账户调度
+    private Integer transferDir; // 调度方向 1调度转入 2调度转出，仅 flow_type=7
+    private String transferPairNo; // 调度对单号，同一次调度的转入/转出流水相同
+    private Long transferId; // 调度单ID 关联 t_fin_account_transfer.transfer_id
     private Integer flowCategory; // 往来类别，按 flowType 区分字典
     private Integer nodeType; // 款项类型，同 FIN_PLAN_NODE 字典：1定金/预付 2进度款/到货款 3尾款 4补款 5质保金 6检查/服务费 7首款 8中间款 9物料费用
     private Integer partnerType; // 往来类型

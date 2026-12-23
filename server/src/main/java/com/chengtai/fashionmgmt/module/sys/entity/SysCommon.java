@@ -1,6 +1,7 @@
 package com.chengtai.fashionmgmt.module.sys.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.chengtai.fashionmgmt.common.BaseEntity;
@@ -25,4 +26,9 @@ public class SysCommon extends BaseEntity {
     private Integer isSystem = 0; // 是否系统内置
     private Integer status = 1; // 状态
     private String remark; // 备注
+
+    @TableField(exist = false)
+    private String pageName; // 使用该字典的页面名称（来自 t_sys_common_page，多个用顿号分隔）
+    @TableField(exist = false)
+    private String pageCode; // 使用该字典的页面编码（来自 t_sys_common_page，多个用顿号分隔）
 }

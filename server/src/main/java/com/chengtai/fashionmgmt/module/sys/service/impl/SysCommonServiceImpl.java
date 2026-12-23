@@ -19,18 +19,21 @@ public class SysCommonServiceImpl extends AbstractBaseService<SysCommonMapper, S
      */
     @Override
     public IPage<SysCommon> page(long current, long size, String keyword, String keywordColumn) {
-        return pageDicts(current, size, keyword, keywordColumn, null, null, null);
+        return pageDicts(current, size, keyword, keywordColumn, null, null, null, null, null);
     }
 
     /** 公共信息分页查询：各筛选项分别做模糊匹配，多个条件同时生效。 */
     @Override
     public IPage<SysCommon> pageDicts(long current, long size, String keyword, String keywordColumn,
-                                      String dictType, String dictCode, String dictName) {
+                                      String dictType, String dictCode, String dictName,
+                                      String pageName, String pageCode) {
         return baseMapper.pageDicts(new Page<>(current, size),
                 StringUtils.hasText(keyword) ? keyword.trim() : null,
                 ColumnNames.check(keywordColumn),
                 StringUtils.hasText(dictType) ? dictType.trim() : null,
                 StringUtils.hasText(dictCode) ? dictCode.trim() : null,
-                StringUtils.hasText(dictName) ? dictName.trim() : null);
+                StringUtils.hasText(dictName) ? dictName.trim() : null,
+                StringUtils.hasText(pageName) ? pageName.trim() : null,
+                StringUtils.hasText(pageCode) ? pageCode.trim() : null);
     }
 }

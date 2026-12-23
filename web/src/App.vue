@@ -71,7 +71,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Collection, Connection, Document, Goods, House, OfficeBuilding, SetUp, Tickets, UserFilled } from '@element-plus/icons-vue'
+import { Collection, Connection, CreditCard, Document, Goods, House, OfficeBuilding, SetUp, Tickets, UserFilled } from '@element-plus/icons-vue'
 import logoIcon from './assets/chengtai-logo-icon.png'
 import { changePassword, getCurrentUser, logout as logoutApi } from './api/auth'
 import { clearAuth, getStoredUser, updateAuthUser } from './utils/auth'
@@ -139,6 +139,7 @@ const allMenuGroups = [
     label: '财务与仓储',
     items: [
       { label: '财务管理', path: '/finance', icon: Tickets },
+      { label: '公共账户', path: '/public-accounts', icon: CreditCard },
       { label: '报账管理', path: '/finance-reimbursements', icon: Tickets },
       { label: '计件工资', path: '/wage', icon: Tickets },
       { label: '仓库管理', path: '/warehouse', icon: Goods },

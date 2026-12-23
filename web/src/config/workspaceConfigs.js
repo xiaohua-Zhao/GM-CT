@@ -459,6 +459,8 @@ const columnOverrides = {
     { prop: 'dictType', label: '字典类型', width: 120 },
     { prop: 'dictCode', label: '字典编码', width: 120 },
     { prop: 'dictName', label: '名称', minWidth: 150 },
+    { prop: 'pageName', label: '页面名称', minWidth: 150 },
+    { prop: 'pageCode', label: '页面编码', minWidth: 150 },
     { prop: 'extValue', label: '扩展值', minWidth: 140 },
     { prop: 'sortNo', label: '排序', width: 75 },
     statusColumn,

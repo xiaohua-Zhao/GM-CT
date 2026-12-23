@@ -97,7 +97,11 @@ export const crudConfigs = [
     ]
   },
   {    key: 'pages', path: '/ct/pages', title: '页面管理', group: '组织权限',
-    api: '/ct/pages', keywordField: 'pageName', description: '操作 t_ct_page，维护页面路由和菜单',
+    api: '/ct/pages', keywordField: 'pageName', hideKeywordSearch: true, description: '操作 t_ct_page，维护页面路由和菜单',
+    filters: [
+      { prop: 'pageName', label: '页面名称', type: 'input', placeholder: '请输入页面名称' },
+      { prop: 'pageCode', label: '页面编码', type: 'input', placeholder: '请输入页面编码' }
+    ],
     columns: [
       { prop: 'pageCode', label: '页面编码', width: 160 }, { prop: 'pageName', label: '页面名称', width: 140 },
       { prop: 'moduleCode', label: '模块', width: 100 }, { prop: 'routePath', label: '路由', width: 180 },
@@ -182,21 +186,25 @@ export const crudConfigs = [
   {    key: 'commons', path: '/sys/commons', title: '公共信息', group: '基础资料',
     api: '/sys/commons', keywordField: 'dictName', hideKeywordSearch: true, description: '操作 t_sys_common，维护颜色、尺码和面料字典',
     reloadOptionsOnMount: true,
+    rowActions: [{ key: 'copyCommon', text: '复制', btn: 'warning' }],
     filters: [
       { prop: 'dictType', label: '字典类型', type: 'input', placeholder: '请输入字典类型' },
       { prop: 'dictCode', label: '字典编码', type: 'input', placeholder: '请输入字典编码' },
-      { prop: 'dictName', label: '字典名称', type: 'input', placeholder: '请输入字典名称' }
+      { prop: 'dictName', label: '字典名称', type: 'input', placeholder: '请输入字典名称' },
+      { prop: 'pageName', label: '页面名称', type: 'input', placeholder: '请输入页面名称' },
+      { prop: 'pageCode', label: '页面编码', type: 'input', placeholder: '请输入页面编码' }
     ],
     columns: [
       { prop: 'dictType', label: '字典类型', width: 120 }, { prop: 'dictCode', label: '字典编码', width: 120 },
-      { prop: 'dictName', label: '字典名称', width: 150 }, { prop: 'extValue', label: '扩展值', width: 150 },
+      { prop: 'dictName', label: '字典名称', width: 150 },
+      { prop: 'pageName', label: '页面名称', minWidth: 150 }, { prop: 'pageCode', label: '页面编码', minWidth: 150 },
+      { prop: 'extValue', label: '扩展值', width: 150 },
       { prop: 'sortNo', label: '排序', width: 80 }, { prop: 'isSystem', label: '系统内置', width: 90, type: 'yesNo' }, ...commonColumns
     ],
     fields: [
       { prop: 'dictType', label: '字典类型', type: 'select', options: 'DICT_TYPES', filterable: true, allowCreate: true, required: true },
       { prop: 'dictCode', label: '字典编码', type: 'input', required: true },
       { prop: 'dictName', label: '字典名称', type: 'input', required: true },
-      { prop: 'parentId', label: '上级字典ID', type: 'number' },
       { prop: 'extValue', label: '扩展值', type: 'input' },
       { prop: 'sortNo', label: '排序', type: 'number', default: 0 },
       { prop: 'isSystem', label: '是否系统内置', type: 'select', options: 'DICT:YES_NO', default: 0 },

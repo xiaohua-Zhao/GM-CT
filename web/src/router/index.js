@@ -15,6 +15,7 @@ import PurchaseReceiptView from '../views/PurchaseReceiptView.vue'
 import QualityView from '../views/QualityView.vue'
 import ShippingView from '../views/ShippingView.vue'
 import ReimbursementView from '../views/ReimbursementView.vue'
+import CompanyAccountsView from '../views/CompanyAccountsView.vue'
 import { crudConfigs } from '../config/crudConfigs'
 import { workspacePathForKey } from '../config/workspaceConfigs'
 import { isAuthenticated } from '../utils/auth'
@@ -54,6 +55,7 @@ const routes = [
   { path: '/misc', name: 'misc', component: WorkspaceView, props: { workspace: 'misc' }, meta: { title: '其他订单管理' } },
   { path: '/finance', name: 'finance', component: WorkspaceView, props: { workspace: 'finance' }, meta: { title: '财务管理' } },
   { path: '/finance-reimbursements', name: 'finance-reimbursements', component: ReimbursementView, meta: { title: '报账管理' } },
+  { path: '/public-accounts', name: 'public-accounts', component: CompanyAccountsView, meta: { title: '公共账户' } },
   { path: '/wage', name: 'wage', component: WorkspaceView, props: { workspace: 'wage' }, meta: { title: '计件工资' } },
   { path: '/warehouse', name: 'warehouse', component: WorkspaceView, props: { workspace: 'warehouse' }, meta: { title: '仓库管理' } },
   { path: '/equipment', name: 'equipment', component: WorkspaceView, props: { workspace: 'equipment' }, meta: { title: '设备管理' } },
@@ -76,6 +78,8 @@ const router = createRouter({
 })
 
 router.beforeEach(to => {
+  // 公共账户已从财务管理页签移至左侧菜单独立页面，兼容旧地址跳转。
+  if (to.path === '/finance' && to.query.tab === 'finance-accounts') return { path: '/public-accounts' }
   const authenticated = isAuthenticated()
   if (to.meta.public) {
     if (to.path === '/login' && authenticated) return '/'

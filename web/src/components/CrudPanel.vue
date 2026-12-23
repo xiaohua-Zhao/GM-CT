@@ -871,6 +871,7 @@ const rowHandlers = {
   start: row => changeTaskStatus(row, 'start'),
   finish: row => changeTaskStatus(row, 'finish'),
   copyStyle: row => copyStyle(row),
+  copyCommon: openCopyCommon,
   planRelations: row => openFinanceRelations(row, 'plan'),
   flowRelations: row => openFinanceRelations(row, 'flow'),
   financeReceipt: row => openFinSettleAction(row, 'receipt'),
@@ -1608,6 +1609,12 @@ function openSourceDetail(row) {
   if (path) router.push(path)
 }
 // 打开编辑弹窗并回填当前记录。
+function openCopyCommon(row) {
+  editingId.value = null
+  resetForm(row)
+  bankRows.value = []
+  dialogVisible.value = true
+}
 function openEdit(row) {
   // 配置了独立编辑页的模块直接跳转，不在列表中打开通用编辑弹框。
   if (props.config.editPath) {

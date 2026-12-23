@@ -77,6 +77,52 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
     private final FinSourceMapper sourceMapper;
     private final FinPlanFlowRelationService planFlowRelationService;
     private final CodeGeneratorService codeGeneratorService;
+    private final FinCompanyAccountService companyAccountService;
+
+    /** 通用新增流水：收支类流水必须选择启用的公司内部账户，禁止手工新增账户调度流水。 */
+    @Override
+    public boolean create(FinFlow entity) {
+        validateFlowWrite(entity, null);
+        return super.create(entity);
+    }
+
+    /** 通用编辑流水：账户调度流水不可编辑，收支类流水必须绑定启用的公司内部账户。 */
+    @Override
+    public boolean update(FinFlow entity) {
+        FinFlow existing = entity == null || entity.getId() == null ? null : mapper.selectById(entity.getId());
+        if (existing != null && BizEnums.FinFlowType.TRANSFER.matches(existing.getFlowType())) {
+            throw new BusinessValidationException("账户调度流水不可编辑或删除");
+        }
+        validateFlowWrite(entity, existing);
+        return super.update(entity);
+    }
+
+    /** 通用删除流水：账户调度流水不可删除。 */
+    @Override
+    public boolean delete(Long id) {
+        FinFlow existing = id == null ? null : mapper.selectById(id);
+        if (existing != null && BizEnums.FinFlowType.TRANSFER.matches(existing.getFlowType())) {
+            throw new BusinessValidationException("账户调度流水不可编辑或删除");
+        }
+        return super.delete(id);
+    }
+
+    /** 校验流水写入时内部账户绑定规则。 */
+    private void validateFlowWrite(FinFlow entity, FinFlow existing) {
+        if (entity == null) return;
+        Integer flowType = entity.getFlowType() != null ? entity.getFlowType()
+                : (existing == null ? null : existing.getFlowType());
+        if (flowType == null) return;
+        if (BizEnums.FinFlowType.TRANSFER.matches(flowType)) {
+            throw new BusinessValidationException("账户调度流水只能通过资金调度生成");
+        }
+        Long accountId = entity.getAccountId();
+        if (accountId == null && existing != null && flowType.equals(existing.getFlowType())) {
+            accountId = existing.getAccountId();
+            entity.setAccountId(accountId);
+        }
+        companyAccountService.validateFlowAccount(flowType, accountId);
+    }
 
     /**
      * 新增应收/应付时选择关联单据：应收查订单、应付查采购单。
@@ -245,6 +291,7 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         if (!BizEnums.FinFlowStatus.AUDITED.matches(target.getStatus())) {
             throw new BusinessValidationException("只有已审核的应收/应付可以登记收付款");
         }
+        companyAccountService.validateFlowAccount(actualType.getCode(), request.getAccountId());
         BigDecimal amount = request.getAmount().setScale(2, RoundingMode.HALF_UP);
         BigDecimal total = taxInclusive(target);
         BigDecimal settled = money(target.getSettledAmount());
@@ -638,6 +685,7 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         if (request.getAmount() == null || request.getAmount().signum() <= 0) {
             throw new BusinessValidationException("金额必须大于0");
         }
+        companyAccountService.validateFlowAccount(flowType, request.getAccountId());
         if (request.getSourceFlowId() != null) {
             if (flowType != BizEnums.FinFlowType.RECEIPT.getCode() && flowType != BizEnums.FinFlowType.PAYMENT.getCode()) {
                 throw new BusinessValidationException("只有收款或付款可以核销应收应付");

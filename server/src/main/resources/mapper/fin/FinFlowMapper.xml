@@ -310,4 +310,92 @@
             <if test="withLedgerFields">, #{flow.description}</if>
         )
     </insert>
+
+    <!-- 公司内部账户流水筛选条件：账户 + 月份 + 收支/调度方向 + 类型 + 状态 + 关键字。 -->
+    <sql id="AccountFlowWhere">
+        f.is_del = 0
+        AND f.account_id = #{accountId}
+        <if test="month != null and month != ''">
+            AND DATE_FORMAT(f.biz_date, '%Y-%m') = #{month}
+        </if>
+        <choose>
+            <when test="direction == 'expense'">AND f.flow_type IN (4, 5)</when>
+            <when test="direction == 'income'">AND f.flow_type IN (3, 6)</when>
+            <when test="direction == 'transfer'">AND f.flow_type = 7</when>
+        </choose>
+        <if test="flowType != null">
+            AND f.flow_type = #{flowType}
+        </if>
+        <if test="status != null">
+            AND f.status = #{status}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (
+                f.flow_no LIKE CONCAT('%', #{keyword}, '%')
+                OR f.partner_name LIKE CONCAT('%', #{keyword}, '%')
+                OR f.source_no LIKE CONCAT('%', #{keyword}, '%')
+                OR f.remark LIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+    </sql>
+
+    <!-- 公司内部账户流水分页，按业务日期倒序、主键倒序。 -->
+    <select id="pageAccountFlows" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
+        SELECT f.fin_flow_id AS id,
+               f.dept_id,
+               f.flow_no,
+               f.business_key,
+               f.flow_type,
+               f.transfer_dir,
+               f.transfer_pair_no,
+               f.transfer_id,
+               f.flow_category,
+               f.partner_type,
+               f.partner_id,
+               f.partner_name,
+               f.source_type,
+               f.source_id,
+               f.source_no,
+               f.biz_date,
+               f.due_date,
+               f.amount,
+               f.tax_rate,
+               f.tax_amount,
+               f.settled_amount,
+               f.settle_status,
+               f.source_flow_id,
+               f.fin_settle_id,
+               f.fin_plan_id,
+               f.account_id,
+               f.pay_method,
+               f.invoice_no,
+               f.operator_id,
+               f.salesman_id,
+               f.salesman_name,
+               f.invoiced_amount,
+               f.credit_days,
+               f.status,
+               f.remark,
+               f.description,
+               f.created_at,
+               f.updated_at,
+               f.created_by,
+               f.is_del
+        FROM ct_gm.t_fin_flow f
+        <where>
+            <include refid="AccountFlowWhere"/>
+        </where>
+        ORDER BY f.biz_date DESC, f.fin_flow_id DESC
+    </select>
+
+    <!-- 公司内部账户流水合计：调度流水单独统计，不计入收入/支出。 -->
+    <select id="sumAccountFlows" resultType="com.chengtai.fashionmgmt.module.fin.dto.FinAccountFlowPage">
+        SELECT COALESCE(SUM(CASE WHEN f.flow_type IN (3, 6) THEN f.amount ELSE 0 END), 0) AS income_total,
+               COALESCE(SUM(CASE WHEN f.flow_type IN (4, 5) THEN f.amount ELSE 0 END), 0) AS expense_total,
+               COALESCE(SUM(CASE WHEN f.flow_type = 7 THEN f.amount ELSE 0 END), 0) AS transfer_total
+        FROM ct_gm.t_fin_flow f
+        <where>
+            <include refid="AccountFlowWhere"/>
+        </where>
+    </select>
 </mapper>

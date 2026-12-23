@@ -32,13 +32,15 @@ public class SysCommonController extends BaseCrudController<SysCommon> {
     @Override
     protected String keywordField() { return "dict_name"; }
 
-    /** 公共信息列表额外支持字典类型、字典编码、字典名称三个独立输入框模糊查询。 */
+    /** 公共信息列表额外支持字典类型、字典编码、字典名称、页面名称、页面编码五个独立输入框模糊查询。 */
     @Override
     protected IPage<SysCommon> pageData(long current, long size, String keyword, Integer stage, Map<String, Object> filters) {
         String dictType = filterValue(filters, "dictType");
         String dictCode = filterValue(filters, "dictCode");
         String dictName = filterValue(filters, "dictName");
-        return service.pageDicts(current, size, keyword, keywordField(), dictType, dictCode, dictName);
+        String pageName = filterValue(filters, "pageName");
+        String pageCode = filterValue(filters, "pageCode");
+        return service.pageDicts(current, size, keyword, keywordField(), dictType, dictCode, dictName, pageName, pageCode);
     }
 
     private String filterValue(Map<String, Object> filters, String key) {
