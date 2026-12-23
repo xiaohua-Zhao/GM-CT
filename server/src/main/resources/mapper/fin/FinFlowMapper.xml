@@ -60,14 +60,29 @@
                actual.created_at, actual.updated_at,
                actual.created_by, actual.is_del
         FROM ct_gm.t_fin_flow actual
-        INNER JOIN ct_gm.t_fin_flow claim ON claim.fin_flow_id = actual.source_flow_id
         WHERE actual.flow_type = #{actualFlowType}
           AND actual.status != 3
           AND actual.is_del = 0
-          AND claim.flow_type = #{claimFlowType}
-          AND claim.source_type = #{sourceType}
-          AND claim.source_id = #{sourceId}
-          AND claim.is_del = 0
+          AND (
+              EXISTS (
+                  SELECT 1 FROM ct_gm.t_fin_flow claim
+                  WHERE claim.fin_flow_id = actual.source_flow_id
+                    AND claim.flow_type = #{claimFlowType}
+                    AND claim.source_type = #{sourceType}
+                    AND claim.source_id = #{sourceId}
+                    AND claim.is_del = 0
+              )
+              OR EXISTS (
+                  SELECT 1 FROM ct_gm.t_fin_flow_allocation rel
+                  INNER JOIN ct_gm.t_fin_flow claim2 ON claim2.fin_flow_id = rel.target_flow_id
+                  WHERE rel.actual_flow_id = actual.fin_flow_id
+                    AND rel.is_del = 0
+                    AND claim2.flow_type = #{claimFlowType}
+                    AND claim2.source_type = #{sourceType}
+                    AND claim2.source_id = #{sourceId}
+                    AND claim2.is_del = 0
+              )
+          )
         ORDER BY actual.biz_date DESC, actual.fin_flow_id DESC
     </select>
 
@@ -253,19 +268,28 @@
         </where>
     </select>
 
-    <!-- 用途：按被核销的应收/应付流水 ID 查询收款/付款核销记录（明细弹窗用）。 -->
+    <!-- 用途：按被核销的应收/应付流水 ID 查询收款/付款核销记录，兼容多单据分摊关联表。 -->
     <select id="listActualFlowsBySourceFlowId" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
         SELECT fin_flow_id AS id, dept_id, flow_no, business_key, flow_type, flow_category,
                partner_type, partner_id, partner_name, source_type, source_id, source_no,
                biz_date, due_date, amount, tax_rate, tax_amount, settled_amount, settle_status,
                source_flow_id, fin_settle_id, fin_plan_id, account_id, pay_method, invoice_no,
                operator_id, salesman_id, salesman_name, invoiced_amount, credit_days,
-               status, remark, created_at, updated_at, created_by, is_del
-        FROM ct_gm.t_fin_flow
-        WHERE source_flow_id = #{sourceFlowId}
-          AND is_del = 0
-          AND status != 3
-        ORDER BY biz_date DESC, fin_flow_id DESC
+               status, remark, description, created_at, updated_at, created_by, is_del
+        FROM ct_gm.t_fin_flow actual
+        WHERE actual.flow_type = #{actualFlowType}
+          AND actual.is_del = 0
+          AND actual.status != 3
+          AND (
+              actual.source_flow_id = #{sourceFlowId}
+              OR EXISTS (
+                  SELECT 1 FROM ct_gm.t_fin_flow_allocation rel
+                  WHERE rel.actual_flow_id = actual.fin_flow_id
+                    AND rel.target_flow_id = #{sourceFlowId}
+                    AND rel.is_del = 0
+              )
+          )
+        ORDER BY actual.biz_date DESC, actual.fin_flow_id DESC
     </select>
 
     <!-- 检查扩展字段是否已迁移，兼容数据库先于代码升级或代码先于数据库升级。 -->

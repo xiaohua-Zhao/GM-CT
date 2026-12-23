@@ -9,7 +9,11 @@ import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.Constants;
 import com.chengtai.fashionmgmt.common.ForbiddenException;
+import com.chengtai.fashionmgmt.common.enums.ApprovalBizTypes;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
+import com.chengtai.fashionmgmt.module.approval.dto.ApprovalReassignRequest;
+import com.chengtai.fashionmgmt.module.approval.entity.SysApprovalReassignLog;
+import com.chengtai.fashionmgmt.module.approval.service.ApprovalRuntimeService;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.auth.security.AuthorizationService;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
@@ -55,6 +59,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -81,8 +86,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
     private static final String ACTION_REIMBURSE = "REIMBURSE";
     private static final String ACTION_UPLOAD = "UPLOAD";
     private static final String ACTION_DELETE = "DELETE";
-    /** 审批流使用类型：报账。 */
-    private static final int FLOW_TYPE_REIMBURSE = 1;
+    private static final String ACTION_REASSIGN = "REASSIGN";
 
     private final FinReimburseMapper mapper;
     private final FinReimburseRelationMapper relationMapper;
@@ -97,6 +101,8 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
     private final CodeGeneratorService codeGeneratorService;
     private final AuthorizationService authorizationService;
     private final FinCompanyAccountService companyAccountService;
+    private final ApprovalRuntimeService approvalRuntime;
+    private final ReimburseApprovalStore approvalStore;
 
     /** 新建报账单初始化数据。 */
     public FinReimburseInitResponse init() {
@@ -114,7 +120,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
     /** 报账单可选审批流：只返回已启动且使用类型为报账的审批流及其节点。 */
     public List<FinReimburseFlowOption> flowOptions() {
         List<SysApprovalFlow> flows = approvalFlowMapper.selectList(new QueryWrapper<SysApprovalFlow>()
-                .eq("flow_type", FLOW_TYPE_REIMBURSE)
+                .eq("biz_type_code", ApprovalBizTypes.REIMBURSE)
                 .eq("status", BizEnums.ApprovalFlowStatus.ENABLED.getCode())
                 .eq("is_del", 0)
                 .orderByAsc("flow_id"));
@@ -181,10 +187,24 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         existing.setReason(request.getReason().trim());
         existing.setRemark(request.getRemark());
         mapper.updateById(existing);
+        // 已驳回单据编辑保存后回到初始状态，并清空旧驳回痕迹，避免列表继续展示上次驳回原因
+        boolean wasRejected = BizEnums.ReimburseStatus.REJECTED.matches(existing.getStatus());
+        LambdaUpdateWrapper<FinReimburse> clearReject = new LambdaUpdateWrapper<>();
+        clearReject.eq(FinReimburse::getId, id)
+                .set(FinReimburse::getRejectReason, null)
+                .set(FinReimburse::getRejectBy, null)
+                .set(FinReimburse::getRejectTime, null)
+                .set(FinReimburse::getRejectStage, null);
+        if (wasRejected) {
+            clearReject.set(FinReimburse::getStatus, BizEnums.ReimburseStatus.INITIAL.getCode());
+            existing.setStatus(BizEnums.ReimburseStatus.INITIAL.getCode());
+        }
+        mapper.update(null, clearReject);
         saveRelations(id, request.getRelations());
-        writeLog(id, ACTION_EDIT, existing.getStatus(), existing.getStatus(), ctx, ROLE_APPLICANT,
-                "编辑报账单，审批流：" + flow.getFlowName());
-        log.info("[REIMBURSE][UPDATE][OUT] id={} status={} flow={}", id, existing.getStatus(), flow.getFlowName());
+        writeLog(id, ACTION_EDIT, wasRejected ? BizEnums.ReimburseStatus.REJECTED.getCode() : existing.getStatus(),
+                existing.getStatus(), ctx, ROLE_APPLICANT,
+                (wasRejected ? "编辑已驳回报账单（修改后待重新提交），审批流：" : "编辑报账单，审批流：") + flow.getFlowName());
+        log.info("[REIMBURSE][UPDATE][OUT] id={} status={} flow={} wasRejected={}", id, existing.getStatus(), flow.getFlowName(), wasRejected);
         return detail(id);
     }
 
@@ -369,13 +389,63 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         }
     }
 
-    private void fillListData(FinReimburse row, CurrentUser ctx) {
-        List<FinReimburseRelation> relations = listRelations(row.getId());
-        row.setRelations(relations);
-        row.setRelationSummary(relations.stream().map(FinReimburseRelation::getRelatedNo)
-                .filter(StringUtils::hasText).collect(Collectors.joining("、")));
-        row.setAttachCount(attachMapper.countByBiz(Constants.BizType.REIMBURSE, row.getId()));
-        fillFlags(row, ctx);
+    /** 列表批量回填关联单据、附件数与待审批节点，避免逐行查询造成 N+1。 */
+    private void fillListDataBatch(List<FinReimburse> rows, CurrentUser ctx) {
+        if (rows == null || rows.isEmpty()) return;
+        List<Long> ids = rows.stream().map(FinReimburse::getId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, List<FinReimburseRelation>> relationMap = relationMapper.selectList(
+                        new LambdaQueryWrapper<FinReimburseRelation>()
+                                .in(FinReimburseRelation::getReimburseId, ids)
+                                .orderByAsc(FinReimburseRelation::getId))
+                .stream().collect(Collectors.groupingBy(FinReimburseRelation::getReimburseId));
+        Map<Long, Integer> attachCountMap = new HashMap<>();
+        attachMapper.countByBizIds(Constants.BizType.REIMBURSE, ids).forEach(item -> {
+            Long bizId = toLong(mapValue(item, "bizId", "biz_id"));
+            Object cnt = mapValue(item, "cnt", "cnt");
+            if (bizId != null) attachCountMap.put(bizId, cnt == null ? 0 : ((Number) cnt).intValue());
+        });
+        List<Long> pendingIds = rows.stream()
+                .filter(row -> BizEnums.ReimburseStatus.WAIT_APPROVE.matches(row.getStatus()) && row.getFlowId() != null)
+                .map(FinReimburse::getId).filter(Objects::nonNull).distinct().toList();
+        Map<String, FinReimburseApproval> pendingMap = new HashMap<>();
+        if (!pendingIds.isEmpty()) {
+            approvalMapper.selectList(new QueryWrapper<FinReimburseApproval>()
+                            .in("reimburse_id", pendingIds)
+                            .eq("status", BizEnums.ApprovalNodeStatus.PENDING.getCode())
+                            .eq("is_del", 0))
+                    .forEach(node -> pendingMap.put(node.getReimburseId() + ":" + node.getSeqNo(), node));
+        }
+        for (FinReimburse row : rows) {
+            List<FinReimburseRelation> relations = relationMap.getOrDefault(row.getId(), new ArrayList<>());
+            row.setRelations(relations);
+            row.setRelationSummary(relations.stream().map(FinReimburseRelation::getRelatedNo)
+                    .filter(StringUtils::hasText).collect(Collectors.joining("、")));
+            row.setAttachCount(attachCountMap.getOrDefault(row.getId(), 0));
+            FinReimburseApproval pending = BizEnums.ReimburseStatus.WAIT_APPROVE.matches(row.getStatus())
+                    && row.getFlowId() != null ? pendingMap.get(row.getId() + ":" + row.getCurrentSeq()) : null;
+            fillFlags(row, ctx, pending);
+        }
+    }
+
+    /** 兼容 Map 查询结果在不同驱动下返回的列名大小写/下划线形式。 */
+    private Object mapValue(Map<String, Object> map, String camelKey, String snakeKey) {
+        if (map == null) return null;
+        Object value = map.get(camelKey);
+        if (value != null) return value;
+        value = map.get(snakeKey);
+        if (value != null) return value;
+        for (Map.Entry<String, Object> entry : map.entrySet()) {
+            if (entry.getKey() != null && (entry.getKey().equalsIgnoreCase(camelKey)
+                    || entry.getKey().equalsIgnoreCase(snakeKey))) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    private Long toLong(Object value) {
+        if (value == null) return null;
+        return value instanceof Number number ? number.longValue() : Long.parseLong(value.toString());
     }
 
     private void fillDetailData(FinReimburse row, CurrentUser ctx) {
@@ -386,6 +456,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         row.setLogs(logMapper.selectList(new QueryWrapper<FinReimburseLog>()
                 .eq("reimburse_id", row.getId()).orderByAsc("acted_at", "log_id")));
         row.setApprovals(listApprovals(row.getId()));
+        row.setReassignLogs(approvalRuntime.listReassignLogs(ApprovalBizTypes.REIMBURSE, row.getId()));
         row.setAttachCount(row.getAttachments().size());
         fillFlags(row, ctx);
         fillPaymentFlowNo(row);
@@ -410,6 +481,12 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
     }
 
     private void fillFlags(FinReimburse row, CurrentUser ctx) {
+        FinReimburseApproval pending = BizEnums.ReimburseStatus.WAIT_APPROVE.matches(row.getStatus())
+                && row.getFlowId() != null ? pendingApproval(row.getId(), row.getCurrentSeq()) : null;
+        fillFlags(row, ctx, pending);
+    }
+
+    private void fillFlags(FinReimburse row, CurrentUser ctx, FinReimburseApproval pending) {
         boolean owner = Objects.equals(row.getApplicantId(), ctx.userId());
         boolean editable = owner && (BizEnums.ReimburseStatus.INITIAL.matches(row.getStatus())
                 || BizEnums.ReimburseStatus.REJECTED.matches(row.getStatus()));
@@ -421,7 +498,6 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         boolean approver = false;
         if (BizEnums.ReimburseStatus.WAIT_APPROVE.matches(row.getStatus())) {
             if (row.getFlowId() != null) {
-                FinReimburseApproval pending = pendingApproval(row.getId(), row.getCurrentSeq());
                 if (pending != null) {
                     boolean staffNode = Objects.equals(pending.getAssignType(), BizEnums.ApprovalAssignMode.STAFF.getCode());
                     row.setCurrentApproverId(staffNode ? pending.getStaffId() : null);
@@ -438,6 +514,8 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         row.setCanApprove(approver);
         row.setCanReject(approver);
         row.setCanReimburse(BizEnums.ReimburseStatus.APPROVED.matches(row.getStatus()) && ctx.financeManager());
+        row.setCanReassign(ctx.allData() && BizEnums.ReimburseStatus.WAIT_APPROVE.matches(row.getStatus())
+                && row.getFlowId() != null);
         row.setCanViewAttachments(true);
     }
 
@@ -449,29 +527,17 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
 
     /** 按顺序查询报账单的审批节点记录。 */
     private List<FinReimburseApproval> listApprovals(Long reimburseId) {
-        return approvalMapper.selectList(new QueryWrapper<FinReimburseApproval>()
-                .eq("reimburse_id", reimburseId).eq("is_del", 0)
-                .orderByAsc("seq_no", "approval_id"));
+        return approvalRuntime.listNodes(approvalStore, reimburseId);
     }
 
     /** 查询当前待审批节点记录。 */
     private FinReimburseApproval pendingApproval(Long reimburseId, Integer seqNo) {
-        if (reimburseId == null || seqNo == null) return null;
-        return approvalMapper.selectOne(new QueryWrapper<FinReimburseApproval>()
-                .eq("reimburse_id", reimburseId)
-                .eq("seq_no", seqNo)
-                .eq("status", BizEnums.ApprovalNodeStatus.PENDING.getCode())
-                .eq("is_del", 0)
-                .last("LIMIT 1"));
+        return approvalRuntime.pending(approvalStore, reimburseId, seqNo);
     }
 
     /** 判断当前用户是否为某审批节点的可审批人：按人员匹配本人，按角色匹配有效角色；管理员/老板不兜底，避免越权审批。 */
     private boolean isApprover(FinReimburseApproval node, CurrentUser ctx) {
-        if (node == null) return false;
-        if (Objects.equals(node.getAssignType(), BizEnums.ApprovalAssignMode.STAFF.getCode())) {
-            return Objects.equals(node.getStaffId(), ctx.userId());
-        }
-        return node.getRoleId() != null && ctx.roleIds().contains(node.getRoleId());
+        return approvalRuntime.isApprover(node, ctx.userId(), ctx.roleIds());
     }
 
     private boolean visibleTo(FinReimburse row, CurrentUser ctx) {
@@ -523,7 +589,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         if (flowId == null) throw new BusinessValidationException("请选择审批流");
         SysApprovalFlow flow = approvalFlowMapper.selectById(flowId);
         if (flow == null) throw new BusinessValidationException("审批流不存在或已删除");
-        if (!Objects.equals(flow.getFlowType(), FLOW_TYPE_REIMBURSE)) {
+        if (!ApprovalBizTypes.matches(flow.getBizTypeCode(), flow.getFlowType(), ApprovalBizTypes.REIMBURSE)) {
             throw new BusinessValidationException("报账单只能选择使用类型为“报账”的审批流");
         }
         if (!BizEnums.ApprovalFlowStatus.ENABLED.matches(flow.getStatus())) {
@@ -553,16 +619,8 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
 
     /** 校验当前用户是否为当前节点审批人，并返回待审批节点记录。 */
     private FinReimburseApproval requirePendingApproval(FinReimburse row, CurrentUser ctx) {
-        FinReimburseApproval current = pendingApproval(row.getId(), row.getCurrentSeq());
-        if (current == null) throw new BusinessValidationException("当前审批节点不存在或已审批完成，请刷新后重试");
-        if (!isApprover(current, ctx)) {
-            String who = Objects.equals(current.getAssignType(), BizEnums.ApprovalAssignMode.STAFF.getCode())
-                    ? current.getStaffName()
-                    : current.getRoleName() + "（角色）";
-            if (!StringUtils.hasText(who) || "（角色）".equals(who)) who = current.getNodeName();
-            throw new ForbiddenException("当前审核人为" + who + "您不可以审核！");
-        }
-        return current;
+        return approvalRuntime.requirePending(approvalStore, row.getId(), row.getCurrentSeq(),
+                ctx.userId(), ctx.roleIds());
     }
 
     private void updateExpected(Long id, int expectedStatus, LambdaUpdateWrapper<FinReimburse> update) {
@@ -640,7 +698,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         List<Long> roleIds = new ArrayList<>(ctx.roleIds());
         IPage<FinReimburse> result = mapper.pageReimbursements(new Page<>(normalized.getCurrent(), normalized.getSize()),
                 normalized, ctx.userId(), ctx.financeManager(), ctx.allData(), roleIds);
-        result.getRecords().forEach(row -> fillListData(row, ctx));
+        fillListDataBatch(result.getRecords(), ctx);
         fillPaymentFlowNoBatch(result.getRecords());
         log.info("[REIMBURSE][PAGE][OUT] userId={} total={} records={}", ctx.userId(), result.getTotal(), result.getRecords().size());
         return result;
@@ -689,23 +747,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         if (nodes.isEmpty()) throw new BusinessValidationException("审批流未配置审批节点，请先配置");
 
         // 重新递交时按当前审批流重新生成节点记录，旧记录逻辑删除保留追溯。
-        approvalMapper.delete(new QueryWrapper<FinReimburseApproval>().eq("reimburse_id", id));
-        for (SysApprovalFlowNode node : nodes) {
-            FinReimburseApproval record = new FinReimburseApproval();
-            record.setReimburseId(id);
-            record.setFlowId(flow.getId());
-            record.setNodeId(node.getId());
-            record.setSeqNo(node.getSeqNo());
-            record.setNodeName(node.getNodeName());
-            record.setAssignType(node.getAssignType());
-            record.setRoleId(node.getRoleId());
-            record.setRoleName(node.getRoleName());
-            record.setStaffId(node.getStaffId());
-            record.setStaffName(node.getStaffName());
-            record.setStatus(BizEnums.ApprovalNodeStatus.PENDING.getCode());
-            record.setCreatedBy(ctx.userId());
-            approvalMapper.insert(record);
-        }
+        approvalRuntime.createSnapshots(approvalStore, id, flow, nodes, ctx.userId());
         SysApprovalFlowNode first = nodes.get(0);
         int from = existing.getStatus();
         LambdaUpdateWrapper<FinReimburse> update = new LambdaUpdateWrapper<>();
@@ -741,24 +783,8 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         }
         FinReimburseApproval current = requirePendingApproval(existing, ctx);
         String now = nowText();
-        LambdaUpdateWrapper<FinReimburseApproval> nodeUpdate = new LambdaUpdateWrapper<>();
-        nodeUpdate.set(FinReimburseApproval::getStatus, BizEnums.ApprovalNodeStatus.APPROVED.getCode())
-                .set(FinReimburseApproval::getActedBy, ctx.userId())
-                .set(FinReimburseApproval::getActedByName, ctx.userName())
-                .set(FinReimburseApproval::getActedAt, now)
-                .set(FinReimburseApproval::getOpinion, "同意")
-                .eq(FinReimburseApproval::getId, current.getId())
-                .eq(FinReimburseApproval::getStatus, BizEnums.ApprovalNodeStatus.PENDING.getCode())
-                .eq(FinReimburseApproval::getIsDel, 0);
-        if (approvalMapper.update(null, nodeUpdate) != 1) {
-            throw new BusinessValidationException("审批节点状态已变更，请刷新后重试");
-        }
-
-        FinReimburseApproval next = approvalMapper.selectOne(new QueryWrapper<FinReimburseApproval>()
-                .eq("reimburse_id", id).eq("is_del", 0)
-                .eq("status", BizEnums.ApprovalNodeStatus.PENDING.getCode())
-                .gt("seq_no", current.getSeqNo())
-                .orderByAsc("seq_no").last("LIMIT 1"));
+        approvalRuntime.approve(approvalStore, current, ctx.userId(), ctx.userName(), now);
+        FinReimburseApproval next = approvalRuntime.nextPending(approvalStore, id, current.getSeqNo());
         if (next != null) {
             LambdaUpdateWrapper<FinReimburse> update = new LambdaUpdateWrapper<>();
             update.set(FinReimburse::getCurrentSeq, next.getSeqNo())
@@ -798,27 +824,8 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         }
         FinReimburseApproval current = requirePendingApproval(existing, ctx);
         String now = nowText();
-        LambdaUpdateWrapper<FinReimburseApproval> nodeUpdate = new LambdaUpdateWrapper<>();
-        nodeUpdate.set(FinReimburseApproval::getStatus, BizEnums.ApprovalNodeStatus.REJECTED.getCode())
-                .set(FinReimburseApproval::getActedBy, ctx.userId())
-                .set(FinReimburseApproval::getActedByName, ctx.userName())
-                .set(FinReimburseApproval::getActedAt, now)
-                .set(FinReimburseApproval::getOpinion, reason)
-                .eq(FinReimburseApproval::getId, current.getId())
-                .eq(FinReimburseApproval::getStatus, BizEnums.ApprovalNodeStatus.PENDING.getCode())
-                .eq(FinReimburseApproval::getIsDel, 0);
-        if (approvalMapper.update(null, nodeUpdate) != 1) {
-            throw new BusinessValidationException("审批节点状态已变更，请刷新后重试");
-        }
-        // 驳回后关闭后续待审批节点，避免审批进度中后续节点继续显示“待审批”
-        LambdaUpdateWrapper<FinReimburseApproval> terminate = new LambdaUpdateWrapper<>();
-        terminate.set(FinReimburseApproval::getStatus, BizEnums.ApprovalNodeStatus.TERMINATED.getCode())
-                .set(FinReimburseApproval::getOpinion, "前序节点驳回，流程已终止")
-                .eq(FinReimburseApproval::getReimburseId, id)
-                .eq(FinReimburseApproval::getStatus, BizEnums.ApprovalNodeStatus.PENDING.getCode())
-                .eq(FinReimburseApproval::getIsDel, 0)
-                .gt(FinReimburseApproval::getSeqNo, current.getSeqNo());
-        approvalMapper.update(null, terminate);
+        // 当前节点驳回，并关闭后续待审批节点，避免审批进度中后续节点继续显示“待审批”
+        approvalRuntime.reject(approvalStore, id, current, ctx.userId(), ctx.userName(), now, reason);
         LambdaUpdateWrapper<FinReimburse> update = new LambdaUpdateWrapper<>();
         update.set(FinReimburse::getStatus, BizEnums.ReimburseStatus.REJECTED.getCode())
                 .set(FinReimburse::getRejectStage, current.getSeqNo())
@@ -829,6 +836,42 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         writeLog(id, ACTION_REJECT, from, BizEnums.ReimburseStatus.REJECTED.getCode(), ctx, ROLE_APPROVER,
                 "节点【" + current.getNodeName() + "】驳回：" + reason);
         log.info("[REIMBURSE][REJECT][OUT] id={} node={}", id, current.getNodeName());
+        return detail(id);
+    }
+
+    /** 管理员改派当前待审批节点给指定人员：仅调整当前单据在途节点，不改审批流配置。 */
+    @Transactional
+    public FinReimburse reassign(Long id, ApprovalReassignRequest request) {
+        CurrentUser ctx = context();
+        if (!ctx.allData()) throw new ForbiddenException("只有管理员可以改派审批人");
+        if (request == null || request.getStaffId() == null) {
+            throw new BusinessValidationException("请选择改派后的审批人");
+        }
+        String remark = request.getRemark() == null ? null : request.getRemark().trim();
+        if (remark != null && remark.length() > 500) throw new BusinessValidationException("改派原因不能超过500字");
+        FinReimburse existing = requireVisible(id, ctx);
+        if (existing.getFlowId() == null) throw new BusinessValidationException("旧固定流程单据不支持改派");
+        if (!BizEnums.ReimburseStatus.WAIT_APPROVE.matches(existing.getStatus())) {
+            throw new BusinessValidationException("只有审批中的报账单可以改派");
+        }
+        CtStaff staff = staffMapper.selectById(request.getStaffId());
+        if (staff == null || (!Objects.equals(staff.getStatus(), 1) && !Objects.equals(staff.getStatus(), 2))) {
+            throw new BusinessValidationException("改派人员不存在或已停用");
+        }
+        FinReimburseApproval current = approvalRuntime.pending(approvalStore, id, existing.getCurrentSeq());
+        if (current == null) throw new BusinessValidationException("当前审批节点不存在或已审批完成，请刷新后重试");
+        if (Objects.equals(current.getAssignType(), BizEnums.ApprovalAssignMode.STAFF.getCode())
+                && Objects.equals(current.getStaffId(), staff.getId())) {
+            throw new BusinessValidationException("该人员已是当前审批人，无需改派");
+        }
+        String oldApprover = approvalRuntime.approverDisplay(current);
+        approvalRuntime.reassign(approvalStore, id, existing.getCurrentSeq(), staff.getId(), staff.getStaffName(),
+                ctx.userId(), ctx.userName(), remark);
+        writeLog(id, ACTION_REASSIGN, existing.getStatus(), existing.getStatus(), ctx, "ADMIN",
+                "管理员改派当前审批节点【" + current.getNodeName() + "】：" + oldApprover + " → " + staff.getStaffName()
+                        + (StringUtils.hasText(remark) ? "，原因：" + remark : ""));
+        log.info("[REIMBURSE][REASSIGN][OUT] id={} node={} old={} new={} newId={}",
+                id, current.getNodeName(), oldApprover, staff.getStaffName(), staff.getId());
         return detail(id);
     }
 

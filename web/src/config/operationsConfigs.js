@@ -180,11 +180,10 @@ export const operationsConfigs = [
     "keywordField": "flow_no",
     "autoCodeField": "flowNo",
     "codeBizType": "FIN_FLOW",
-    "description": "收钱、付钱、记费用都在这里；收款/付款自动核销对应的应收应付",
+    "description": "收款、付款、费用支出、其他收入统一登记；支持一笔款项核销多张应收应付单据并实时预览账户余额",
+    "hideAdd": true,
     "toolbarActions": [
-      { "key": "quickReceipt", "text": "登记收款", "btn": "success", "plain": true },
-      { "key": "quickPayment", "text": "登记付款", "btn": "primary", "plain": true },
-      { "key": "quickExpense", "text": "登记费用", "btn": "info", "plain": true }
+      { "key": "quickCreate", "text": "新增资金流水", "btn": "primary" }
     ],
     "operationWidth": 240,
     "rowActions": [

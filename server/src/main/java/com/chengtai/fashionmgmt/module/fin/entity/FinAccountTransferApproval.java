@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.chengtai.fashionmgmt.common.LogicEntity;
+import com.chengtai.fashionmgmt.module.approval.entity.ApprovalNodeRecord;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -11,7 +12,7 @@ import lombok.EqualsAndHashCode;
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("ct_gm.t_fin_account_transfer_approval")
-public class FinAccountTransferApproval extends LogicEntity {
+public class FinAccountTransferApproval extends LogicEntity implements ApprovalNodeRecord {
     @TableId(value = "approval_id", type = IdType.AUTO)
     private Long id;
 

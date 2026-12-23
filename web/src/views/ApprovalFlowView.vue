@@ -3,7 +3,7 @@
     <div class="panel-heading">
       <div>
         <h3>审批流配置</h3>
-        <p>配置报账等业务单据的审批节点（按角色或按人员）；刚创建的审批流为初始状态，启动后才能被单据选用。</p>
+        <p>配置报账、公共账户等业务单据的审批节点（整条流按角色/按人员，或节点自定义混合配置）；刚创建的审批流为初始状态，启动后才能被单据选用。</p>
       </div>
       <div class="panel-heading-actions">
         <el-button type="primary" @click="openCreate">新增审批流</el-button>
@@ -31,9 +31,9 @@
           <el-tag effect="plain" type="info">{{ bizTypeLabel(row.flowType) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="配置方式" width="100" align="center">
+      <el-table-column label="配置方式" width="110" align="center">
         <template #default="{ row }">
-          <el-tag effect="plain" :type="row.assignMode === 2 ? 'success' : 'warning'">{{ assignModeLabel(row.assignMode) }}</el-tag>
+          <el-tag effect="plain" :type="Number(row.assignMode) === 2 ? 'success' : (Number(row.assignMode) === 3 ? 'primary' : 'warning')">{{ assignModeLabel(row.assignMode) }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="审批节点" min-width="320">
@@ -136,7 +136,11 @@
             <div v-if="!form.nodes.length" class="node-editor-empty">请添加审批节点，审批时按节点顺序依次流转（第一个节点先审批）。</div>
             <div v-for="(node, index) in form.nodes" :key="node.key" class="node-editor-row">
               <span class="node-order">{{ index + 1 }}</span>
-              <el-select v-if="form.assignMode === 1" v-model="node.roleId" filterable placeholder="请选择角色" class="node-select"
+              <el-select v-if="Number(form.assignMode) === 3" v-model="node.assignType" class="node-type-select" style="width: 104px" @change="onNodeTypeChange(node)">
+                <el-option label="按角色" :value="1" />
+                <el-option label="按人员" :value="2" />
+              </el-select>
+              <el-select v-if="nodeAssignType(node) === 1" v-model="node.roleId" filterable placeholder="请选择角色" class="node-select"
                 @change="value => onNodeTargetChange(node, value)">
                 <el-option v-for="role in options.roles" :key="role.id" :label="role.roleName + '（' + role.staffs.length + '人）'" :value="role.id" />
               </el-select>
@@ -152,7 +156,7 @@
                 <el-button v-if="node.staffId" link type="primary" @click="clearNodeStaff(node)">清空</el-button>
               </div>
               <el-input v-model="node.nodeName" maxlength="100" class="node-name-input"
-                :placeholder="form.assignMode === 1 ? '节点名称（默认取角色名）' : '节点名称（默认取人员名）'" />
+                :placeholder="nodeAssignType(node) === 1 ? '节点名称（默认取角色名）' : '节点名称（默认取人员名）'" />
               <el-button link type="primary" :disabled="index === 0" @click="moveNode(index, -1)">上移</el-button>
               <el-button link type="primary" :disabled="index === form.nodes.length - 1" @click="moveNode(index, 1)">下移</el-button>
               <el-button link type="danger" @click="removeNode(index)">移除</el-button>
@@ -227,7 +231,21 @@ function bizTypeLabel(value) {
 }
 
 function assignModeLabel(value) {
-  return assignModeOptions.value.find(item => String(item.value) === String(value))?.label || (Number(value) === 2 ? '按人员' : '按角色')
+  return assignModeOptions.value.find(item => String(item.value) === String(value))?.label
+    || ({ 1: '按角色', 2: '按人员', 3: '节点自定义' }[Number(value)] || '按角色')
+}
+
+// 节点实际配置类型：节点自定义模式下取节点自身 assignType，否则统一取审批流配置方式。
+function nodeAssignType(node) {
+  if (Number(form.assignMode) === 3) return Number(node.assignType) === 2 ? 2 : 1
+  return Number(form.assignMode) === 2 ? 2 : 1
+}
+
+// 节点自定义模式下切换节点审批人类型：清空原角色/人员与自动带出的节点名称。
+function onNodeTypeChange(node) {
+  node.roleId = null
+  node.staffId = null
+  node.nodeName = ''
 }
 
 function flowStatusLabel(value) {
@@ -288,7 +306,7 @@ function roleStaffs(roleId) {
 
 const previewNames = computed(() => form.nodes.map(node => {
   if (node.nodeName?.trim()) return node.nodeName.trim()
-  if (form.assignMode === 1) {
+  if (nodeAssignType(node) === 1) {
     return options.roles.find(role => role.id === node.roleId)?.roleName || '未选择角色'
   }
   return options.staffs.find(staff => staff.id === node.staffId)?.staffName || '未选择人员'
@@ -338,7 +356,7 @@ function resetSearch() {
 
 function newNode() {
   nodeKeySeed += 1
-  return { key: nodeKeySeed, nodeName: '', roleId: null, staffId: null }
+  return { key: nodeKeySeed, nodeName: '', assignType: 1, roleId: null, staffId: null }
 }
 
 async function openCreate() {
@@ -356,11 +374,14 @@ function openEdit(row) {
   }
   editingId.value = row.id
   editingUsed.value = Number(row.usedCount) > 0
+  const editMode = Number(row.assignMode) === 3 ? 3 : (Number(row.assignMode) === 2 ? 2 : 1)
+  const defaultType = editMode === 2 ? 2 : 1
   Object.assign(form, {
     flowCode: row.flowCode || '', flowName: row.flowName || '', flowType: row.flowType,
-    assignMode: row.assignMode || 1, remark: row.remark || '',
+    assignMode: editMode, remark: row.remark || '',
     nodes: (row.nodes || []).map(node => ({
       key: (nodeKeySeed += 1), nodeName: node.nodeName || '',
+      assignType: editMode === 3 ? (Number(node.assignType) === 2 ? 2 : 1) : defaultType,
       roleId: node.roleId || null, staffId: node.staffId || null
     }))
   })
@@ -369,9 +390,17 @@ function openEdit(row) {
   formVisible.value = true
 }
 
-// 切换配置方式时清空已选角色/人员，避免两种节点混用。
+// 切换配置方式时的节点处理：切到节点自定义时尽量保留已选目标，切回整条按角色/按人员时清空已选。
 function onModeChange() {
+  if (Number(form.assignMode) === 3) {
+    form.nodes.forEach(node => {
+      node.assignType = node.roleId ? 1 : (node.staffId ? 2 : 1)
+    })
+    return
+  }
+  const type = Number(form.assignMode) === 2 ? 2 : 1
   form.nodes.forEach(node => {
+    node.assignType = type
     node.roleId = null
     node.staffId = null
     node.nodeName = ''
@@ -399,7 +428,7 @@ function moveNode(index, offset) {
 // 选择角色/人员后，如果节点名称未手填，默认带出名称。
 function onNodeTargetChange(node, value) {
   if (node.nodeName?.trim()) return
-  if (form.assignMode === 1) {
+  if (nodeAssignType(node) === 1) {
     node.nodeName = options.roles.find(role => role.id === value)?.roleName || ''
   } else {
     node.nodeName = options.staffs.find(staff => staff.id === value)?.staffName || ''
@@ -413,8 +442,9 @@ function validateForm() {
   if (!form.nodes.length) return '请至少添加一个审批节点'
   for (let i = 0; i < form.nodes.length; i += 1) {
     const node = form.nodes[i]
-    if (form.assignMode === 1 && !node.roleId) return `第 ${i + 1} 个节点请选择角色`
-    if (form.assignMode === 2 && !node.staffId) return `第 ${i + 1} 个节点请选择人员`
+    const type = nodeAssignType(node)
+    if (type === 1 && !node.roleId) return `第 ${i + 1} 个节点请选择角色`
+    if (type === 2 && !node.staffId) return `第 ${i + 1} 个节点请选择人员`
   }
   return ''
 }
@@ -427,11 +457,15 @@ async function saveForm() {
     const payload = {
       flowName: form.flowName.trim(), flowType: form.flowType,
       assignMode: form.assignMode, remark: form.remark,
-      nodes: form.nodes.map(node => ({
-        nodeName: node.nodeName?.trim() || null,
-        roleId: form.assignMode === 1 ? node.roleId : null,
-        staffId: form.assignMode === 2 ? node.staffId : null
-      }))
+      nodes: form.nodes.map(node => {
+        const type = nodeAssignType(node)
+        return {
+          nodeName: node.nodeName?.trim() || null,
+          assignType: type,
+          roleId: type === 1 ? node.roleId : null,
+          staffId: type === 2 ? node.staffId : null
+        }
+      })
     }
     const response = editingId.value
       ? await updateApprovalFlow(editingId.value, payload)

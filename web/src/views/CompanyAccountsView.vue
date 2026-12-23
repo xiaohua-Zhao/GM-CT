@@ -160,12 +160,13 @@
           <el-tag :type="transferStatusTag(row.status)" effect="light">{{ transferStatusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" fixed="right" width="270" align="center">
+      <el-table-column label="操作" fixed="right" width="330" align="center">
         <template #default="{ row }">
           <div class="transfer-actions">
             <el-button link type="primary" @click="openTransferDetail(row)">查看进度</el-button>
             <el-button v-if="canApproveTransfer(row)" link type="success" @click="approveTransfer(row)">通过</el-button>
             <el-button v-if="canApproveTransfer(row)" link type="danger" @click="openTransferReject(row)">驳回</el-button>
+            <el-button v-if="row.canReassign" link type="warning" @click="openTransferReassign(row)">改派</el-button>
             <el-button v-if="row.canResubmit" link type="primary" @click="openTransferDialogForResubmit(row)">重新申请</el-button>
             <el-button v-if="row.canCancel" link type="warning" @click="cancelTransfer(row)">撤回</el-button>
           </div>
@@ -403,6 +404,17 @@
             <el-table-column prop="opinion" label="审批意见" min-width="140" show-overflow-tooltip><template #default="{ row }">{{ row.opinion || '—' }}</template></el-table-column>
           </el-table>
         </template>
+        <template v-if="transferDetail?.reassignLogs?.length">
+          <h4 class="detail-section-title">改派记录</h4>
+          <el-table :data="transferDetail.reassignLogs" border size="small">
+            <el-table-column label="改派时间" width="165"><template #default="{ row }">{{ String(row.createdAt || '').replace('T', ' ').slice(0, 19) }}</template></el-table-column>
+            <el-table-column prop="nodeName" label="节点名称" width="120" show-overflow-tooltip />
+            <el-table-column prop="oldApprover" label="原审批人" width="130" show-overflow-tooltip />
+            <el-table-column prop="newStaffName" label="新审批人" width="100" />
+            <el-table-column prop="operatorName" label="操作人" width="100" />
+            <el-table-column prop="remark" label="改派原因" min-width="160" show-overflow-tooltip />
+          </el-table>
+        </template>
         <div v-if="Number(transferDetail?.status) === 1" class="transfer-done-tip">
           审批已完成，调度流水已生成，调出/调入账户余额已更新，可在账户卡片直接查看最新余额，或点击下方按钮查看对应账户的调度流水。
         </div>
@@ -412,11 +424,42 @@
         <el-button v-if="transferDetail?.inFlowId" type="primary" plain @click="viewTransferAccountFlow(transferDetail.targetAccountId)">查看调入账户流水</el-button>
         <el-button v-if="canApproveTransfer(transferDetail)" type="success" @click="approveTransfer(transferDetail)">通过</el-button>
         <el-button v-if="canApproveTransfer(transferDetail)" type="danger" @click="openTransferReject(transferDetail)">驳回</el-button>
+        <el-button v-if="transferDetail?.canReassign" type="warning" plain @click="openTransferReassign(transferDetail)">改派</el-button>
         <el-button v-if="transferDetail?.canCancel" type="warning" plain @click="cancelTransfer(transferDetail)">撤回申请</el-button>
         <el-button v-if="transferDetail?.canResubmit" type="primary" @click="openTransferDialogForResubmit(transferDetail)">重新申请</el-button>
         <el-button @click="transferDetailVisible = false">关闭</el-button>
       </template>
     </el-dialog>
+
+    <!-- 改派调度申请当前审批人 -->
+    <el-dialog v-model="transferReassignVisible" title="改派审批人" width="540px" destroy-on-close append-to-body>
+      <p class="dialog-sub">改派仅调整当前调度单在途的当前审批节点，不修改审批流配置；改派后由新审批人继续处理。</p>
+      <el-form label-width="90px">
+        <el-form-item label="调度单">
+          {{ transferReassignRow?.transferNo }}（当前节点：{{ transferReassignRow?.currentNodeName || '—' }}，当前审核人：{{ transferReassignRow?.currentApproverName || '—' }}）
+        </el-form-item>
+        <el-form-item label="新审批人" required>
+          <el-input :model-value="transferReassignStaffName" readonly placeholder="点击选择人员" @click="transferReassignPickerVisible = true" />
+        </el-form-item>
+        <el-form-item label="改派原因">
+          <el-input v-model="transferReassignRemark" type="textarea" :rows="2" maxlength="200" show-word-limit placeholder="选填，如：原审批人出差" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="transferReassignVisible = false">取消</el-button>
+        <el-button type="warning" :loading="transferActionLoading" @click="confirmTransferReassign">确认改派</el-button>
+      </template>
+    </el-dialog>
+
+    <LookupPickerDialog
+      v-model="transferReassignPickerVisible"
+      title="选择新审批人"
+      :rows="staffOptions"
+      :columns="staffPickerColumns"
+      :filters="staffPickerFilters"
+      :selected-key="transferReassignStaffId"
+      @confirm="selectTransferReassignStaff"
+    />
 
     <!-- 驳回调度申请 -->
     <el-dialog v-model="transferRejectVisible" title="驳回调度申请" width="520px" destroy-on-close append-to-body>
@@ -454,6 +497,11 @@
           <el-option label="只看支出" value="expense" />
           <el-option label="只看收入" value="income" />
           <el-option label="只看账户调度" value="transfer" />
+        </el-select>
+        <el-select v-model="flowQuery.status" clearable placeholder="全部状态" style="width:130px" @change="searchFlows">
+          <el-option label="待审核" :value="1" />
+          <el-option label="已审核" :value="2" />
+          <el-option label="作废" :value="3" />
         </el-select>
         <el-input
           v-model="flowQuery.keyword"
@@ -522,7 +570,7 @@ import {
   getCompanyAccounts, createCompanyAccount, updateCompanyAccount, deleteCompanyAccount,
   getCompanyAccountFlows, getCompanyAccountManagerOptions, createAccountTransfer, getTransferFlowOptions, getAccountTransfers,
   getAccountTransferDetail, approveAccountTransfer, rejectAccountTransfer,
-  resubmitAccountTransfer, cancelAccountTransfer
+  resubmitAccountTransfer, reassignAccountTransfer, cancelAccountTransfer
 } from '../api/companyAccounts'
 
 const router = useRouter()
@@ -893,6 +941,13 @@ const transferDetail = ref(null)
 const transferRejectVisible = ref(false)
 const transferRejectReason = ref('')
 const transferRejectTarget = ref(null)
+// 改派当前调度单在途审批人（仅管理员可用）
+const transferReassignVisible = ref(false)
+const transferReassignRow = ref(null)
+const transferReassignStaffId = ref(null)
+const transferReassignStaffName = ref('')
+const transferReassignRemark = ref('')
+const transferReassignPickerVisible = ref(false)
 
 function transferStatusLabel(status) {
   return { 0: '审批中', 1: '已完成', 2: '已驳回', 3: '已取消' }[Number(status)] || '—'
@@ -1022,6 +1077,41 @@ async function confirmTransferReject() {
   }
 }
 
+async function openTransferReassign(row) {
+  transferReassignRow.value = row
+  transferReassignStaffId.value = null
+  transferReassignStaffName.value = ''
+  transferReassignRemark.value = ''
+  transferReassignVisible.value = true
+  await loadStaffOptions()
+}
+
+function selectTransferReassignStaff(staff) {
+  if (!staff) return
+  transferReassignStaffId.value = staff.id
+  transferReassignStaffName.value = staff.staffName || ''
+}
+
+async function confirmTransferReassign() {
+  if (!transferReassignStaffId.value) return ElMessage.warning('请选择新审批人')
+  transferActionLoading.value = true
+  try {
+    const response = await reassignAccountTransfer(transferReassignRow.value.id, {
+      staffId: transferReassignStaffId.value,
+      remark: transferReassignRemark.value.trim() || null
+    })
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '改派失败')
+    ElMessage.success('审批人已改派')
+    transferReassignVisible.value = false
+    await refreshAll()
+    if (transferDetailVisible.value) await reloadTransferDetail(transferReassignRow.value.id)
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '改派失败')
+  } finally {
+    transferActionLoading.value = false
+  }
+}
+
 async function cancelTransfer(row) {
   try {
     await ElMessageBox.confirm('确认撤回该调度申请吗？撤回后不再进入审批。', '撤回申请', { type: 'warning' })
@@ -1058,7 +1148,7 @@ const flowAccount = ref(null)
 const flowRows = ref([])
 const flowTotal = ref(0)
 const flowTotals = reactive({ incomeTotal: 0, expenseTotal: 0, transferTotal: 0 })
-const flowQuery = reactive({ month: '', direction: '', keyword: '', current: 1, size: 10 })
+const flowQuery = reactive({ month: '', direction: '', status: '', keyword: '', current: 1, size: 10 })
 const flowAccountSub = computed(() => {
   const acc = flowAccount.value
   if (!acc) return ''
@@ -1069,13 +1159,15 @@ const flowAccountSub = computed(() => {
 })
 const flowScopeText = computed(() => {
   const dirText = { expense: '支出', income: '收入', transfer: '账户调度' }[flowQuery.direction] || '全部类型'
-  return [flowQuery.month ? monthLabel(flowQuery.month) : '全部月份', dirText].join(' · ')
+  const statusText = { 1: '待审核', 2: '已审核', 3: '作废' }[flowQuery.status] || '全部状态'
+  return [flowQuery.month ? monthLabel(flowQuery.month) : '全部月份', dirText, statusText].join(' · ')
 })
 
 function openFlows(acc, month = '', direction = '') {
   flowAccount.value = acc
   flowQuery.month = month || ''
   flowQuery.direction = direction || ''
+  flowQuery.status = ''
   flowQuery.keyword = ''
   flowQuery.current = 1
   flowDialogVisible.value = true
@@ -1090,6 +1182,7 @@ function searchFlows() {
 function resetFlowQuery() {
   flowQuery.month = ''
   flowQuery.direction = ''
+  flowQuery.status = ''
   flowQuery.keyword = ''
   flowQuery.current = 1
   loadFlows()
@@ -1102,6 +1195,7 @@ async function loadFlows() {
     const params = { current: flowQuery.current, size: flowQuery.size }
     if (flowQuery.month) params.month = flowQuery.month
     if (flowQuery.direction) params.direction = flowQuery.direction
+    if (flowQuery.status !== '' && flowQuery.status !== null && flowQuery.status !== undefined) params.status = flowQuery.status
     if (flowQuery.keyword && flowQuery.keyword.trim()) params.keyword = flowQuery.keyword.trim()
     const response = await getCompanyAccountFlows(flowAccount.value.id, params)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '查询账户流水失败')

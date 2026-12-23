@@ -22,6 +22,9 @@ public interface SysAttachMapper extends BaseMapper<SysAttach> {
     /** 统计某业务对象下未删除附件数量。 */
     int countByBiz(@Param("bizType") String bizType, @Param("bizId") Long bizId);
 
+    /** 按业务对象批量统计未删除附件数量，返回 bizId + cnt，用于列表回填避免逐行查询。 */
+    List<java.util.Map<String, Object>> countByBizIds(@Param("bizType") String bizType, @Param("bizIds") List<Long> bizIds);
+
     /** 逻辑删除指定附件，同时校验业务类型与业务主键。 */
     int logicalDelete(@Param("attachId") Long attachId, @Param("bizType") String bizType, @Param("bizId") Long bizId);
 }

@@ -893,9 +893,11 @@ const toolbarHandlers = {
   batchConfirmReports,
   generateWageBillsByOrder: openGenerateBillsByOrder,
   submitWageBillsToFinance: submitSelectedBills,
+  quickCreate: () => openQuickRecord(3),
   quickReceipt: () => openQuickRecord(3),
   quickPayment: () => openQuickRecord(4),
   quickExpense: () => openQuickRecord(5),
+  quickOtherIncome: () => openQuickRecord(6),
   financeReceivableCreate: () => openLedgerCreate(1),
   financePayableCreate: () => openLedgerCreate(2),
   financeBatchInvoice: openBatchInvoice

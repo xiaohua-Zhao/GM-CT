@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
+import com.chengtai.fashionmgmt.common.enums.ApprovalBizTypes;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.auth.security.AuthorizationService;
@@ -14,9 +15,7 @@ import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtRoleMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
-import com.chengtai.fashionmgmt.module.fin.entity.FinAccountTransfer;
-import com.chengtai.fashionmgmt.module.fin.mapper.FinAccountTransferMapper;
-import com.chengtai.fashionmgmt.module.fin.mapper.FinReimburseMapper;
+import com.chengtai.fashionmgmt.module.approval.service.ApprovalBizProvider;
 import com.chengtai.fashionmgmt.module.sys.dto.ApprovalFlowNodeRequest;
 import com.chengtai.fashionmgmt.module.sys.dto.ApprovalFlowOptionResponse;
 import com.chengtai.fashionmgmt.module.sys.dto.ApprovalFlowSaveRequest;
@@ -76,10 +75,10 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
     private final CtRoleMapper roleMapper;
     private final CtStaffMapper staffMapper;
     private final CtDeptMapper deptMapper;
-    private final FinReimburseMapper reimburseMapper;
-    private final FinAccountTransferMapper transferMapper;
     private final SysCommonMapper commonMapper;
     private final AuthorizationService authorizationService;
+    /** 各业务模块的审批流使用统计提供者（报账、公共账户等），避免 sys 反向依赖 fin */
+    private final java.util.List<ApprovalBizProvider> bizProviders;
 
     /** 分页查询审批流主信息，并回填节点、使用次数和操作标记。 */
     public IPage<SysApprovalFlow> pageFlows(long current, long size, String keyword, Integer flowType, Integer status) {
@@ -115,6 +114,7 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
         List<SysApprovalFlowNode> nodes = buildNodes(request);
         SysApprovalFlow entity = new SysApprovalFlow();
         applyMain(entity, request);
+        entity.setBizTypeCode(resolveBizTypeCode(request));
         // 审批流程编码自动生成：业务类型前缀 + 流程名简称 + APPROVAL
         entity.setFlowCode(generateFlowCode(request.getFlowType(), request.getFlowName()));
         entity.setStatus(BizEnums.ApprovalFlowStatus.INITIAL.getCode());
@@ -135,12 +135,17 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
             throw new BusinessValidationException("该审批流存在 " + running + " 张正在审批中的单据，暂不能编辑");
         }
         validateMain(request);
+        String newBizTypeCode = resolveBizTypeCode(request);
         long used = usedCount(id);
-        if (used > 0 && !Objects.equals(existing.getFlowType(), request.getFlowType())) {
+        String oldBizTypeCode = StringUtils.hasText(existing.getBizTypeCode())
+                ? existing.getBizTypeCode() : ApprovalBizTypes.fromFlowType(existing.getFlowType());
+        if (used > 0 && (!Objects.equals(oldBizTypeCode, newBizTypeCode)
+                || !Objects.equals(existing.getFlowType(), request.getFlowType()))) {
             throw new BusinessValidationException("该审批流已被 " + used + " 张单据使用，不能修改使用类型");
         }
         List<SysApprovalFlowNode> nodes = buildNodes(request);
         applyMain(existing, request);
+        existing.setBizTypeCode(newBizTypeCode);
         flowMapper.updateById(existing);
         nodeMapper.delete(new QueryWrapper<SysApprovalFlowNode>().eq("flow_id", id));
         saveNodes(id, nodes);
@@ -247,7 +252,11 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
             option.setDeptId(staff.getDeptId());
             option.setDeptName(deptNames.get(staff.getDeptId()));
             response.getStaffs().add(option);
-            for (CtRole role : authorizationService.effectiveRoles(staff.getId())) {
+        }
+        Map<Long, List<CtRole>> staffRoles = authorizationService.effectiveRolesBatch(
+                staffs.stream().map(CtStaff::getId).toList());
+        for (ApprovalFlowOptionResponse.StaffOption option : response.getStaffs()) {
+            for (CtRole role : staffRoles.getOrDefault(option.getId(), List.of())) {
                 ApprovalFlowOptionResponse.RoleOption roleOption = roleMap.get(role.getId());
                 if (roleOption != null) roleOption.getStaffs().add(option);
             }
@@ -262,20 +271,22 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
                 .orderByAsc("seq_no", "node_id"));
     }
 
-    /** 已被单据引用的总次数（报账单 + 公共账户调度申请，用于删除限制）。 */
+    /** 已被单据引用的总次数（由各业务提供者汇总，用于删除限制）。 */
     public long usedCount(Long flowId) {
-        Long reimburse = reimburseMapper.countByFlow(flowId);
-        Long transfer = transferMapper.selectCount(new QueryWrapper<FinAccountTransfer>().eq("flow_id", flowId));
-        return (reimburse == null ? 0L : reimburse) + (transfer == null ? 0L : transfer);
+        long total = 0L;
+        for (ApprovalBizProvider provider : bizProviders) {
+            total += provider.countUsed(flowId);
+        }
+        return total;
     }
 
-    /** 正在审批中的单据数量（报账单 + 公共账户调度申请，用于编辑限制）。 */
+    /** 正在审批中的单据数量（由各业务提供者汇总，用于编辑限制）。 */
     public long runningCount(Long flowId) {
-        Long reimburse = reimburseMapper.countRunningByFlow(flowId);
-        // 调度单 0=审批中
-        Long transfer = transferMapper.selectCount(new QueryWrapper<FinAccountTransfer>()
-                .eq("flow_id", flowId).eq("status", 0));
-        return (reimburse == null ? 0L : reimburse) + (transfer == null ? 0L : transfer);
+        long total = 0L;
+        for (ApprovalBizProvider provider : bizProviders) {
+            total += provider.countRunning(flowId);
+        }
+        return total;
     }
 
     private void enrich(List<SysApprovalFlow> flows, boolean withNodes) {
@@ -294,16 +305,38 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
         if (!creatorIds.isEmpty()) {
             staffMapper.selectBatchIds(creatorIds).forEach(staff -> creatorNames.put(staff.getId(), staff.getStaffName()));
         }
+        Map<Long, Long> usedMap = new HashMap<>();
+        Map<Long, Long> runningMap = new HashMap<>();
+        if (!flowIds.isEmpty()) {
+            for (ApprovalBizProvider provider : bizProviders) {
+                provider.countUsedByFlowIds(flowIds).forEach((flowId, count) ->
+                        usedMap.merge(flowId, count, Long::sum));
+                provider.countRunningByFlowIds(flowIds).forEach((flowId, count) ->
+                        runningMap.merge(flowId, count, Long::sum));
+            }
+        }
         for (SysApprovalFlow flow : flows) {
             flow.setNodes(nodeMap.getOrDefault(flow.getId(), new ArrayList<>()));
-            long used = usedCount(flow.getId());
-            long running = runningCount(flow.getId());
+            long used = usedMap.getOrDefault(flow.getId(), 0L);
+            long running = runningMap.getOrDefault(flow.getId(), 0L);
             flow.setUsedCount(used);
             flow.setRunningCount(running);
             flow.setCreatorName(creatorNames.get(flow.getCreatedBy()));
             flow.setCanEdit(running == 0);
             flow.setCanDelete(used == 0 && !BizEnums.ApprovalFlowStatus.ENABLED.matches(flow.getStatus()));
         }
+    }
+
+    /** 业务类型编码：优先取请求值并规范化，为空时按使用类型推导。 */
+    private String resolveBizTypeCode(ApprovalFlowSaveRequest request) {
+        if (StringUtils.hasText(request.getBizTypeCode())) {
+            String normalized = ApprovalBizTypes.normalize(request.getBizTypeCode());
+            if (normalized == null) {
+                throw new BusinessValidationException("业务类型编码只能由字母、数字、下划线组成，长度 2~40");
+            }
+            return normalized;
+        }
+        return ApprovalBizTypes.fromFlowType(request.getFlowType());
     }
 
     private void validateMain(ApprovalFlowSaveRequest request) {
@@ -315,8 +348,9 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
 
         if (request.getAssignMode() == null
             || (!Objects.equals(request.getAssignMode(), BizEnums.ApprovalAssignMode.ROLE.getCode())
-            && !Objects.equals(request.getAssignMode(), BizEnums.ApprovalAssignMode.STAFF.getCode()))) {
-            throw new BusinessValidationException("请选择按角色或按人员配置");
+            && !Objects.equals(request.getAssignMode(), BizEnums.ApprovalAssignMode.STAFF.getCode())
+            && !Objects.equals(request.getAssignMode(), BizEnums.ApprovalAssignMode.CUSTOM.getCode()))) {
+            throw new BusinessValidationException("请选择按角色、按人员或节点自定义配置");
         }
         if (request.getRemark() != null && request.getRemark().trim().length() > 500) {
             throw new BusinessValidationException("备注不能超过500个字符");
@@ -424,30 +458,34 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
         return format;
     }
 
+    /** 审批流编码唯一索引覆盖已逻辑删除的记录，因此查重必须包含已删除记录，避免删除后重建同名流触发唯一键冲突。 */
     private boolean codeExists(String code, Long excludeId) {
-        QueryWrapper<SysApprovalFlow> query = new QueryWrapper<SysApprovalFlow>()
-                .eq("flow_code", code).eq("is_del", 0);
-        if (excludeId != null) query.ne("flow_id", excludeId);
-        Long count = flowMapper.selectCount(query);
-        return count != null && count > 0;
+        return flowMapper.countCodeIncludingDeleted(code, excludeId) > 0;
     }
 
-    /** 校验并整理节点列表：配置方式必须与节点类型一致，角色/人员必须有效。 */
+    /** 校验并整理节点列表：节点自定义方式按节点 assignType 判断，否则统一取流程配置方式；角色/人员必须有效。 */
     private List<SysApprovalFlowNode> buildNodes(ApprovalFlowSaveRequest request) {
         List<ApprovalFlowNodeRequest> requests = request.getNodes();
         if (requests == null || requests.isEmpty()) throw new BusinessValidationException("请至少配置一个审批节点");
         if (requests.size() > MAX_NODES) throw new BusinessValidationException("审批节点最多 " + MAX_NODES + " 个");
-        int mode = request.getAssignMode();
-        boolean byRole = Objects.equals(mode, BizEnums.ApprovalAssignMode.ROLE.getCode());
+        int flowMode = request.getAssignMode();
+        boolean customMode = Objects.equals(flowMode, BizEnums.ApprovalAssignMode.CUSTOM.getCode());
         List<SysApprovalFlowNode> nodes = new ArrayList<>();
         for (int i = 0; i < requests.size(); i++) {
             ApprovalFlowNodeRequest item = requests.get(i);
             if (item == null) throw new BusinessValidationException("第 " + (i + 1) + " 个审批节点不能为空");
             SysApprovalFlowNode node = new SysApprovalFlowNode();
             node.setSeqNo(i + 1);
-            node.setAssignType(mode);
+            int assignType = customMode
+                    ? (item.getAssignType() == null ? BizEnums.ApprovalAssignMode.ROLE.getCode() : item.getAssignType())
+                    : flowMode;
+            if (!Objects.equals(assignType, BizEnums.ApprovalAssignMode.ROLE.getCode())
+                    && !Objects.equals(assignType, BizEnums.ApprovalAssignMode.STAFF.getCode())) {
+                throw new BusinessValidationException("第 " + (i + 1) + " 个节点请选择按角色或按人员审批");
+            }
+            node.setAssignType(assignType);
             String name = StringUtils.hasText(item.getNodeName()) ? item.getNodeName().trim() : null;
-            if (byRole) {
+            if (Objects.equals(assignType, BizEnums.ApprovalAssignMode.ROLE.getCode())) {
                 if (item.getRoleId() == null) throw new BusinessValidationException("第 " + (i + 1) + " 个节点请选择角色");
                 CtRole role = roleMapper.selectOne(new QueryWrapper<CtRole>()
                         .eq("role_id", item.getRoleId()).eq("status", 1).eq("is_del", 0).last("LIMIT 1"));
@@ -486,8 +524,10 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
         Map<Long, Long> result = new HashMap<>();
         List<CtStaff> staffs = staffMapper.selectList(new QueryWrapper<CtStaff>()
                 .in("status", 1, 2).eq("is_del", 0));
+        Map<Long, List<CtRole>> staffRoles = authorizationService.effectiveRolesBatch(
+                staffs.stream().map(CtStaff::getId).toList());
         for (CtStaff staff : staffs) {
-            for (CtRole role : authorizationService.effectiveRoles(staff.getId())) {
+            for (CtRole role : staffRoles.getOrDefault(staff.getId(), List.of())) {
                 result.merge(role.getId(), 1L, Long::sum);
             }
         }

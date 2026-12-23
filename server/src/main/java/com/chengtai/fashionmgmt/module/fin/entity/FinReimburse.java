@@ -91,6 +91,14 @@ public class FinReimburse extends LogicEntity {
     @TableField(exist = false)
     private Boolean canReimburse;
 
+    /** 当前用户是否可改派当前审批节点（仅管理员、审批中且绑定审批流的单据） */
+    @TableField(exist = false)
+    private Boolean canReassign;
+
+    /** 改派记录（详情回填） */
+    @TableField(exist = false)
+    private java.util.List<com.chengtai.fashionmgmt.module.approval.entity.SysApprovalReassignLog> reassignLogs = new java.util.ArrayList<>();
+
     @TableField(exist = false)
     private Boolean canViewAttachments;
 

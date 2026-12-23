@@ -181,6 +181,16 @@ public class FinCompanyAccountController {
         return Result.success("调度申请已重新提交，等待审批", result);
     }
 
+    /** 管理员改派调度申请当前审批节点审批人。 */
+    @PostMapping("/transfers/{id}/reassign")
+    public Result<FinAccountTransfer> reassignTransfer(@PathVariable Long id,
+                                                       @RequestBody com.chengtai.fashionmgmt.module.approval.dto.ApprovalReassignRequest request) {
+        log.info("[CONTROLLER][账户调度][REASSIGN][IN] id={} request={}", id, request);
+        FinAccountTransfer result = service.reassignTransfer(id, request);
+        log.info("[CONTROLLER][账户调度][REASSIGN][OUT] id={} status={}", id, result.getStatus());
+        return Result.success("审批人已改派", result);
+    }
+
     /** 申请人撤回审批中的调度申请。 */
     @PostMapping("/transfers/{id}/cancel")
     public Result<FinAccountTransfer> cancelTransfer(@PathVariable Long id) {

@@ -94,6 +94,74 @@ public class AuthorizationService {
                 .stream().filter(role -> BizEnums.EnableStatus.ENABLED.matches(role.getStatus())).toList();
     }
 
+    /**
+     * 批量计算员工有效角色（直接角色 + 沿部门树继承的角色）。
+     * 部门表、人员角色关系、部门角色关系各查一次，避免按员工逐个查询造成 N+1。
+     */
+    public Map<Long, List<CtRole>> effectiveRolesBatch(List<Long> staffIds) {
+        if (staffIds == null || staffIds.isEmpty()) return Collections.emptyMap();
+        List<CtStaff> staffs = staffMapper.selectBatchIds(staffIds).stream()
+                .filter(staff -> Objects.equals(staff.getStatus(), 1) || Objects.equals(staff.getStatus(), 2))
+                .toList();
+        if (staffs.isEmpty()) return Collections.emptyMap();
+        List<Long> ids = staffs.stream().map(CtStaff::getId).toList();
+        Map<Long, Set<Long>> staffRoleIds = new HashMap<>();
+        staffRoleMapper.selectList(new QueryWrapper<CtStaffRole>()
+                        .in("staff_id", ids).eq("status", 1).eq("is_del", 0))
+                .forEach(relation -> staffRoleIds.computeIfAbsent(relation.getStaffId(), key -> new LinkedHashSet<>())
+                        .add(relation.getRoleId()));
+        Map<Long, CtDept> deptMap = new HashMap<>();
+        deptMapper.selectList(new QueryWrapper<CtDept>().eq("is_del", 0))
+                .forEach(dept -> deptMap.put(dept.getId(), dept));
+        Map<Long, Set<Long>> staffDeptChains = new HashMap<>();
+        Set<Long> allDeptIds = new HashSet<>();
+        for (CtStaff staff : staffs) {
+            Set<Long> chain = new LinkedHashSet<>();
+            Long current = staff.getDeptId();
+            int guard = 0;
+            while (current != null && guard++ < 50) {
+                if (!chain.add(current)) break;
+                allDeptIds.add(current);
+                CtDept dept = deptMap.get(current);
+                current = dept == null ? null : dept.getParentId();
+            }
+            staffDeptChains.put(staff.getId(), chain);
+        }
+        Map<Long, Set<Long>> deptRoleIds = new HashMap<>();
+        if (!allDeptIds.isEmpty()) {
+            deptRoleMapper.selectList(new QueryWrapper<CtDeptRole>()
+                            .in("dept_id", allDeptIds).eq("status", 1).eq("is_del", 0))
+                    .forEach(relation -> deptRoleIds.computeIfAbsent(relation.getDeptId(), key -> new HashSet<>())
+                            .add(relation.getRoleId()));
+        }
+        Set<Long> candidateRoleIds = new HashSet<>();
+        staffRoleIds.values().forEach(candidateRoleIds::addAll);
+        deptRoleIds.values().forEach(candidateRoleIds::addAll);
+        if (candidateRoleIds.isEmpty()) return Collections.emptyMap();
+        List<CtRole> allRoles = roleMapper.selectList(new QueryWrapper<CtRole>()
+                        .in("role_id", candidateRoleIds).eq("status", 1).eq("is_del", 0)
+                        .orderByAsc("sort_no"))
+                .stream().filter(role -> BizEnums.EnableStatus.ENABLED.matches(role.getStatus())).toList();
+        Map<Long, CtRole> roleMap = new HashMap<>();
+        allRoles.forEach(role -> roleMap.put(role.getId(), role));
+        Map<Long, List<CtRole>> result = new HashMap<>();
+        for (CtStaff staff : staffs) {
+            Set<Long> roleIds = new LinkedHashSet<>(staffRoleIds.getOrDefault(staff.getId(), Collections.emptySet()));
+            Set<Long> directDeptRoles = deptRoleIds.getOrDefault(staff.getDeptId(), Collections.emptySet());
+            for (Long deptId : staffDeptChains.getOrDefault(staff.getId(), Collections.emptySet())) {
+                for (Long roleId : deptRoleIds.getOrDefault(deptId, Collections.emptySet())) {
+                    CtRole role = roleMap.get(roleId);
+                    if (role == null) continue;
+                    if (Objects.equals(role.getInheritDept(), 1) || directDeptRoles.contains(roleId)) {
+                        roleIds.add(roleId);
+                    }
+                }
+            }
+            result.put(staff.getId(), allRoles.stream().filter(role -> roleIds.contains(role.getId())).toList());
+        }
+        return result;
+    }
+
     /** 查询员工当前有效的页面动作权限集合，例如 /orders:view。 */
     public Set<String> permissions(Long staffId) {
         CtStaff staff = staffMapper.selectById(staffId);

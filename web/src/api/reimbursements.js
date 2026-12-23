@@ -36,6 +36,11 @@ export function rejectReimbursement(id, data) {
   return http.post('/fin/reimbursements/' + id + '/reject', data)
 }
 
+// 管理员改派报账单当前审批节点审批人。
+export function reassignReimbursement(id, data) {
+  return http.post('/fin/reimbursements/' + id + '/reassign', data)
+}
+
 export function confirmReimbursement(id, data) {
   return http.post('/fin/reimbursements/' + id + '/reimburse', data)
 }

@@ -49,7 +49,7 @@
           <el-tag :type="statusTagType(row.status)" effect="light">{{ statusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" fixed="right" width="520" align="center">
+      <el-table-column label="操作" fixed="right" width="560" align="center">
         <template #default="{ row }">
           <div class="reimbursement-actions">
             <el-button link type="primary" @click="openDetail(row)">详情</el-button>
@@ -62,6 +62,7 @@
               {{ row.flowId ? '通过' : (row.status === 20 ? '通过审核' : '通过') }}
             </el-button>
             <el-button v-if="isRowApprover(row)" link type="danger" @click="openReject(row)">驳回</el-button>
+            <el-button v-if="row.canReassign" link type="warning" @click="openReassign(row)">改派</el-button>
             <el-button v-if="row.canReimburse" link type="primary" @click="openReimburse(row)">生成流水</el-button>
             <el-button v-if="row.paymentFlowId && row.paymentFlowNo" link type="primary" @click="openFlowDetail(row)">查看流水</el-button>
             <el-button v-if="row.canViewAttachments" link type="primary" @click="openAttachments(row)">附件</el-button>
@@ -289,6 +290,35 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="reassignVisible" title="改派审批人" width="520px" destroy-on-close>
+      <p class="form-hint">改派仅调整当前单据在途的当前审批节点，不修改审批流配置；改派后由新审批人继续处理。</p>
+      <el-form label-width="90px">
+        <el-form-item label="报账单">
+          {{ reassignRow?.reimburseNo }}（当前节点：{{ reassignRow?.currentNodeName || '—' }}，当前审核人：{{ reassignRow?.currentApproverName || '—' }}）
+        </el-form-item>
+        <el-form-item label="新审批人" required>
+          <el-input :model-value="reassignStaffName" readonly placeholder="点击选择人员" @click="reassignPickerVisible = true" />
+        </el-form-item>
+        <el-form-item label="改派原因">
+          <el-input v-model="reassignRemark" type="textarea" :rows="2" maxlength="200" show-word-limit placeholder="选填，如：原审批人出差" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="reassignVisible = false">取消</el-button>
+        <el-button type="warning" :loading="actionLoading" @click="confirmReassign">确认改派</el-button>
+      </template>
+    </el-dialog>
+
+    <LookupPickerDialog
+      v-model="reassignPickerVisible"
+      title="选择新审批人"
+      :rows="reassignStaffs"
+      :columns="reassignColumns"
+      :filters="reassignFilters"
+      :selected-key="reassignStaffId"
+      @confirm="selectReassignStaff"
+    />
+
     <FinFlowDetailDialog v-model="flowDetailVisible" :target="flowTarget" :fetch-url="flowTarget?.fetchUrl || ''" />
   </section>
 </template>
@@ -298,14 +328,16 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { uploadAttachment } from '../api/system'
 import { getCompanyAccountOptions } from '../api/companyAccounts'
+import { getApprovalFlowOptions } from '../api/approvalFlows'
 import { getStoredUser } from '../utils/auth'
 import { enumOptions, dictOptions } from '../utils/options'
 import FinFlowDetailDialog from '../components/FinFlowDetailDialog.vue'
+import LookupPickerDialog from '../components/LookupPickerDialog.vue'
 import { REIMBURSE_ATTACH_CATEGORIES } from '../constants/business'
 import {
   getReimbursements, getReimbursementInit, getReimbursementDetail, createReimbursement,
   updateReimbursement, deleteReimbursement, submitReimbursement, approveReimbursement,
-  rejectReimbursement, confirmReimbursement, getReimbursementAttachments,
+  rejectReimbursement, reassignReimbursement, confirmReimbursement, getReimbursementAttachments,
   saveReimbursementAttachments, deleteReimbursementAttachment, getReimbursementRelationOptions,
   getReimbursementFlowOptions
 } from '../api/reimbursements'
@@ -349,6 +381,27 @@ const detailLoading = ref(false)
 const rejectVisible = ref(false)
 const rejectRow = ref(null)
 const rejectReason = ref('')
+const reassignVisible = ref(false)
+const reassignRow = ref(null)
+const reassignStaffId = ref(null)
+const reassignStaffName = ref('')
+const reassignRemark = ref('')
+const reassignStaffs = ref([])
+const reassignPickerVisible = ref(false)
+const reassignColumns = [
+  { prop: 'staffCode', label: '工号', width: 110 },
+  { prop: 'staffName', label: '姓名', width: 110 },
+  { prop: 'loginName', label: '登录名', width: 140 },
+  { prop: 'deptName', label: '所属部门', minWidth: 140 }
+]
+const reassignFilters = [
+  {
+    prop: 'keyword',
+    label: '姓名/工号/登录名',
+    placeholder: '输入姓名、工号或登录名模糊查询',
+    accessor: row => [row.staffName, row.staffCode, row.loginName].filter(Boolean).join(' ')
+  }
+]
 const reimburseVisible = ref(false)
 const reimburseRow = ref(null)
 const paymentForm = reactive({ reimbursedAt: '', payMethod: 1, accountId: null, remark: '' })
@@ -430,7 +483,7 @@ function actionLabel(code) {
   return {
     CREATE: '创建', EDIT: '编辑', SUBMIT: '递交审核', SUPERVISOR_APPROVE: '上级审核通过',
     FINANCE_APPROVE: '财务终审通过', APPROVE: '审批通过', REJECT: '驳回', REIMBURSE: '生成付款流水',
-    UPLOAD: '上传附件', DELETE: '删除'
+    UPLOAD: '上传附件', DELETE: '删除', REASSIGN: '改派审批人'
   }[code] || code
 }
 
@@ -612,6 +665,47 @@ async function confirmReject() {
     await load()
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || error.message || '驳回失败')
+  } finally {
+    actionLoading.value = false
+  }
+}
+
+async function openReassign(row) {
+  reassignRow.value = row
+  reassignStaffId.value = null
+  reassignStaffName.value = ''
+  reassignRemark.value = ''
+  reassignVisible.value = true
+  if (reassignStaffs.value.length) return
+  try {
+    const response = await getApprovalFlowOptions()
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '加载人员失败')
+    reassignStaffs.value = response.data.data?.staffs || []
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '加载人员失败')
+  }
+}
+
+function selectReassignStaff(staff) {
+  if (!staff) return
+  reassignStaffId.value = staff.id
+  reassignStaffName.value = staff.staffName || ''
+}
+
+async function confirmReassign() {
+  if (!reassignStaffId.value) return ElMessage.warning('请选择新审批人')
+  actionLoading.value = true
+  try {
+    const response = await reassignReimbursement(reassignRow.value.id, {
+      staffId: reassignStaffId.value,
+      remark: reassignRemark.value.trim() || null
+    })
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '改派失败')
+    ElMessage.success('审批人已改派')
+    reassignVisible.value = false
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '改派失败')
   } finally {
     actionLoading.value = false
   }

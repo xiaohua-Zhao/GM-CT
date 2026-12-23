@@ -28,6 +28,12 @@ public interface FinReimburseMapper extends BaseMapper<FinReimburse> {
     /** 统计某审批流下正在审批中的单据数量（用于编辑限制）。 */
     Long countRunningByFlow(@Param("flowId") Long flowId);
 
+    /** 按审批流批量统计引用单据数量（含已删除单据），返回 flowId + cnt。 */
+    List<java.util.Map<String, Object>> countUsedByFlowIds(@Param("flowIds") List<Long> flowIds);
+
+    /** 按审批流批量统计审批中单据数量，返回 flowId + cnt。 */
+    List<java.util.Map<String, Object>> countRunningByFlowIds(@Param("flowIds") List<Long> flowIds);
+
     /** 关联单据弹框查询。 */
     List<FinReimburseRelationOption> listRelationOptions(@Param("relatedType") Integer relatedType,
                                                          @Param("keyword") String keyword);

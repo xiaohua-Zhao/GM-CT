@@ -23,9 +23,11 @@ public class SysApprovalFlow extends LogicEntity {
     private String flowCode;
     /** 审批流程名称 */
     private String flowName;
-    /** 使用类型，取 DICT:APPROVAL_BIZ_TYPE：1报账 2财务 3订单记录 */
+    /** 使用类型，取 DICT:APPROVAL_BIZ_TYPE：1报账 2财务 3订单记录 4公共账户；仅用于展示与编码前缀 */
     private Integer flowType;
-    /** 配置方式：1按角色 2按人员 */
+    /** 业务类型编码（如 REIMBURSE、PUBLIC_ACCOUNT），业务代码按此字段识别 */
+    private String bizTypeCode;
+    /** 配置方式：1按角色 2按人员 3节点自定义（混合） */
     private Integer assignMode;
     /** 状态：0初始 1已启用 2已停用 */
     private Integer status;

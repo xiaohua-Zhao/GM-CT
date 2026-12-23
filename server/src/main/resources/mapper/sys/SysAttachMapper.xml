@@ -64,6 +64,17 @@
           AND a.biz_id = #{bizId}
     </select>
 
+    <!-- 用途：按业务对象批量统计未删除附件数量，列表回填避免逐行查询。 -->
+    <select id="countByBizIds" resultType="java.util.HashMap">
+        SELECT biz_id AS bizId, COUNT(1) AS cnt
+        FROM ct_gm.t_sys_attach
+        WHERE is_del = 0
+          AND biz_type = #{bizType}
+          AND biz_id IN
+          <foreach collection="bizIds" item="bizId" open="(" separator="," close=")">#{bizId}</foreach>
+        GROUP BY biz_id
+    </select>
+
     <!-- 用途：逻辑删除指定附件（校验业务类型与业务主键，避免误删其他单据的附件）。 -->
     <update id="logicalDelete">
         UPDATE ct_gm.t_sys_attach

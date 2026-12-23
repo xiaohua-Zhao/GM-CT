@@ -70,6 +70,11 @@ export function resubmitAccountTransfer(id, data) {
   return http.post(`/fin/company-accounts/transfers/${id}/resubmit`, data)
 }
 
+// 管理员改派调度申请当前审批节点审批人。
+export function reassignAccountTransfer(id, data) {
+  return http.post(`/fin/company-accounts/transfers/${id}/reassign`, data)
+}
+
 // 申请人撤回审批中的调度申请。
 export function cancelAccountTransfer(id) {
   return http.post(`/fin/company-accounts/transfers/${id}/cancel`)

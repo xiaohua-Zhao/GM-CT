@@ -2033,7 +2033,8 @@ public final class BizEnums {
     /** 审批流节点配置方式。 */
     public enum ApprovalAssignMode implements CodeEnum {
         ROLE(1, "按角色"),
-        STAFF(2, "按人员");
+        STAFF(2, "按人员"),
+        CUSTOM(3, "节点自定义");
 
         private final int value;
         private final String text;

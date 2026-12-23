@@ -68,6 +68,10 @@ public class FinAccountTransfer extends LogicEntity {
     @TableField(exist = false)
     private Boolean canResubmit; // 当前用户是否可重新申请
     @TableField(exist = false)
+    private Boolean canReassign; // 当前用户是否可改派当前审批节点（仅管理员）
+    @TableField(exist = false)
+    private java.util.List<com.chengtai.fashionmgmt.module.approval.entity.SysApprovalReassignLog> reassignLogs = new java.util.ArrayList<>(); // 改派记录（详情回填）
+    @TableField(exist = false)
     private Long currentApproverId; // 当前节点指定人员ID（按人员节点）
     @TableField(exist = false)
     private String currentApproverName; // 当前节点审批人展示名称（人员或角色）

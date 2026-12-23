@@ -155,6 +155,25 @@
         WHERE flow_id = #{flowId} AND status = 20 AND is_del = 0
     </select>
 
+    <!-- 按审批流批量统计引用单据数量（含已删除单据），列表回填避免逐行 count。 -->
+    <select id="countUsedByFlowIds" resultType="java.util.HashMap">
+        SELECT flow_id AS flowId, COUNT(1) AS cnt
+        FROM ct_gm.t_fin_reimburse
+        WHERE flow_id IN
+        <foreach collection="flowIds" item="flowId" open="(" separator="," close=")">#{flowId}</foreach>
+        GROUP BY flow_id
+    </select>
+
+    <!-- 按审批流批量统计审批中单据数量。 -->
+    <select id="countRunningByFlowIds" resultType="java.util.HashMap">
+        SELECT flow_id AS flowId, COUNT(1) AS cnt
+        FROM ct_gm.t_fin_reimburse
+        WHERE flow_id IN
+        <foreach collection="flowIds" item="flowId" open="(" separator="," close=")">#{flowId}</foreach>
+          AND status = 20 AND is_del = 0
+        GROUP BY flow_id
+    </select>
+
     <!-- 保存关联关系前按主键读取真实单据快照，禁止前端伪造单号。 -->
     <select id="findRelationOption" resultType="com.chengtai.fashionmgmt.module.fin.dto.FinReimburseRelationOption">
         <choose>

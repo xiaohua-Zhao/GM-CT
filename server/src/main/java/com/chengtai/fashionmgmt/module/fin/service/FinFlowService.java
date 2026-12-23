@@ -21,11 +21,13 @@ import com.chengtai.fashionmgmt.module.fin.dto.FinSettleActionRequest;
 import com.chengtai.fashionmgmt.module.fin.dto.FinSettleOption;
 import com.chengtai.fashionmgmt.module.fin.dto.FinSourceOption;
 import com.chengtai.fashionmgmt.module.fin.entity.FinFlow;
+import com.chengtai.fashionmgmt.module.fin.entity.FinFlowAllocation;
 import com.chengtai.fashionmgmt.module.fin.entity.FinInvoice;
 import com.chengtai.fashionmgmt.module.fin.entity.FinInvoiceFlow;
 import com.chengtai.fashionmgmt.module.fin.entity.FinPlan;
 import com.chengtai.fashionmgmt.module.fin.entity.FinSettle;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinFlowMapper;
+import com.chengtai.fashionmgmt.module.fin.mapper.FinFlowAllocationMapper;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinInvoiceFlowMapper;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinInvoiceMapper;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinPlanMapper;
@@ -55,8 +57,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /** 资金流水业务服务。 */
 @Slf4j
@@ -64,6 +68,7 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> {
     private final FinFlowMapper mapper;
+    private final FinFlowAllocationMapper allocationMapper;
     private final FinPlanMapper planMapper;
     private final FinSettleMapper settleMapper;
     private final FinInvoiceMapper invoiceMapper;
@@ -305,6 +310,7 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         }
         companyAccountService.validateFlowAccount(actualType.getCode(), request.getAccountId());
         BigDecimal amount = request.getAmount().setScale(2, RoundingMode.HALF_UP);
+        companyAccountService.validateSufficientBalance(actualType.getCode(), request.getAccountId(), amount);
         BigDecimal total = taxInclusive(target);
         BigDecimal settled = money(target.getSettledAmount());
         BigDecimal unfinished = total.subtract(settled).max(BigDecimal.ZERO);
@@ -640,7 +646,13 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         FinFlowDetailResponse response = new FinFlowDetailResponse();
         response.setFlow(flow);
         response.setAccountName(companyAccountService.accountName(flow.getAccountId()));
-        response.setReceipts(mapper.listActualFlowsBySourceFlowId(flowId));
+        response.setReceipts(flow.getFlowType() != null
+                && (flow.getFlowType() == BizEnums.FinFlowType.RECEIVABLE.getCode()
+                || flow.getFlowType() == BizEnums.FinFlowType.PAYABLE.getCode())
+                ? mapper.listActualFlowsBySourceFlowId(flowId,
+                        flow.getFlowType() == BizEnums.FinFlowType.RECEIVABLE.getCode()
+                                ? BizEnums.FinFlowType.RECEIPT.getCode() : BizEnums.FinFlowType.PAYMENT.getCode())
+                : new ArrayList<>());
         // 发票记录：本单直接关联 + 合并开票通过关联表分摊到本单的发票
         List<FinInvoiceFlow> relations = invoiceFlowMapper.selectList(new QueryWrapper<FinInvoiceFlow>()
                 .eq("fin_flow_id", flowId).eq("is_del", 0));
@@ -681,75 +693,226 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
     }
 
     /**
-     * 收付款流水快捷登记：收款/付款/费用/其他收入。
-     * 传了 sourceFlowId 的收款/付款会走核销逻辑，否则作为未关联的独立流水。
+     * 收付款流水统一登记：收款/付款/费用/其他收入。
+     * 收款/付款支持一笔金额同时核销多张应收/应付单据（allocations），未分配部分自动作为预收款/预付款。
+     * 兼容旧调用：只传 sourceFlowId 时按单张单据核销，金额超过未结余额的部分作为预收/预付款。
      */
     @Transactional
     public FinFlow quickRecord(FinQuickRecordRequest request) {
         log.info("[FIN][QUICK][IN] request={}", request);
         if (request == null || request.getFlowType() == null) throw new BusinessValidationException("请选择流水类型");
         int flowType = request.getFlowType();
-        if (flowType != BizEnums.FinFlowType.RECEIPT.getCode()
-                && flowType != BizEnums.FinFlowType.PAYMENT.getCode()
-                && flowType != BizEnums.FinFlowType.EXPENSE.getCode()
+        boolean receipt = flowType == BizEnums.FinFlowType.RECEIPT.getCode();
+        boolean payment = flowType == BizEnums.FinFlowType.PAYMENT.getCode();
+        boolean receiptOrPayment = receipt || payment;
+        if (!receiptOrPayment && flowType != BizEnums.FinFlowType.EXPENSE.getCode()
                 && flowType != BizEnums.FinFlowType.OTHER_INCOME.getCode()) {
-            throw new BusinessValidationException("只能快捷登记收款、付款、费用支出或其他收入");
+            throw new BusinessValidationException("只能登记收款、付款、费用支出或其他收入");
         }
         if (request.getAmount() == null || request.getAmount().signum() <= 0) {
             throw new BusinessValidationException("金额必须大于0");
         }
-        companyAccountService.validateFlowAccount(flowType, request.getAccountId());
-        if (request.getSourceFlowId() != null) {
-            if (flowType != BizEnums.FinFlowType.RECEIPT.getCode() && flowType != BizEnums.FinFlowType.PAYMENT.getCode()) {
-                throw new BusinessValidationException("只有收款或付款可以核销应收应付");
-            }
-            boolean receipt = flowType == BizEnums.FinFlowType.RECEIPT.getCode();
-            FinFlow target = requireLedger(request.getSourceFlowId(),
-                    receipt ? BizEnums.FinFlowType.RECEIVABLE : BizEnums.FinFlowType.PAYABLE,
-                    receipt ? "应收" : "应付");
-            FinSettleActionRequest settle = new FinSettleActionRequest();
-            settle.setAmount(request.getAmount());
-            settle.setBizDate(request.getBizDate());
-            settle.setAccountId(request.getAccountId());
-            settle.setPayMethod(request.getPayMethod());
-            settle.setRemark(request.getRemark());
-            FinFlow flow = recordSettle(target, settle,
-                    receipt ? BizEnums.FinFlowType.RECEIPT : BizEnums.FinFlowType.PAYMENT);
-            log.info("[FIN][QUICK][OUT] flowNo={} flowType={} sourceFlowId={} amount={}",
-                    flow.getFlowNo(), flowType, request.getSourceFlowId(), flow.getAmount());
-            return flow;
-        }
+        BigDecimal amount = request.getAmount().setScale(2, RoundingMode.HALF_UP);
+        if (amount.signum() <= 0) throw new BusinessValidationException("金额必须大于0");
         String bizDate = StringUtils.hasText(request.getBizDate()) ? request.getBizDate().trim() : LocalDate.now().toString();
+        try {
+            LocalDate.parse(bizDate);
+        } catch (Exception e) {
+            throw new BusinessValidationException("业务日期格式应为 yyyy-MM-dd");
+        }
+        companyAccountService.validateFlowAccount(flowType, request.getAccountId());
+        companyAccountService.validateSufficientBalance(flowType, request.getAccountId(), amount);
+
+        // 1. 整理并校验核销分摊明细
+        List<QuickAllocation> allocationPlans = new ArrayList<>();
+        String partnerLabel = receipt ? "应收" : "应付";
+        if (receiptOrPayment) {
+            BizEnums.FinFlowType expectedType = receipt ? BizEnums.FinFlowType.RECEIVABLE : BizEnums.FinFlowType.PAYABLE;
+            Set<Long> seenTargetIds = new HashSet<>();
+            BigDecimal totalAllocated = BigDecimal.ZERO;
+            List<FinQuickRecordRequest.Allocation> requested = request.getAllocations();
+            boolean hasExplicitAllocations = requested != null && !requested.isEmpty();
+            if (hasExplicitAllocations) {
+                for (FinQuickRecordRequest.Allocation item : requested) {
+                    if (item == null || item.getSourceFlowId() == null) {
+                        throw new BusinessValidationException("核销单据不能为空");
+                    }
+                    if (item.getAmount() == null || item.getAmount().signum() <= 0) continue;
+                    BigDecimal allocAmount = item.getAmount().setScale(2, RoundingMode.HALF_UP);
+                    if (!seenTargetIds.add(item.getSourceFlowId())) {
+                        throw new BusinessValidationException("同一张单据不能重复核销");
+                    }
+                    FinFlow target = requireLedger(item.getSourceFlowId(), expectedType, partnerLabel);
+                    validateQuickTarget(target, request, partnerLabel);
+                    BigDecimal unfinished = taxInclusive(target).subtract(money(target.getSettledAmount())).max(BigDecimal.ZERO);
+                    if (allocAmount.compareTo(unfinished) > 0) {
+                        throw new BusinessValidationException("单据 " + target.getFlowNo() + " 本次核销金额不能超过未结余额 " + unfinished.toPlainString());
+                    }
+                    totalAllocated = totalAllocated.add(allocAmount);
+                    allocationPlans.add(new QuickAllocation(target, allocAmount));
+                }
+            } else if (request.getSourceFlowId() != null) {
+                FinFlow target = requireLedger(request.getSourceFlowId(), expectedType, partnerLabel);
+                validateQuickTarget(target, request, partnerLabel);
+                BigDecimal unfinished = taxInclusive(target).subtract(money(target.getSettledAmount())).max(BigDecimal.ZERO);
+                if (unfinished.signum() <= 0) {
+                    throw new BusinessValidationException("单据 " + target.getFlowNo() + " 已结清，不能再核销");
+                }
+                BigDecimal allocAmount = amount.min(unfinished).setScale(2, RoundingMode.HALF_UP);
+                if (allocAmount.signum() > 0) {
+                    totalAllocated = totalAllocated.add(allocAmount);
+                    allocationPlans.add(new QuickAllocation(target, allocAmount));
+                }
+            }
+            if (totalAllocated.compareTo(amount) > 0) {
+                throw new BusinessValidationException("核销金额合计 " + totalAllocated.toPlainString()
+                        + " 不能超过本次" + (receipt ? "收款" : "付款") + "金额 " + amount.toPlainString());
+            }
+        }
+
+        BigDecimal totalAllocated = allocationPlans.stream()
+                .map(QuickAllocation::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        FinFlow firstTarget = allocationPlans.isEmpty() ? null : allocationPlans.get(0).target();
+
+        // 2. 写入收付款流水主记录（一笔收付款只生成一条流水）
         FinFlow flow = new FinFlow();
-        flow.setDeptId(currentDeptId());
+        flow.setDeptId(request.getDeptId() != null ? request.getDeptId() : currentDeptId());
         flow.setFlowNo(codeGeneratorService.generate("FIN_FLOW").getPreviewCode());
-        flow.setBusinessKey("QUICK:" + flowType + ":" + flow.getFlowNo());
+        flow.setBusinessKey((totalAllocated.signum() > 0 && firstTarget != null
+                ? "SETTLE:" + flowType + ":" + firstTarget.getId() + ":"
+                : "QUICK:" + flowType + ":") + flow.getFlowNo());
         flow.setFlowType(flowType);
         flow.setFlowCategory(0);
-        flow.setPartnerType(request.getPartnerType() == null ? 4 : request.getPartnerType());
+        Integer partnerType = request.getPartnerType();
+        if (partnerType == null && firstTarget != null) partnerType = firstTarget.getPartnerType();
+        if (partnerType == null) partnerType = 4;
+        Long partnerId = request.getPartnerId();
+        if (partnerId == null && firstTarget != null) partnerId = firstTarget.getPartnerId();
+        String partnerName = StringUtils.hasText(request.getPartnerName()) ? request.getPartnerName().trim()
+                : (firstTarget == null ? null : firstTarget.getPartnerName());
+        if (!StringUtils.hasText(partnerName)) {
+            partnerName = StringUtils.hasText(request.getCategoryName()) ? request.getCategoryName().trim() : "其他";
+        }
+        flow.setPartnerType(partnerType);
         // t_fin_flow.partner_id 为 NOT NULL，费用等无具体往来对象时用 0 占位
-        flow.setPartnerId(request.getPartnerId() == null ? 0L : request.getPartnerId());
-        flow.setPartnerName(request.getPartnerName());
-        flow.setSourceType(6); // 手工新增
+        flow.setPartnerId(partnerId == null ? 0L : partnerId);
+        flow.setPartnerName(truncate(partnerName, 80));
+        flow.setContactName(truncate(request.getContactName(), 30));
+        flow.setContactPhone(truncate(request.getContactPhone(), 20));
+        if (firstTarget != null) {
+            flow.setSourceType(firstTarget.getSourceType() == null ? 6 : firstTarget.getSourceType());
+            flow.setSourceId(firstTarget.getSourceId());
+            String sourceNo = firstTarget.getSourceNo();
+            if (allocationPlans.size() > 1) {
+                sourceNo = StringUtils.hasText(sourceNo)
+                        ? sourceNo + " 等" + allocationPlans.size() + "张"
+                        : "核销" + allocationPlans.size() + "张";
+            }
+            flow.setSourceNo(truncate(sourceNo, 30));
+            flow.setSourceFlowId(firstTarget.getId());
+            boolean sameSettle = allocationPlans.stream().allMatch(p -> Objects.equals(p.target().getFinSettleId(), firstTarget.getFinSettleId()));
+            if (sameSettle) flow.setFinSettleId(firstTarget.getFinSettleId());
+        } else {
+            flow.setSourceType(6); // 手工新增
+        }
         flow.setBizDate(bizDate);
         flow.setDueDate(bizDate);
-        flow.setAmount(request.getAmount().setScale(2, RoundingMode.HALF_UP));
+        flow.setAmount(amount);
         flow.setTaxRate(BigDecimal.ZERO);
         flow.setTaxAmount(BigDecimal.ZERO);
-        flow.setSettledAmount(BigDecimal.ZERO);
-        flow.setSettleStatus(BizEnums.FinFlowSettleStatus.UNSETTLED.getCode());
+        flow.setSettledAmount(totalAllocated.setScale(2, RoundingMode.HALF_UP));
+        if (totalAllocated.signum() <= 0) {
+            flow.setSettleStatus(BizEnums.FinFlowSettleStatus.UNSETTLED.getCode());
+        } else if (totalAllocated.compareTo(amount) >= 0) {
+            flow.setSettleStatus(BizEnums.FinFlowSettleStatus.SETTLED.getCode());
+        } else {
+            flow.setSettleStatus(BizEnums.FinFlowSettleStatus.PART.getCode());
+        }
         flow.setAccountId(request.getAccountId());
         flow.setPayMethod(request.getPayMethod() == null ? 1 : request.getPayMethod());
+        flow.setInvoiceNo(truncate(request.getInvoiceNo() == null ? null : request.getInvoiceNo().trim(), 40));
         flow.setOperatorId(currentUserId());
         flow.setInvoicedAmount(BigDecimal.ZERO);
         flow.setStatus(BizEnums.FinFlowStatus.AUDITED.getCode());
-        flow.setRemark(truncate(request.getRemark(), 200));
+        String categoryName = StringUtils.hasText(request.getCategoryName()) ? request.getCategoryName().trim() : null;
+        String description = StringUtils.hasText(request.getDescription()) ? request.getDescription().trim() : categoryName;
+        flow.setDescription(truncate(description, 200));
+        String remark = StringUtils.hasText(request.getRemark()) ? request.getRemark().trim() : null;
+        if (receiptOrPayment) {
+            String prepayLabel = receipt ? "预收款" : "预付款";
+            if (totalAllocated.signum() <= 0) {
+                remark = appendRemark(remark, "本次不核销" + partnerLabel + "单据，作为" + prepayLabel + "处理");
+            } else if (totalAllocated.compareTo(amount) < 0) {
+                BigDecimal unallocated = amount.subtract(totalAllocated).setScale(2, RoundingMode.HALF_UP);
+                remark = appendRemark(remark, "未分配金额 " + unallocated.toPlainString() + " 作为" + prepayLabel + "处理");
+            }
+        }
+        flow.setRemark(truncate(remark, 200));
         Integer columns = mapper.countLedgerColumns();
-        mapper.insertLedgerFlow(flow, columns != null && columns >= 11);
+        boolean withLedgerFields = columns != null && columns >= 11;
+        mapper.insertLedgerFlow(flow, withLedgerFields);
         FinFlow saved = mapper.findByBusinessKey(flow.getBusinessKey());
         if (saved == null) saved = flow;
-        log.info("[FIN][QUICK][OUT] flowNo={} flowType={} amount={}", saved.getFlowNo(), flowType, saved.getAmount());
-        return saved.getId() == null ? saved : mapper.selectById(saved.getId());
+        if (saved.getId() == null) throw new BusinessValidationException("登记资金流水失败");
+
+        // 3. 回写各张应收/应付单据核销金额，并记录分摊明细
+        for (QuickAllocation plan : allocationPlans) {
+            applyQuickAllocation(saved.getId(), plan.target(), plan.amount());
+        }
+        log.info("[FIN][QUICK][OUT] flowNo={} flowType={} amount={} settled={} allocationCount={}",
+                saved.getFlowNo(), flowType, amount, totalAllocated, allocationPlans.size());
+        return mapper.selectById(saved.getId());
+    }
+
+    /** 校验被核销单据：已审核、与本次往来对象一致。 */
+    private void validateQuickTarget(FinFlow target, FinQuickRecordRequest request, String label) {
+        if (!BizEnums.FinFlowStatus.AUDITED.matches(target.getStatus())) {
+            throw new BusinessValidationException("只有已审核的" + label + "单据可以核销");
+        }
+        if (request.getPartnerId() != null && target.getPartnerId() != null
+                && !Objects.equals(request.getPartnerId(), target.getPartnerId())) {
+            throw new BusinessValidationException("核销单据与当前往来对象不一致");
+        }
+    }
+
+    /** 记录一张应收/应付单据的核销分摊并回写单据余额、订单定金、结算单已付金额。 */
+    private void applyQuickAllocation(Long actualFlowId, FinFlow target, BigDecimal allocAmount) {
+        FinFlowAllocation relation = new FinFlowAllocation();
+        relation.setActualFlowId(actualFlowId);
+        relation.setTargetFlowId(target.getId());
+        relation.setAmount(allocAmount.setScale(2, RoundingMode.HALF_UP));
+        relation.setIsDel(0);
+        relation.setCreatedBy(currentUserId());
+        allocationMapper.insert(relation);
+
+        BigDecimal total = taxInclusive(target);
+        BigDecimal newSettled = money(target.getSettledAmount()).add(allocAmount).setScale(2, RoundingMode.HALF_UP);
+        target.setSettledAmount(newSettled);
+        target.setSettleStatus(newSettled.compareTo(total) >= 0
+                ? BizEnums.FinFlowSettleStatus.SETTLED.getCode() : BizEnums.FinFlowSettleStatus.PART.getCode());
+        mapper.updateById(target);
+        refreshOrderDeposit(target);
+
+        if (target.getFinSettleId() != null) {
+            FinSettle settle = settleMapper.selectById(target.getFinSettleId());
+            if (settle != null) {
+                BigDecimal paid = money(settle.getPaidAmount()).add(allocAmount);
+                settle.setPaidAmount(paid);
+                settle.setStatus(paid.compareTo(money(settle.getSettleAmount())) >= 0
+                        ? BizEnums.FinSettleStatus.SETTLED.getCode() : BizEnums.FinSettleStatus.PART_PAID.getCode());
+                settleMapper.updateById(settle);
+            }
+        }
+    }
+
+    /** 拼接备注，空备注时直接返回追加内容。 */
+    private String appendRemark(String remark, String extra) {
+        if (!StringUtils.hasText(extra)) return remark;
+        return StringUtils.hasText(remark) ? remark + "；" + extra : extra;
+    }
+
+    /** 快捷登记的核销计划：目标应收/应付单据 + 本次核销金额。 */
+    private record QuickAllocation(FinFlow target, BigDecimal amount) {
     }
 
     /**

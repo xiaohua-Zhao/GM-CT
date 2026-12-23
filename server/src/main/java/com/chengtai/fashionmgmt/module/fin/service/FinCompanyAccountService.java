@@ -7,7 +7,10 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.Constants;
 import com.chengtai.fashionmgmt.common.ForbiddenException;
+import com.chengtai.fashionmgmt.common.enums.ApprovalBizTypes;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
+import com.chengtai.fashionmgmt.module.approval.dto.ApprovalReassignRequest;
+import com.chengtai.fashionmgmt.module.approval.service.ApprovalRuntimeService;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.auth.security.AuthorizationService;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
@@ -26,7 +29,6 @@ import com.chengtai.fashionmgmt.module.fin.dto.FinManagerOption;
 import com.chengtai.fashionmgmt.module.fin.entity.FinAccountTransfer;
 import com.chengtai.fashionmgmt.module.fin.entity.FinAccountTransferApproval;
 import com.chengtai.fashionmgmt.module.fin.entity.FinFlow;
-import com.chengtai.fashionmgmt.module.fin.mapper.FinAccountTransferApprovalMapper;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinAccountTransferMapper;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinFlowMapper;
 import com.chengtai.fashionmgmt.module.sys.entity.SysApprovalFlow;
@@ -68,8 +70,6 @@ public class FinCompanyAccountService {
     private static final int FORM_VIRTUAL = 2;
     private static final int TYPE_BANK = 1;
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    /** 审批流使用类型：公共账户（取 DICT:APPROVAL_BIZ_TYPE，调度申请可选择该类审批流）。 */
-    private static final int FLOW_TYPE_PUBLIC_ACCOUNT = 4;
     private static final int TRANSFER_PENDING = 0;
     private static final int TRANSFER_DONE = 1;
     private static final int TRANSFER_REJECTED = 2;
@@ -78,13 +78,14 @@ public class FinCompanyAccountService {
     private final SysBankMapper bankMapper;
     private final FinFlowMapper flowMapper;
     private final FinAccountTransferMapper transferMapper;
-    private final FinAccountTransferApprovalMapper transferApprovalMapper;
     private final SysApprovalFlowMapper approvalFlowMapper;
     private final SysApprovalFlowNodeMapper approvalFlowNodeMapper;
     private final CtStaffMapper staffMapper;
     private final CtDeptMapper deptMapper;
     private final CodeGeneratorService codeGeneratorService;
     private final AuthorizationService authorizationService;
+    private final ApprovalRuntimeService approvalRuntime;
+    private final TransferApprovalStore transferApprovalStore;
 
     /** 查询公司内部账户列表（含实时余额、管理人员、当月/上月收支统计）。 */
     public List<FinCompanyAccountStat> list() {
@@ -285,7 +286,7 @@ public class FinCompanyAccountService {
     /** 公共账户调度可选审批流：仅返回已启用、使用类型为公共账户且有节点的审批流。 */
     public List<FinApprovalFlowOption> transferFlowOptions() {
         List<SysApprovalFlow> flows = approvalFlowMapper.selectList(new QueryWrapper<SysApprovalFlow>()
-                .eq("flow_type", FLOW_TYPE_PUBLIC_ACCOUNT)
+                .eq("biz_type_code", ApprovalBizTypes.PUBLIC_ACCOUNT)
                 .eq("status", BizEnums.ApprovalFlowStatus.ENABLED.getCode())
                 .eq("is_del", 0)
                 .orderByAsc("flow_id"));
@@ -333,7 +334,7 @@ public class FinCompanyAccountService {
         transfer.setIsDel(0);
         transfer.setCreatedBy(ctx.userId());
         transferMapper.insert(transfer);
-        saveTransferApprovals(transfer.getId(), draft.flow().getId(), draft.nodes(), ctx.userId());
+        approvalRuntime.createSnapshots(transferApprovalStore, transfer.getId(), draft.flow(), draft.nodes(), ctx.userId());
         log.info("[ACCOUNT_TRANSFER][CREATE][OUT] transferId={} transferNo={} flowId={} flowName={} nodes={} status=PENDING",
                 transfer.getId(), transferNo, draft.flow().getId(), draft.flow().getFlowName(), draft.nodes().size());
         return detailTransfer(transfer.getId());
@@ -375,6 +376,7 @@ public class FinCompanyAccountService {
         FinAccountTransfer transfer = requireTransfer(id);
         enrichTransfers(List.of(transfer), ctx);
         transfer.setApprovals(listTransferApprovals(id));
+        transfer.setReassignLogs(approvalRuntime.listReassignLogs(ApprovalBizTypes.PUBLIC_ACCOUNT, id));
         return transfer;
     }
 
@@ -393,23 +395,8 @@ public class FinCompanyAccountService {
         }
         FinAccountTransferApproval current = requirePendingApproval(existing, ctx);
         String now = nowText();
-        LambdaUpdateWrapper<FinAccountTransferApproval> nodeUpdate = new LambdaUpdateWrapper<>();
-        nodeUpdate.set(FinAccountTransferApproval::getStatus, BizEnums.ApprovalNodeStatus.APPROVED.getCode())
-                .set(FinAccountTransferApproval::getActedBy, ctx.userId())
-                .set(FinAccountTransferApproval::getActedByName, ctx.userName())
-                .set(FinAccountTransferApproval::getActedAt, now)
-                .set(FinAccountTransferApproval::getOpinion, "同意")
-                .eq(FinAccountTransferApproval::getId, current.getId())
-                .eq(FinAccountTransferApproval::getStatus, BizEnums.ApprovalNodeStatus.PENDING.getCode())
-                .eq(FinAccountTransferApproval::getIsDel, 0);
-        if (transferApprovalMapper.update(null, nodeUpdate) != 1) {
-            throw new BusinessValidationException("审批节点状态已变更，请刷新后重试");
-        }
-        FinAccountTransferApproval next = transferApprovalMapper.selectOne(new QueryWrapper<FinAccountTransferApproval>()
-                .eq("transfer_id", id).eq("is_del", 0)
-                .eq("status", BizEnums.ApprovalNodeStatus.PENDING.getCode())
-                .gt("seq_no", current.getSeqNo())
-                .orderByAsc("seq_no").last("LIMIT 1"));
+        approvalRuntime.approve(transferApprovalStore, current, ctx.userId(), ctx.userName(), now);
+        FinAccountTransferApproval next = approvalRuntime.nextPending(transferApprovalStore, id, current.getSeqNo());
         if (next != null) {
             LambdaUpdateWrapper<FinAccountTransfer> update = new LambdaUpdateWrapper<>();
             update.set(FinAccountTransfer::getCurrentSeq, next.getSeqNo())
@@ -440,27 +427,8 @@ public class FinCompanyAccountService {
         }
         FinAccountTransferApproval current = requirePendingApproval(existing, ctx);
         String now = nowText();
-        LambdaUpdateWrapper<FinAccountTransferApproval> nodeUpdate = new LambdaUpdateWrapper<>();
-        nodeUpdate.set(FinAccountTransferApproval::getStatus, BizEnums.ApprovalNodeStatus.REJECTED.getCode())
-                .set(FinAccountTransferApproval::getActedBy, ctx.userId())
-                .set(FinAccountTransferApproval::getActedByName, ctx.userName())
-                .set(FinAccountTransferApproval::getActedAt, now)
-                .set(FinAccountTransferApproval::getOpinion, reason)
-                .eq(FinAccountTransferApproval::getId, current.getId())
-                .eq(FinAccountTransferApproval::getStatus, BizEnums.ApprovalNodeStatus.PENDING.getCode())
-                .eq(FinAccountTransferApproval::getIsDel, 0);
-        if (transferApprovalMapper.update(null, nodeUpdate) != 1) {
-            throw new BusinessValidationException("审批节点状态已变更，请刷新后重试");
-        }
-        // 驳回后关闭后续待审批节点，避免审批进度中后续节点继续显示“待审批”
-        LambdaUpdateWrapper<FinAccountTransferApproval> terminate = new LambdaUpdateWrapper<>();
-        terminate.set(FinAccountTransferApproval::getStatus, BizEnums.ApprovalNodeStatus.TERMINATED.getCode())
-                .set(FinAccountTransferApproval::getOpinion, "前序节点驳回，流程已终止")
-                .eq(FinAccountTransferApproval::getTransferId, id)
-                .eq(FinAccountTransferApproval::getStatus, BizEnums.ApprovalNodeStatus.PENDING.getCode())
-                .eq(FinAccountTransferApproval::getIsDel, 0)
-                .gt(FinAccountTransferApproval::getSeqNo, current.getSeqNo());
-        transferApprovalMapper.update(null, terminate);
+        // 当前节点驳回并关闭后续待审批节点，避免审批进度中后续节点继续显示“待审批”
+        approvalRuntime.reject(transferApprovalStore, id, current, ctx.userId(), ctx.userName(), now, reason);
         LambdaUpdateWrapper<FinAccountTransfer> update = new LambdaUpdateWrapper<>();
         update.set(FinAccountTransfer::getStatus, TRANSFER_REJECTED)
                 .set(FinAccountTransfer::getRejectReason, reason)
@@ -468,6 +436,39 @@ public class FinCompanyAccountService {
                 .set(FinAccountTransfer::getRejectTime, now);
         updateTransferExpected(id, TRANSFER_PENDING, update);
         log.info("[ACCOUNT_TRANSFER][REJECT][OUT] id={} node={} reason={}", id, current.getNodeName(), reason);
+        return detailTransfer(id);
+    }
+
+    /** 管理员改派当前待审批节点给指定人员：仅调整当前调度单在途节点，不改审批流配置。 */
+    @Transactional
+    public FinAccountTransfer reassignTransfer(Long id, ApprovalReassignRequest request) {
+        log.info("[ACCOUNT_TRANSFER][REASSIGN][IN] id={} request={}", id, request);
+        CurrentUser ctx = context();
+        if (!ctx.allData()) throw new ForbiddenException("只有管理员可以改派审批人");
+        if (request == null || request.getStaffId() == null) {
+            throw new BusinessValidationException("请选择改派后的审批人");
+        }
+        String remark = request.getRemark() == null ? null : request.getRemark().trim();
+        if (remark != null && remark.length() > 500) throw new BusinessValidationException("改派原因不能超过500字");
+        FinAccountTransfer existing = requireTransfer(id);
+        if (!Objects.equals(existing.getStatus(), TRANSFER_PENDING) || existing.getFlowId() == null) {
+            throw new BusinessValidationException("只有审批中的调度申请可以改派");
+        }
+        CtStaff staff = staffMapper.selectById(request.getStaffId());
+        if (staff == null || (!Objects.equals(staff.getStatus(), 1) && !Objects.equals(staff.getStatus(), 2))) {
+            throw new BusinessValidationException("改派人员不存在或已停用");
+        }
+        FinAccountTransferApproval current = approvalRuntime.pending(transferApprovalStore, id, existing.getCurrentSeq());
+        if (current == null) throw new BusinessValidationException("当前审批节点不存在或已审批完成，请刷新后重试");
+        if (Objects.equals(current.getAssignType(), BizEnums.ApprovalAssignMode.STAFF.getCode())
+                && Objects.equals(current.getStaffId(), staff.getId())) {
+            throw new BusinessValidationException("该人员已是当前审批人，无需改派");
+        }
+        String oldApprover = approvalRuntime.approverDisplay(current);
+        approvalRuntime.reassign(transferApprovalStore, id, existing.getCurrentSeq(), staff.getId(), staff.getStaffName(),
+                ctx.userId(), ctx.userName(), remark);
+        log.info("[ACCOUNT_TRANSFER][REASSIGN][OUT] id={} node={} old={} new={} newId={}",
+                id, current.getNodeName(), oldApprover, staff.getStaffName(), staff.getId());
         return detailTransfer(id);
     }
 
@@ -485,12 +486,19 @@ public class FinCompanyAccountService {
         }
         TransferDraft draft = validateTransfer(request);
         String now = nowText();
+        // 调度日期变更时按新日期重新取号，避免单号中的日期与业务日期不一致
+        String transferNo = existing.getTransferNo();
+        if (!Objects.equals(existing.getTransferDate(), draft.date())) {
+            transferNo = nextTransferNo(draft.date());
+            log.info("[ACCOUNT_TRANSFER][RESUBMIT][RENO] id={} oldDate={} newDate={} oldNo={} newNo={}",
+                    id, existing.getTransferDate(), draft.date(), existing.getTransferNo(), transferNo);
+        }
         // 重新提交时按当前审批流重新生成节点记录，旧记录逻辑删除保留追溯
-        transferApprovalMapper.delete(new QueryWrapper<FinAccountTransferApproval>().eq("transfer_id", id));
-        saveTransferApprovals(id, draft.flow().getId(), draft.nodes(), ctx.userId());
+        approvalRuntime.createSnapshots(transferApprovalStore, id, draft.flow(), draft.nodes(), ctx.userId());
         SysApprovalFlowNode first = draft.nodes().get(0);
         LambdaUpdateWrapper<FinAccountTransfer> update = new LambdaUpdateWrapper<>();
-        update.set(FinAccountTransfer::getSourceAccountId, draft.source().getId())
+        update.set(FinAccountTransfer::getTransferNo, transferNo)
+                .set(FinAccountTransfer::getSourceAccountId, draft.source().getId())
                 .set(FinAccountTransfer::getTargetAccountId, draft.target().getId())
                 .set(FinAccountTransfer::getAmount, draft.amount())
                 .set(FinAccountTransfer::getTransferDate, draft.date())
@@ -534,13 +542,7 @@ public class FinCompanyAccountService {
                 .set(FinAccountTransfer::getAuditRemark, "申请人撤回");
         updateTransferExpected(id, TRANSFER_PENDING, update);
         // 撤回后关闭全部待审批节点，避免审批进度中继续显示“待审批”
-        LambdaUpdateWrapper<FinAccountTransferApproval> terminate = new LambdaUpdateWrapper<>();
-        terminate.set(FinAccountTransferApproval::getStatus, BizEnums.ApprovalNodeStatus.TERMINATED.getCode())
-                .set(FinAccountTransferApproval::getOpinion, "申请人撤回申请，流程已终止")
-                .eq(FinAccountTransferApproval::getTransferId, id)
-                .eq(FinAccountTransferApproval::getStatus, BizEnums.ApprovalNodeStatus.PENDING.getCode())
-                .eq(FinAccountTransferApproval::getIsDel, 0);
-        transferApprovalMapper.update(null, terminate);
+        approvalRuntime.terminateAll(transferApprovalStore, id, "申请人撤回申请，流程已终止");
         log.info("[ACCOUNT_TRANSFER][CANCEL][OUT] id={}", id);
         return detailTransfer(id);
     }
@@ -615,7 +617,7 @@ public class FinCompanyAccountService {
     private SysApprovalFlow requireUsableFlow(Long flowId) {
         SysApprovalFlow flow = approvalFlowMapper.selectById(flowId);
         if (flow == null) throw new BusinessValidationException("审批流不存在或已删除");
-        if (!Objects.equals(flow.getFlowType(), FLOW_TYPE_PUBLIC_ACCOUNT)) {
+        if (!ApprovalBizTypes.matches(flow.getBizTypeCode(), flow.getFlowType(), ApprovalBizTypes.PUBLIC_ACCOUNT)) {
             throw new BusinessValidationException("公共账户调度只能选择使用类型为“公共账户”的审批流");
         }
         if (!BizEnums.ApprovalFlowStatus.ENABLED.matches(flow.getStatus())) {
@@ -633,65 +635,25 @@ public class FinCompanyAccountService {
                 .orderByAsc("seq_no", "node_id"));
     }
 
-    /** 按审批流节点生成调度单审批节点记录。 */
-    private void saveTransferApprovals(Long transferId, Long flowId, List<SysApprovalFlowNode> nodes, Long userId) {
-        for (SysApprovalFlowNode node : nodes) {
-            FinAccountTransferApproval record = new FinAccountTransferApproval();
-            record.setTransferId(transferId);
-            record.setFlowId(flowId);
-            record.setNodeId(node.getId());
-            record.setSeqNo(node.getSeqNo());
-            record.setNodeName(node.getNodeName());
-            record.setAssignType(node.getAssignType());
-            record.setRoleId(node.getRoleId());
-            record.setRoleName(node.getRoleName());
-            record.setStaffId(node.getStaffId());
-            record.setStaffName(node.getStaffName());
-            record.setStatus(BizEnums.ApprovalNodeStatus.PENDING.getCode());
-            record.setCreatedBy(userId);
-            transferApprovalMapper.insert(record);
-        }
-    }
-
     /** 按顺序查询调度单审批节点记录。 */
     private List<FinAccountTransferApproval> listTransferApprovals(Long transferId) {
-        return transferApprovalMapper.selectList(new QueryWrapper<FinAccountTransferApproval>()
-                .eq("transfer_id", transferId).eq("is_del", 0)
-                .orderByAsc("seq_no", "approval_id"));
+        return approvalRuntime.listNodes(transferApprovalStore, transferId);
     }
 
     /** 查询当前待审批节点记录。 */
     private FinAccountTransferApproval pendingTransferApproval(Long transferId, Integer seqNo) {
-        if (transferId == null || seqNo == null) return null;
-        return transferApprovalMapper.selectOne(new QueryWrapper<FinAccountTransferApproval>()
-                .eq("transfer_id", transferId)
-                .eq("seq_no", seqNo)
-                .eq("status", BizEnums.ApprovalNodeStatus.PENDING.getCode())
-                .eq("is_del", 0)
-                .last("LIMIT 1"));
+        return approvalRuntime.pending(transferApprovalStore, transferId, seqNo);
     }
 
     /** 判断当前用户是否为某审批节点的可审批人：按人员匹配本人，按角色匹配有效角色；管理员/老板不兜底。 */
     private boolean isApprover(FinAccountTransferApproval node, CurrentUser ctx) {
-        if (node == null) return false;
-        if (Objects.equals(node.getAssignType(), BizEnums.ApprovalAssignMode.STAFF.getCode())) {
-            return Objects.equals(node.getStaffId(), ctx.userId());
-        }
-        return node.getRoleId() != null && ctx.roleIds().contains(node.getRoleId());
+        return approvalRuntime.isApprover(node, ctx.userId(), ctx.roleIds());
     }
 
     /** 校验当前用户是否为当前节点审批人，并返回待审批节点记录。 */
     private FinAccountTransferApproval requirePendingApproval(FinAccountTransfer transfer, CurrentUser ctx) {
-        FinAccountTransferApproval current = pendingTransferApproval(transfer.getId(), transfer.getCurrentSeq());
-        if (current == null) throw new BusinessValidationException("当前审批节点不存在或已审批完成，请刷新后重试");
-        if (!isApprover(current, ctx)) {
-            String who = Objects.equals(current.getAssignType(), BizEnums.ApprovalAssignMode.STAFF.getCode())
-                    ? current.getStaffName()
-                    : current.getRoleName() + "（角色）";
-            if (!StringUtils.hasText(who) || "（角色）".equals(who)) who = current.getNodeName();
-            throw new ForbiddenException("当前审核人为" + who + "您不可以审核！");
-        }
-        return current;
+        return approvalRuntime.requirePending(transferApprovalStore, transfer.getId(), transfer.getCurrentSeq(),
+                ctx.userId(), ctx.roleIds());
     }
 
     /** 批量回填账户名称、流水单号以及当前用户操作标记（可审批/撤回/重新申请等）。 */
@@ -741,6 +703,7 @@ public class FinCompanyAccountService {
         boolean applicant = Objects.equals(row.getApplicantId(), ctx.userId());
         row.setCanCancel(applicant && Objects.equals(row.getStatus(), TRANSFER_PENDING));
         row.setCanResubmit(applicant && Objects.equals(row.getStatus(), TRANSFER_REJECTED));
+        row.setCanReassign(ctx.allData() && Objects.equals(row.getStatus(), TRANSFER_PENDING) && row.getFlowId() != null);
     }
 
     /** 待我审批范围条件：审批中且当前节点按人员匹配本人或按角色匹配本人有效角色。 */
@@ -933,10 +896,25 @@ public class FinCompanyAccountService {
         return count == null ? 0L : count;
     }
 
-    /** 查询账户当前实时余额（单账户轻量聚合，口径与账户列表一致）。 */
-    private BigDecimal currentBalance(Long accountId) {
+    /** 查询账户当前实时余额（供收付款前余额校验与前端余额预览使用）。 */
+    public BigDecimal currentBalance(Long accountId) {
         if (accountId == null) return BigDecimal.ZERO;
         return money(bankMapper.findCompanyAccountBalance(accountId));
+    }
+
+    /** 校验付款/费用支出账户余额是否足够，不足时抛出业务异常。 */
+    public void validateSufficientBalance(Integer flowType, Long accountId, BigDecimal amount) {
+        if (flowType == null || amount == null || amount.signum() <= 0) return;
+        if (flowType != BizEnums.FinFlowType.PAYMENT.getCode()
+                && flowType != BizEnums.FinFlowType.EXPENSE.getCode()) {
+            return;
+        }
+        BigDecimal balance = currentBalance(accountId);
+        if (balance.compareTo(amount) < 0) {
+            BigDecimal gap = amount.subtract(balance).setScale(2, RoundingMode.HALF_UP);
+            throw new BusinessValidationException("付款账户余额不足，当前余额 " + balance.setScale(2, RoundingMode.HALF_UP).toPlainString()
+                    + "，还差 " + gap.toPlainString() + "，请更换账户或先做账户调度");
+        }
     }
 
     private CurrentUser context() {
@@ -948,7 +926,9 @@ public class FinCompanyAccountService {
         if (staff == null) throw new BusinessValidationException("当前账号未关联员工档案");
         List<CtRole> roles = authorizationService.effectiveRoles(user.id());
         Set<Long> roleIds = roles.stream().map(CtRole::getId).collect(Collectors.toSet());
-        return new CurrentUser(user.id(), staff.getStaffName(), roleIds);
+        Set<String> roleCodes = roles.stream().map(CtRole::getRoleCode).collect(Collectors.toSet());
+        boolean allData = roleCodes.contains(Constants.RoleCode.ADMIN) || roleCodes.contains(Constants.RoleCode.BOSS);
+        return new CurrentUser(user.id(), staff.getStaffName(), roleIds, allData);
     }
 
     private String nowText() {
@@ -974,7 +954,7 @@ public class FinCompanyAccountService {
     }
 
     /** 当前登录用户及有效角色，用于调度审批人判断。 */
-    private record CurrentUser(Long userId, String userName, Set<Long> roleIds) {
+    private record CurrentUser(Long userId, String userName, Set<Long> roleIds, boolean allData) {
     }
 
     /** 校验通过的调度申请草稿。 */

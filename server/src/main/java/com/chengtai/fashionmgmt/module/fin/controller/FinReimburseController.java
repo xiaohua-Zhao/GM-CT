@@ -146,6 +146,16 @@ public class FinReimburseController {
         return Result.success(service.logs(id));
     }
 
+    /** 管理员改派当前审批节点审批人。 */
+    @PostMapping("/{id}/reassign")
+    public Result<FinReimburse> reassign(@PathVariable Long id,
+                                         @RequestBody com.chengtai.fashionmgmt.module.approval.dto.ApprovalReassignRequest request) {
+        log.info("[CONTROLLER][报账管理][REASSIGN][IN] id={} request={}", id, request);
+        FinReimburse result = service.reassign(id, request);
+        log.info("[CONTROLLER][报账管理][REASSIGN][OUT] id={} status={}", id, result.getStatus());
+        return Result.success("审批人已改派", result);
+    }
+
     /** 报账单付款流水明细：按报账可见性校验返回付款流水和账户名称快照。 */
     @GetMapping("/{id}/payment-flow")
     public Result<FinPaymentFlowDetail> paymentFlow(@PathVariable Long id) {
