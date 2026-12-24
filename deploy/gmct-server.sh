@@ -176,8 +176,8 @@ restart_server() {
 
 domain_server() {
   require_root domain
-  [[ $# -eq 2 ]] || die "用法：sudo bash $0 domain 新域名"
-  local new_domain="$2"
+  [[ $# -eq 1 ]] || die "用法：sudo bash $0 domain 新域名"
+  local new_domain="$1"
   validate_server_name "$new_domain"
   [[ -f "$ENV_FILE" ]] || die "缺少环境配置文件：$ENV_FILE"
 
