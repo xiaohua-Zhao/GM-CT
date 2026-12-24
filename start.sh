@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MODE="${1:-auto}"
 if [[ "$MODE" == "--production" || "$(uname -s)" == "Linux" && "$MODE" != "--local" ]]; then
   # 分支校验由部署脚本以 gmct 用户执行，避免 root 读取 gmct 仓库时触发 Git ownership 错误。
-  exec "$ROOT/deploy/gmct-server.sh" deploy
+  exec bash "$ROOT/deploy/gmct-server.sh" deploy
 fi
 JAVA_EXE='D:\DevelopSoftware\jdks\bin\java.exe'
 JAVA_HOME_WIN='D:\DevelopSoftware\jdks'
