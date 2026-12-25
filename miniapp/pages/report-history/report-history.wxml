@@ -1,4 +1,6 @@
-<view class="container history-page">
+<import src="../../templates/denied.wxml" />
+<template is="denied" wx:if="{{denied}}" data="{{message: deniedMessage}}" />
+<view wx:if="{{!denied}}" class="container history-page">
   <view class="filter-card">
     <view class="preset-row">
       <view wx:for="{{presets}}" wx:key="key" class="preset-chip {{preset === item.key ? 'preset-active' : ''}}" data-key="{{item.key}}" bindtap="choosePreset">{{item.label}}</view>

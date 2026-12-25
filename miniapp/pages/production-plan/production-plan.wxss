@@ -1,0 +1,11 @@
+.plan-page {
+  padding-bottom: 40rpx;
+}
+
+.plan-progress {
+  margin-top: 18rpx;
+}
+
+.chip-scroll ::-webkit-scrollbar {
+  display: none;
+}

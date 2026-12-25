@@ -3,7 +3,7 @@
 <mapper namespace="com.chengtai.fashionmgmt.module.pu.mapper.PuReceiptMapper">
     <!-- 到货单字段，自动映射到实体。 -->
     <sql id="ReceiptColumns">
-        r.receipt_id AS id, r.dept_id, r.receipt_no, r.po_id, r.supplier_id, r.warehouse_id,
+        r.receipt_id AS id, r.company_id, r.dept_id, r.receipt_no, r.po_id, r.supplier_id, r.warehouse_id,
         r.receipt_date, r.auto_confirm_deadline, r.confirm_mode, r.confirmed_by, r.confirmed_at,
         r.auto_confirmed_at, r.auto_confirm_status, r.status, r.inspector_id, r.stock_in_no,
         r.remark, r.created_at, r.updated_at, r.created_by, r.is_del

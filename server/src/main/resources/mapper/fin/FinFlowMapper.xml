@@ -9,7 +9,7 @@
     -->
     <!-- 用途：按幂等业务键取已生成的流水（唯一命中，等值匹配，不做模糊）。 -->
     <select id="findByBusinessKey" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
-        SELECT fin_flow_id AS id, dept_id, flow_no, business_key, flow_type, partner_type,
+        SELECT fin_flow_id AS id, company_id, dept_id, flow_no, business_key, flow_type, partner_type,
                partner_id, partner_name, source_type, source_id, source_no, biz_date, due_date, amount,
                settled_amount, settle_status, source_flow_id, fin_settle_id, fin_plan_id,
                account_id, pay_method, invoice_no, operator_id, status, remark,
@@ -23,7 +23,7 @@
 
     <!-- 用途：按订单/采购单来源查询应收或应付明细，排除逻辑删除和作废流水。 -->
     <select id="listClaimFlows" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
-        SELECT fin_flow_id AS id, dept_id, flow_no, business_key, flow_type, partner_type,
+        SELECT fin_flow_id AS id, company_id, dept_id, flow_no, business_key, flow_type, partner_type,
                partner_id, partner_name, source_type, source_id, source_no, biz_date, due_date, amount,
                settled_amount, settle_status, source_flow_id, fin_settle_id, fin_plan_id,
                account_id, pay_method, invoice_no, operator_id, status, remark,
@@ -50,7 +50,7 @@
 
     <!-- 用途：查询实际收款/付款流水，通过 source_flow_id 关联到指定订单/采购单的应收/应付。 -->
     <select id="listActualFlows" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
-        SELECT actual.fin_flow_id AS id, actual.dept_id, actual.flow_no, actual.business_key, actual.flow_type,
+        SELECT actual.fin_flow_id AS id, actual.company_id, actual.dept_id, actual.flow_no, actual.business_key, actual.flow_type,
                actual.partner_type, actual.partner_id, actual.partner_name, actual.source_type,
                actual.source_id, actual.source_no, actual.biz_date, actual.due_date, actual.amount,
                actual.settled_amount, actual.settle_status,
@@ -97,6 +97,7 @@
     <!-- 应收应付列表统一查询列，金额保持未税口径，价税合计=未税+税额，余额按含税口径计算。 -->
     <sql id="LedgerColumns">
         f.fin_flow_id AS id,
+        f.company_id,
         f.dept_id,
         f.flow_no,
         f.business_key,
@@ -270,7 +271,7 @@
 
     <!-- 用途：按被核销的应收/应付流水 ID 查询收款/付款核销记录，兼容多单据分摊关联表。 -->
     <select id="listActualFlowsBySourceFlowId" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
-        SELECT fin_flow_id AS id, dept_id, flow_no, business_key, flow_type, flow_category,
+        SELECT fin_flow_id AS id, company_id, dept_id, flow_no, business_key, flow_type, flow_category,
                partner_type, partner_id, partner_name, source_type, source_id, source_no,
                biz_date, due_date, amount, tax_rate, tax_amount, settled_amount, settle_status,
                source_flow_id, fin_settle_id, fin_plan_id, account_id, pay_method, invoice_no,
@@ -366,6 +367,7 @@
     <!-- 公司内部账户流水分页，按业务日期倒序、主键倒序。 -->
     <select id="pageAccountFlows" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinFlow">
         SELECT f.fin_flow_id AS id,
+               f.company_id,
                f.dept_id,
                f.flow_no,
                f.business_key,

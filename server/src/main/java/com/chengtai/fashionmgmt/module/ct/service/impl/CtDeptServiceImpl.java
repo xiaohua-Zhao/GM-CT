@@ -6,12 +6,14 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
+import com.chengtai.fashionmgmt.module.auth.context.CompanyContext;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.ct.service.CtDeptService;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.util.List;
 import java.util.Objects;
 
 /** 部门管理服务实现，通过 Mapper 操作 t_ct_dept。 */
@@ -43,6 +45,16 @@ public class CtDeptServiceImpl extends AbstractBaseService<CtDeptMapper, CtDept>
         if (dataScopeService != null) dataScopeService.apply(query, getEntityClass());
         query.orderByDesc("created_at");
         return page(new Page<>(current, size), query);
+    }
+
+    @Override
+    public List<CtDept> listLookupOptions() {
+        QueryWrapper<CtDept> query = new QueryWrapper<>();
+        query.eq("status", 1).eq("is_del", 0);
+        Long filterCompanyId = CompanyContext.available() ? CompanyContext.filterCompanyId() : null;
+        if (filterCompanyId != null) query.eq("company_id", filterCompanyId);
+        query.orderByAsc("dept_level", "sort_no", "dept_id");
+        return list(query);
     }
 
     /** 新增部门：公司根节点必须挂在集团总部下并归属自身；普通部门继承上级所属公司。 */

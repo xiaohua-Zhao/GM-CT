@@ -1,0 +1,11 @@
+.reimburse-page {
+  padding-bottom: 40rpx;
+}
+
+.reimburse-page .amount-strong {
+  font-size: 28rpx;
+}
+
+.chip-scroll ::-webkit-scrollbar {
+  display: none;
+}

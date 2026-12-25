@@ -11,6 +11,7 @@
     <!-- 【公共列】样衣全字段，别名 s，主键别名为 id。 -->
     <sql id="SampleColumns">
         s.sample_id AS id,
+        s.company_id,
         s.dept_id,
         s.sample_no,
         s.order_id,

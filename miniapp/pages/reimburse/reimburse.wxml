@@ -1,0 +1,40 @@
+<import src="../../templates/denied.wxml" />
+<template is="denied" wx:if="{{denied}}" data="{{message: deniedMessage}}" />
+<view wx:if="{{!denied}}" class="container reimburse-page">
+  <view class="search-card">
+    <input class="search-input" value="{{keyword}}" placeholder="单号 / 事由 / 申请人" bindinput="onSearchInput" bindconfirm="search" />
+    <button class="search-button" bindtap="search">查询</button>
+    <button class="reset-button" bindtap="resetSearch">重置</button>
+  </view>
+
+  <scroll-view class="chip-scroll" scroll-x>
+    <view wx:for="{{statusChips}}" wx:key="label" class="chip {{status === item.value ? 'chip-active' : ''}}" data-status="{{item.value}}" bindtap="selectStatus">{{item.label}}</view>
+  </scroll-view>
+
+  <view class="result-meta">共 {{total}} 张报账单</view>
+
+  <view wx:if="{{records.length}}" class="list">
+    <view wx:for="{{records}}" wx:key="id" class="card item-card" data-id="{{item.id}}" bindtap="openDetail">
+      <view class="item-head">
+        <view>
+          <view class="item-title">{{item.reimburseNo || '报账 #' + item.id}}</view>
+          <view class="item-sub">{{item.typeText}} · {{item.fillDate || '未填日期'}}</view>
+        </view>
+        <view class="status-tag {{item.statusClass}}">{{item.statusText}}</view>
+      </view>
+      <view class="item-grid">
+        <view class="item-field"><text>报销金额</text><strong class="amount-strong">¥{{item.amountText}}</strong></view>
+        <view class="item-field"><text>申请人</text><strong>{{item.applicantName || '—'}}</strong></view>
+        <view class="item-field item-full"><text>报销事由</text><strong>{{item.itemText}}</strong></view>
+        <view class="item-field item-full"><text>当前节点</text><strong>{{item.nodeText}}</strong></view>
+      </view>
+      <view class="item-foot">
+        <text>{{item.flowText}}</text>
+        <text>查看详情 ›</text>
+      </view>
+    </view>
+  </view>
+  <view wx:else class="empty">暂无报账单</view>
+  <view wx:if="{{loading}}" class="loading-tip">加载中...</view>
+  <view wx:if="{{!hasMore && records.length}}" class="loading-tip">已经到底了</view>
+</view>

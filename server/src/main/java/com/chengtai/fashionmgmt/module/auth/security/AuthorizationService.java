@@ -281,6 +281,8 @@ public class AuthorizationService {
     /** 基于实体中的 companyId / deptId 字段进行详情和修改操作的兜底数据范围校验。 */
     public boolean canAccessEntity(Long staffId, Object entity) {
         if (entity == null) return false;
+        // 基础资料/公共信息为全局共享数据，有对应页面/动作权限即可访问，不按部门范围拦截。
+        if (SharedDataScope.isShared(entity.getClass())) return true;
         DataScope scope = dataScope(staffId);
         // 公司归属校验：优先使用当前请求公司上下文（已处理跨公司切换）
         if (entity instanceof com.chengtai.fashionmgmt.common.CompanyOwned owned) {

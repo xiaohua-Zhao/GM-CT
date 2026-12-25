@@ -17,19 +17,26 @@
       </el-radio-group>
     </div>
     <div class="permission-toolbar">
-      <span>已授权 {{ grantedPageCount }} / {{ pages.length }} 个页面</span>
-      <div>
+      <span>
+        已授权 {{ grantedPageCount }} / {{ pages.length }} 个页面
+        <template v-if="keyword.trim() || moduleFilter"> · 匹配 {{ filteredPages.length }} 个</template>
+      </span>
+      <div class="permission-actions">
+        <el-select v-model="moduleFilter" clearable placeholder="全部模块" class="permission-module">
+          <el-option v-for="label in moduleOptions" :key="label" :label="label" :value="label" />
+        </el-select>
+        <el-input v-model="keyword" clearable placeholder="按页面名称搜索" class="permission-search" />
         <el-button size="small" @click="selectAll">全部选择</el-button>
         <el-button size="small" @click="clearAll">清空</el-button>
       </div>
     </div>
-    <div class="permission-grid">
-      <article v-for="page in pages" :key="page.id" class="permission-item">
+    <div v-if="filteredPages.length" class="permission-grid">
+      <article v-for="page in filteredPages" :key="page.id" class="permission-item">
         <div class="permission-head">
           <el-checkbox :model-value="pageChecked(page.id)" @change="togglePage(page.id, $event)">可访问</el-checkbox>
           <div class="permission-title">
             <span class="permission-name">{{ page.pageName }}</span>
-            <small>{{ page.moduleCode || '系统' }} · {{ page.routePath }}</small>
+            <small>{{ moduleLabelOf(page) }} · {{ page.routePath }}</small>
           </div>
         </div>
         <el-checkbox-group :model-value="actionsOf(page.id)" class="action-grid" @change="setActions(page.id, $event)">
@@ -37,6 +44,7 @@
         </el-checkbox-group>
       </article>
     </div>
+    <el-empty v-else description="没有匹配的页面" :image-size="60" />
     <template #footer>
       <div class="dialog-footer">
         <el-button @click="emit('update:modelValue', false)">取消</el-button>
@@ -49,7 +57,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { createOne, deleteOne, updateOne } from '../api/crud'
+import { saveRolePermissions, updateOne } from '../api/crud'
 import { AUTH_SCOPE, AUTH_SCOPE_OPTIONS, PERMISSION_ACTION } from '../constants/business'
 
 const ACTIONS = [
@@ -68,10 +76,58 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'saved'])
 const selected = ref({})
 const saving = ref(false)
+const keyword = ref('')
+const moduleFilter = ref('')
 // 授权范围（单选）：1 全公司 / 2 本公司全部 / 3 本部门及下级 / 4 仅本人。
 const authScope = ref(AUTH_SCOPE.DEPT_SUB)
 
+// 权限节点按模块归类展示：兼容历史数据中 module_code 编码不规范/乱码的页面，以路由前缀为准。
+const MODULE_LABELS = {
+  '基础资料': '基础信息管理',
+  '系统': '员工与组织',
+  equipment: '设备管理',
+  finance: '财务管理',
+  misc: '其他订单',
+  order: '订单管理',
+  production: '生产管理',
+  purchase: '采购管理',
+  quality: '质检管理',
+  shipping: '成品发货',
+  wage: '计件工资',
+  warehouse: '仓库管理'
+}
+const MODULE_PRIORITY = ['基础信息管理', '员工与组织']
+
+function moduleLabelOf(page) {
+  const route = String(page?.routePath || '')
+  if (route.startsWith('/basic') || route === '/styles' || route.startsWith('/styles/')) return '基础信息管理'
+  if (route.startsWith('/organization')) return '员工与组织'
+  const code = String(page?.moduleCode || '').trim()
+  return MODULE_LABELS[code] || code || '系统'
+}
+
+const moduleOptions = computed(() => {
+  const labels = [...new Set(props.pages.map(moduleLabelOf))]
+  return labels.sort((a, b) => {
+    const ai = MODULE_PRIORITY.indexOf(a)
+    const bi = MODULE_PRIORITY.indexOf(b)
+    if (ai !== -1 || bi !== -1) return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi)
+    return a.localeCompare(b, 'zh-CN')
+  })
+})
+
 const grantedPageCount = computed(() => props.pages.filter(page => actionsOf(page.id).length).length)
+// 页面名称或模块名称模糊筛选：只过滤显示，不改变已勾选状态。
+const filteredPages = computed(() => {
+  const term = keyword.value.trim().toLowerCase()
+  const module = moduleFilter.value
+  return props.pages.filter(page => {
+    const label = moduleLabelOf(page)
+    if (module && label !== module) return false
+    if (!term) return true
+    return String(page.pageName || '').toLowerCase().includes(term) || label.toLowerCase().includes(term)
+  })
+})
 const currentScopeHint = computed(() => {
   const hit = AUTH_SCOPE_OPTIONS.find(item => item.value === authScope.value)
   return hit ? hit.hint : ''
@@ -114,6 +170,8 @@ function setActions(pageId, actions) {
 
 watch(() => props.modelValue, visible => {
   if (!visible) return
+  keyword.value = ''
+  moduleFilter.value = ''
   authScope.value = resolveAuthScope(props.role)
   const next = {}
   for (const item of currentPermissions()) {
@@ -123,14 +181,22 @@ watch(() => props.modelValue, visible => {
   selected.value = next
 })
 
+// 全选只作用于当前显示的页面，搜索时不会误选到被筛选隐藏的页面。
 function selectAll() {
-  const next = {}
-  props.pages.forEach(page => { next[page.id] = ACTIONS.map(item => item.value) })
+  const next = { ...selected.value }
+  filteredPages.value.forEach(page => { next[page.id] = ACTIONS.map(item => item.value) })
   selected.value = next
 }
 
+// 清空同样只作用于当前显示的页面，避免搜索后清空误删其他页面的授权。
 function clearAll() {
-  selected.value = {}
+  if (!keyword.value.trim() && !moduleFilter.value) {
+    selected.value = {}
+    return
+  }
+  const next = { ...selected.value }
+  filteredPages.value.forEach(page => { delete next[page.id] })
+  selected.value = next
 }
 
 async function save() {
@@ -153,29 +219,15 @@ async function save() {
       authScope: authScope.value
     })
     if (roleResponse.data?.code !== 0) throw new Error(roleResponse.data?.message || '保存授权范围失败')
-    const current = currentPermissions()
-    const currentKeys = new Set(current.map(item => `${item.pageId}:${item.actionCode}`))
-    const desiredKeys = new Set()
+    // 一次性提交角色完整授权集合，由后端事务内批量替换，避免逐条新增/删除产生数百次请求。
+    const items = []
     Object.entries(selected.value).forEach(([pageId, actions]) => {
-      actions.forEach(action => desiredKeys.add(`${pageId}:${action}`))
+      ;(actions || []).forEach(action => items.push({ pageId: Number(pageId), actionCode: action }))
     })
-    const removals = current.filter(item => !desiredKeys.has(`${item.pageId}:${item.actionCode}`))
-    const additions = []
-    Object.entries(selected.value).forEach(([pageId, actions]) => {
-      actions.forEach(action => {
-        if (!currentKeys.has(`${pageId}:${action}`)) additions.push({ pageId: Number(pageId), action })
-      })
-    })
-    await Promise.all(removals.map(item => deleteOne('/ct/permissions', item.id)))
-    await Promise.all(additions.map(item => createOne('/ct/permissions', {
-      subjectType: 1,
-      subjectId: props.role.id,
-      pageId: item.pageId,
-      actionCode: item.action,
-      operState: 1,
-      grantSource: 1,
-      remark: '角色页面动作授权'
-    })))
+    const permissionResponse = await saveRolePermissions(props.role.id, items)
+    if (permissionResponse.data?.code !== 0) {
+      throw new Error(permissionResponse.data?.message || '保存角色权限失败')
+    }
     ElMessage.success('角色权限已保存，员工重新登录后生效')
     emit('update:modelValue', false)
     emit('saved')
@@ -195,7 +247,10 @@ async function save() {
 .scope-options { display: flex; flex-wrap: wrap; gap: 8px 10px; }
 .scope-options :deep(.el-radio) { margin-right: 0; }
 .scope-options :deep(.el-radio__label) { font-size: 13px; }
-.permission-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:13px; color:#667085; font-size:12px; }
+.permission-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:13px; color:#667085; font-size:12px; flex-wrap:wrap; }
+.permission-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.permission-module { width:150px; }
+.permission-search { width:200px; }
 .permission-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; max-height:58vh; overflow-y:auto; padding:2px; }
 .permission-item { min-width:0; padding:11px 12px; border:1px solid #e4e7ed; border-radius:8px; background:#fff; }
 .permission-head { display:flex; align-items:flex-start; gap:8px; }

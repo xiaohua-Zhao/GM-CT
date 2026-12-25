@@ -1,4 +1,6 @@
-<view class="container report-page">
+<import src="../../templates/denied.wxml" />
+<template is="denied" wx:if="{{denied}}" data="{{message: deniedMessage}}" />
+<view wx:if="{{!denied}}" class="container report-page">
   <view wx:if="{{context}}" class="identity-card">
     <view class="identity-main">
       <view class="identity-name">{{context.staffName || '员工'}}</view>
@@ -50,7 +52,7 @@
       <view wx:if="{{!process}}" class="hint-text">请先点选要报工的工序</view>
     </view>
 
-    <view class="card">
+    <view wx:if="{{canSubmit}}" class="card">
       <view class="section-label">填写报工</view>
       <view class="form-row">
         <text class="form-label">报工日期</text>
@@ -75,6 +77,11 @@
         <text class="estimate-amount">¥{{estimateText}}</text>
       </view>
       <button class="primary-button submit-button" loading="{{submitting}}" bindtap="submitReport">提交报工</button>
+    </view>
+
+    <view wx:else class="card">
+      <view class="section-label">填写报工</view>
+      <view class="hint-text">当前账号仅可查看报工数据，无提交报工权限，如需报工请联系管理员开通</view>
     </view>
   </block>
 

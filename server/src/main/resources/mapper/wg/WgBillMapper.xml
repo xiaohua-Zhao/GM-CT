@@ -11,6 +11,7 @@
     <!-- 【公共列】工资单全字段，表别名固定为 b，主键别名为 id（resultType 自动映射依赖 id）。 -->
     <sql id="BillColumns">
         b.bill_id AS id,
+        b.company_id,
         b.dept_id,
         b.bill_no,
         b.period,

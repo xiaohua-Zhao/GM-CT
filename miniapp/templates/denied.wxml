@@ -1,0 +1,8 @@
+<template name="denied">
+  <view class="deny-state">
+    <view class="deny-icon">🔒</view>
+    <view class="deny-title">无访问权限</view>
+    <view class="deny-desc">{{message || '当前账号没有该模块的访问权限，请联系管理员开通'}}</view>
+    <button class="action-button deny-button" bindtap="goHome">返回工作台</button>
+  </view>
+</template>

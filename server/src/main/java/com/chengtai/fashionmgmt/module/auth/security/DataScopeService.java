@@ -22,6 +22,8 @@ public class DataScopeService {
     public <T> void apply(QueryWrapper<T> query, Class<T> entityClass) {
         LoginUserContext.LoginUser user = LoginUserContext.get();
         if (user == null || query == null || entityClass == null) return;
+        // 基础资料/公共信息为全局共享数据，不按部门范围过滤（页面和动作权限仍由接口鉴权控制）。
+        if (SharedDataScope.isShared(entityClass)) return;
         // 无 company_id 的子表通过父单 company_id 做公司隔离（先于范围判断，scope.all 也不能跳过）
         companyChildScope.applyCompanyFilter(query, entityClass);
         AuthorizationService.DataScope scope = authorizationService.dataScope(user.id());
@@ -75,6 +77,7 @@ public class DataScopeService {
     public DataScopeFilter filter(Class<?> entityClass, String alias) {
         LoginUserContext.LoginUser user = LoginUserContext.get();
         if (user == null || entityClass == null) return DataScopeFilter.NONE;
+        if (SharedDataScope.isShared(entityClass)) return DataScopeFilter.NONE;
         AuthorizationService.DataScope scope = authorizationService.dataScope(user.id());
         if (scope.all()) return DataScopeFilter.NONE;
         if (alias == null || !alias.matches("[a-z][a-z0-9_]{0,15}")) {

@@ -2,8 +2,8 @@ import { getPage } from './crud'
 import http from './http'
 
 export const lookupDefinitions = {
-  depts: { api: '/ct/depts', label: row => row.deptName || row.shortName || row.deptCode },
-  staffs: { api: '/ct/staffs', label: row => row.staffName + (row.staffCode ? '（' + row.staffCode + '）' : '') },
+  depts: { api: '/ct/depts/options', direct: true, label: row => row.deptName || row.shortName || row.deptCode },
+  staffs: { api: '/ct/staffs/options', direct: true, label: row => row.staffName + (row.staffCode ? '（' + row.staffCode + '）' : '') },
   reimburseSupervisors: { api: '/fin/reimbursements/supervisor-options', direct: true, label: row => row.staffName + (row.staffCode ? '（' + row.staffCode + '）' : '') },
   roles: { api: '/ct/roles', label: row => row.roleName || row.roleCode },
   pages: { api: '/ct/pages', label: row => row.pageName || row.pageCode },

@@ -5,12 +5,15 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.ForbiddenException;
+import com.chengtai.fashionmgmt.module.auth.context.CompanyContext;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.entity.CtPermission;
 import com.chengtai.fashionmgmt.module.ct.entity.CtRole;
 import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
 import com.chengtai.fashionmgmt.module.ct.entity.CtStaffDept;
 import com.chengtai.fashionmgmt.module.ct.entity.CtStaffRole;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtPermissionMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtRoleMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffDeptMapper;
@@ -59,6 +62,22 @@ public class CtStaffServiceImpl extends AbstractBaseService<CtStaffMapper, CtSta
     private final CtStaffRoleMapper staffRoleMapper;
     private final CtRoleMapper roleMapper;
     private final CtPermissionMapper permissionMapper;
+    private final CtDeptMapper deptMapper;
+
+    @Override
+    public List<CtStaff> listLookupOptions() {
+        QueryWrapper<CtStaff> query = new QueryWrapper<>();
+        query.eq("status", 1).eq("is_del", 0).orderByAsc("staff_code", "staff_id");
+        List<CtStaff> staffs = list(query);
+        Long filterCompanyId = CompanyContext.available() ? CompanyContext.filterCompanyId() : null;
+        if (filterCompanyId == null) return staffs;
+        List<CtDept> depts = deptMapper.selectList(new QueryWrapper<CtDept>().eq("is_del", 0));
+        Map<Long, Long> deptCompanyMap = new HashMap<>();
+        for (CtDept dept : depts) deptCompanyMap.put(dept.getId(), dept.getCompanyId());
+        return staffs.stream()
+                .filter(staff -> filterCompanyId.equals(deptCompanyMap.get(staff.getDeptId())))
+                .toList();
+    }
 
     /**
      * 新增员工：补全默认登录名（姓名拼音）、入职日期（当天），并校验身份证号、登录名唯一和工资构成。

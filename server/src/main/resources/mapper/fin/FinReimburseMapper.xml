@@ -3,6 +3,7 @@
 <mapper namespace="com.chengtai.fashionmgmt.module.fin.mapper.FinReimburseMapper">
     <sql id="ReimburseColumns">
         r.reimburse_id AS id,
+        r.company_id,
         r.dept_id,
         r.flow_id,
         r.flow_name,

@@ -1,10 +1,14 @@
 const { request } = require('../../utils/request')
 const { getToken } = require('../../utils/auth')
+const { ACTION, RESOURCE, hasPermission, guardPage, goHome } = require('../../utils/permissions')
 const { REPORT_ROLE_TEXT } = require('../../utils/constants')
 const { todayStr, money, plain } = require('../../utils/format')
 
 Page({
   data: {
+    denied: false,
+    deniedMessage: '',
+    canSubmit: false,
     loading: false,
     ready: false,
     context: null,
@@ -24,11 +28,16 @@ Page({
     submitting: false
   },
 
-  onShow() {
+  goHome,
+
+  async onShow() {
     if (!getToken()) {
       wx.reLaunch({ url: '/pages/login/login' })
       return
     }
+    if (!(await guardPage(this, RESOURCE.WAGE_REPORT))) return
+    // 提交报工属于写操作，需要编辑动作权限；只有查看权限时隐藏填写区
+    this.setData({ canSubmit: hasPermission(RESOURCE.WAGE_REPORT, ACTION.EDIT) })
     this.loadContext()
   },
 
@@ -141,6 +150,10 @@ Page({
 
   async submitReport() {
     if (this.data.submitting) return
+    if (!hasPermission(RESOURCE.WAGE_REPORT, ACTION.EDIT)) {
+      wx.showToast({ title: '当前账号无提交报工权限', icon: 'none' })
+      return
+    }
     const { plan, process, workDate, remark } = this.data
     if (!plan) {
       wx.showToast({ title: '请先选择生产计划', icon: 'none' })

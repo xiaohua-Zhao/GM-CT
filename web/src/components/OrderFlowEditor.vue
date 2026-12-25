@@ -541,8 +541,19 @@ function syncCustomer(row) {
 }
 
 // 打开款式弹框：传 row 表示替换当前明细行的款式，不传表示勾选多个款式批量生成明细行。
-function openStylePicker(row = null) {
+// 款式选项每次打开时重新拉取，避免 keep-alive 页面停留在旧数据或后端重启前加载失败的空列表。
+async function openStylePicker(row = null) {
   if (!itemEditable.value) return
+  try {
+    styleOptions.value = await loadLookupData('styles')
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '加载款式列表失败')
+    return
+  }
+  if (!styleOptions.value.length) {
+    ElMessage.warning('暂无可用款式，请先到款式管理维护款式')
+    return
+  }
   stylePickerTargetRow.value = row || null
   stylePickerKeyword.value = ''
   stylePickerSelected.value = []
@@ -1187,6 +1198,10 @@ onMounted(async () => {
 let firstActivate = true
 onActivated(() => {
   if (firstActivate) { firstActivate = false; return }
+  // 后端重启或首次加载失败时页面可能被 keep-alive 缓存为空下拉，重新进入时补拉一次。
+  if (!unitOptions.value.length || !staffOptions.value.length || !deptOptions.value.length || !styleOptions.value.length || !processOptions.value.length) {
+    loadOptions().catch(() => {})
+  }
   const ids = items.value.map(item => item.styleId).filter(Boolean)
   if (ids.length) ensureStyleUnitCost(ids, true)
   if (items.value.some(item => item.styleId)) refreshCostPreview()

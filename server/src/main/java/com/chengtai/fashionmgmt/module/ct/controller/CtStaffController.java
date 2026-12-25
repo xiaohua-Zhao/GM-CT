@@ -3,6 +3,7 @@ package com.chengtai.fashionmgmt.module.ct.controller;
 import com.chengtai.fashionmgmt.common.CodeAwareCrudController;
 import com.chengtai.fashionmgmt.common.BaseService;
 import com.chengtai.fashionmgmt.common.Result;
+import com.chengtai.fashionmgmt.module.ct.dto.CtStaffOption;
 import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
 import com.chengtai.fashionmgmt.module.ct.service.CtStaffService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -14,6 +15,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /** 人员管理接口，调用链：Controller -> Service -> Mapper -> t_ct_staff。 */
 @Tag(name = "人员管理")
@@ -53,6 +56,16 @@ public class CtStaffController extends CodeAwareCrudController<CtStaff> {
      */
     @Override
     protected String keywordField() { return "staff_name"; }
+
+    /** 业务表单员工下拉选项：登录后可用，仅返回姓名/工号/部门等展示字段，按当前公司上下文过滤。 */
+    @GetMapping("/options")
+    public Result<List<CtStaffOption>> options() {
+        List<CtStaffOption> result = service.listLookupOptions().stream()
+                .map(staff -> new CtStaffOption(staff.getId(), staff.getStaffCode(), staff.getStaffName(),
+                        staff.getDeptId(), staff.getStatus()))
+                .toList();
+        return Result.success(result);
+    }
 
     /** 姓名转拼音预览：新增员工时用于默认填充登录名。 */
     @GetMapping("/pinyin")

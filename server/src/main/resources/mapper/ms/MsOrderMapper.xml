@@ -13,6 +13,7 @@
     <!-- 【公共列】其他订单主表全字段，别名 mo，主键别名为 id。 -->
     <sql id="OrderColumns">
         mo.ms_order_id AS id,
+        mo.company_id,
         mo.misc_no,
         mo.title,
         mo.order_type,

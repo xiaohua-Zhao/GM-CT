@@ -11,6 +11,7 @@
     <!-- 【公共列】库存行全字段，别名 s，主键别名为 id（resultType 自动映射依赖 id 映射主键）。 -->
     <sql id="StockColumns">
         s.stock_id AS id,
+        s.company_id,
         s.dept_id,
         s.warehouse_id,
         s.item_type,

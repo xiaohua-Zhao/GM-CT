@@ -1,4 +1,6 @@
-<view class="container wage-page">
+<import src="../../templates/denied.wxml" />
+<template is="denied" wx:if="{{denied}}" data="{{message: deniedMessage}}" />
+<view wx:if="{{!denied}}" class="container wage-page">
   <view class="month-bar">
     <view class="month-arrow" bindtap="prevMonth">‹</view>
     <picker mode="date" fields="month" value="{{month}}" end="{{maxMonth}}" bindchange="onMonthChange">

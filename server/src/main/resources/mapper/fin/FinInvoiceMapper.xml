@@ -87,7 +87,7 @@
 
     <!-- 用途：按订单 ID 取关联发票，排除逻辑删除，主键升序保持稳定顺序。 -->
     <select id="listByOrderId" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinInvoice">
-        SELECT fin_invoice_id, dept_id, invoice_no, invoice_type, invoice_kind, invoice_title, tax_no,
+        SELECT fin_invoice_id, company_id, dept_id, invoice_no, invoice_type, invoice_kind, invoice_title, tax_no,
                partner_type, partner_id, partner_name, order_id, order_no, po_id, po_no,
                fin_settle_id, fin_flow_id, amount, tax_rate, tax_amount, total_amount,
                invoice_date, status, remark, created_at, updated_at, created_by, is_del
@@ -99,7 +99,7 @@
 
     <!-- 用途：按采购单 ID 取关联发票，排除逻辑删除，主键升序保持稳定顺序。 -->
     <select id="listByPoId" resultType="com.chengtai.fashionmgmt.module.fin.entity.FinInvoice">
-        SELECT fin_invoice_id, dept_id, invoice_no, invoice_type, invoice_kind, invoice_title, tax_no,
+        SELECT fin_invoice_id, company_id, dept_id, invoice_no, invoice_type, invoice_kind, invoice_title, tax_no,
                partner_type, partner_id, partner_name, order_id, order_no, po_id, po_no,
                fin_settle_id, fin_flow_id, amount, tax_rate, tax_amount, total_amount,
                invoice_date, status, remark, created_at, updated_at, created_by, is_del

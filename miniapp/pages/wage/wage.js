@@ -1,5 +1,6 @@
 const { request } = require('../../utils/request')
 const { getToken } = require('../../utils/auth')
+const { RESOURCE, guardPage, goHome } = require('../../utils/permissions')
 const { PIECE_REPORT_STATUS_TEXT } = require('../../utils/constants')
 const { currentMonthStr, monthRangeOf, shiftMonth, money, plain } = require('../../utils/format')
 
@@ -19,6 +20,8 @@ function mapRecord(item) {
 
 Page({
   data: {
+    denied: false,
+    deniedMessage: '',
     month: currentMonthStr(),
     maxMonth: currentMonthStr(),
     canNext: false,
@@ -34,11 +37,14 @@ Page({
     }
   },
 
-  onShow() {
+  goHome,
+
+  async onShow() {
     if (!getToken()) {
       wx.reLaunch({ url: '/pages/login/login' })
       return
     }
+    if (!(await guardPage(this, RESOURCE.WAGE_REPORT))) return
     this.loadMonth()
   },
 

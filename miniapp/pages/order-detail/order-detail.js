@@ -1,16 +1,20 @@
 const { request } = require('../../utils/request')
 const { getToken } = require('../../utils/auth')
+const { RESOURCE, guardPage, goHome } = require('../../utils/permissions')
 const { ORDER_STATUS_TEXT, ORDER_REVIEW_TEXT } = require('../../utils/constants')
 
 Page({
-  data: { id: null, order: null, items: [], finance: null, loading: true },
+  data: { denied: false, deniedMessage: '', id: null, order: null, items: [], finance: null, loading: true },
 
-  onLoad(options) {
+  goHome,
+
+  async onLoad(options) {
     if (!getToken()) {
       wx.reLaunch({ url: '/pages/login/login' })
       return
     }
     this.setData({ id: options.id })
+    if (!(await guardPage(this, RESOURCE.ORDERS))) return
     this.loadDetail()
   },
 

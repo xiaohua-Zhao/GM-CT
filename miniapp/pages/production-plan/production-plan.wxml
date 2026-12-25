@@ -1,0 +1,40 @@
+<import src="../../templates/denied.wxml" />
+<template is="denied" wx:if="{{denied}}" data="{{message: deniedMessage}}" />
+<view wx:if="{{!denied}}" class="container plan-page">
+  <view class="search-card">
+    <input class="search-input" value="{{keyword}}" placeholder="生产计划单号" bindinput="onSearchInput" bindconfirm="search" />
+    <button class="search-button" bindtap="search">查询</button>
+    <button class="reset-button" bindtap="resetSearch">重置</button>
+  </view>
+
+  <scroll-view class="chip-scroll" scroll-x>
+    <view wx:for="{{stageChips}}" wx:key="label" class="chip {{stage === item.value ? 'chip-active' : ''}}" data-stage="{{item.value}}" bindtap="selectStage">{{item.label}}</view>
+  </scroll-view>
+
+  <view class="result-meta">共 {{total}} 条生产计划</view>
+
+  <view wx:if="{{records.length}}" class="plan-list">
+    <view wx:for="{{records}}" wx:key="id" class="card item-card" data-id="{{item.id}}" bindtap="openPlan">
+      <view class="item-head">
+        <view>
+          <view class="item-title">{{item.prodPlanNo || '计划 #' + item.id}}</view>
+          <view class="item-sub">{{item.stageText}} · 订单 #{{item.orderId || '—'}}</view>
+        </view>
+        <view class="status-tag {{item.statusClass}}">{{item.statusText}}</view>
+      </view>
+      <view class="item-grid">
+        <view class="item-field"><text>计划数量</text><strong>{{item.qtyText}} 件</strong></view>
+        <view class="item-field"><text>完成进度</text><strong>{{item.rate}}%</strong></view>
+        <view class="item-field item-full"><text>计划周期</text><strong>{{item.dateText}}</strong></view>
+      </view>
+      <view class="progress-track plan-progress"><view class="progress-fill" style="{{item.progressStyle}}"></view></view>
+      <view class="item-foot">
+        <text>已完成 {{item.doneText}}</text>
+        <text>查看详情 ›</text>
+      </view>
+    </view>
+  </view>
+  <view wx:else class="empty">暂无生产计划</view>
+  <view wx:if="{{loading}}" class="loading-tip">加载中...</view>
+  <view wx:if="{{!hasMore && records.length}}" class="loading-tip">已经到底了</view>
+</view>

@@ -65,6 +65,7 @@
     <!-- 【公共列】领料行全字段，表别名固定为 r，主键别名为 id（resultType 自动映射依赖 id 映射主键）。 -->
     <sql id="ReqColumns">
         r.material_req_id AS id,
+        r.company_id,
         r.dept_id,
         r.req_no,
         r.seq_no,

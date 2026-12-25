@@ -11,6 +11,7 @@
     <!-- 【公共列】发货单全字段，别名 s，主键别名为 id。 -->
     <sql id="DeliveryColumns">
         s.delivery_id AS id,
+        s.company_id,
         s.dept_id,
         s.delivery_no,
         s.order_id,

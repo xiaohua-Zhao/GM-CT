@@ -10,6 +10,7 @@
     <!-- 【公共列】出入库流水全字段，别名 f，主键别名为 id。 -->
     <sql id="FlowColumns">
         f.flow_id AS id,
+        f.company_id,
         f.dept_id,
         f.flow_no,
         f.seq_no,

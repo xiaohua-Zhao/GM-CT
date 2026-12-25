@@ -1,0 +1,43 @@
+<import src="../../templates/denied.wxml" />
+<template is="denied" wx:if="{{denied}}" data="{{message: deniedMessage}}" />
+<view wx:if="{{!denied}}" class="container device-detail-page">
+  <block wx:if="{{device}}">
+    <view class="card">
+      <view class="item-head">
+        <view>
+          <view class="item-title">{{device.deviceName || '未命名设备'}}</view>
+          <view class="item-sub">{{device.deviceNo || '无编号'}} · {{device.typeText}}</view>
+        </view>
+        <view class="status-tag {{device.statusClass}}">{{device.statusText}}</view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="section-title">设备信息</view>
+      <view class="detail-row"><text>设备编号</text><strong>{{device.deviceNo || '—'}}</strong></view>
+      <view class="detail-row"><text>设备名称</text><strong>{{device.deviceName || '—'}}</strong></view>
+      <view class="detail-row"><text>设备类型</text><strong>{{device.typeText}}</strong></view>
+      <view class="detail-row"><text>品牌 / 型号</text><strong>{{device.modelText}}</strong></view>
+      <view wx:if="{{device.serialNo}}" class="detail-row"><text>出厂编号</text><strong>{{device.serialNo}}</strong></view>
+      <view wx:if="{{device.location}}" class="detail-row"><text>存放位置</text><strong>{{device.location}}</strong></view>
+      <view wx:if="{{device.purchaseDate}}" class="detail-row"><text>购入日期</text><strong>{{device.purchaseDate}}</strong></view>
+      <view wx:if="{{device.price}}" class="detail-row"><text>设备原值</text><strong>¥{{device.priceText}}</strong></view>
+    </view>
+
+    <view wx:if="{{device.borrowDate || device.transportBy || device.expectReturnDate || device.returnDate}}" class="card">
+      <view class="section-title">借调信息</view>
+      <view wx:if="{{device.borrowDate}}" class="detail-row"><text>借调日期</text><strong>{{device.borrowDate}}</strong></view>
+      <view wx:if="{{device.transportBy}}" class="detail-row"><text>运输人</text><strong>{{device.transportBy}}</strong></view>
+      <view wx:if="{{device.expectReturnDate}}" class="detail-row"><text>预计归还</text><strong>{{device.expectReturnDate}}</strong></view>
+      <view wx:if="{{device.returnDate}}" class="detail-row"><text>实际归还</text><strong>{{device.returnDate}}</strong></view>
+    </view>
+
+    <view wx:if="{{device.remark}}" class="card">
+      <view class="section-title">备注</view>
+      <view class="remark-text">{{device.remark}}</view>
+    </view>
+  </block>
+
+  <view wx:if="{{loading && !device}}" class="loading-tip">加载中...</view>
+  <view wx:if="{{!loading && !device}}" class="empty">设备不存在或无权查看</view>
+</view>

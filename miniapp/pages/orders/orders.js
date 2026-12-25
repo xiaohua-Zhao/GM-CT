@@ -1,9 +1,12 @@
 const { request } = require('../../utils/request')
 const { getToken } = require('../../utils/auth')
+const { RESOURCE, guardPage, goHome } = require('../../utils/permissions')
 const { ORDER_STATUS_TEXT, ORDER_REVIEW_TEXT } = require('../../utils/constants')
 
 Page({
   data: {
+    denied: false,
+    deniedMessage: '',
     keyword: '',
     records: [],
     current: 1,
@@ -13,11 +16,14 @@ Page({
     hasMore: true
   },
 
-  onShow() {
+  goHome,
+
+  async onShow() {
     if (!getToken()) {
       wx.reLaunch({ url: '/pages/login/login' })
       return
     }
+    if (!(await guardPage(this, RESOURCE.ORDERS))) return
     this.loadOrders(true)
   },
 

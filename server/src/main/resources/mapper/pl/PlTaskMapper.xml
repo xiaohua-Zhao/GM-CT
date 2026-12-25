@@ -178,6 +178,7 @@
     <!-- 【公共列】工序任务全字段，别名 t，主键别名为 id。 -->
     <sql id="TaskColumns">
         t.task_id AS id,
+        t.company_id,
         t.prod_plan_id,
         t.task_no,
         t.seq_no,

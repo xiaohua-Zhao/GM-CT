@@ -18,6 +18,7 @@
     <!-- 【公共列】订单主表全字段，表别名固定为 o，主键别名为 id（resultType 自动映射依赖 id 映射主键）。 -->
     <sql id="OrderColumns">
         o.order_id AS id,
+        o.company_id,
         o.dept_id,
         o.order_no,
         o.order_type,

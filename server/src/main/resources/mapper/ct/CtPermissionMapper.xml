@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chengtai.fashionmgmt.module.ct.mapper.CtPermissionMapper">
+    <!-- 用途：角色授权批量保存时清空该角色旧授权，随后一次性批量写入新授权。 -->
+    <delete id="deleteBySubject">
+        DELETE FROM ct_gm.t_ct_permission
+        WHERE subject_type = #{subjectType}
+          AND subject_id = #{subjectId}
+    </delete>
+
+    <!-- 用途：批量写入页面动作授权；唯一键为 subject_type + subject_id + page_id + action_code，入参已在业务层去重。 -->
+    <insert id="insertBatch">
+        INSERT INTO ct_gm.t_ct_permission(
+            subject_type, subject_id, page_id, action_code,
+            oper_state, grant_source, remark, is_del
+        )
+        VALUES
+        <foreach collection="items" item="item" separator=",">
+            (#{item.subjectType}, #{item.subjectId}, #{item.pageId}, #{item.actionCode},
+             #{item.operState}, #{item.grantSource}, #{item.remark}, 0)
+        </foreach>
+    </insert>
+</mapper>

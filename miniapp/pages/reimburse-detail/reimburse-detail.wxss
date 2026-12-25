@@ -1,0 +1,175 @@
+.detail-page {
+  padding-bottom: 60rpx;
+}
+
+.detail-page.has-actions {
+  padding-bottom: 180rpx;
+}
+
+.hero-card {
+  background: linear-gradient(135deg, #1f3a5f, #2b6cb0);
+  color: #fff;
+  box-shadow: 0 14rpx 36rpx rgba(43, 108, 176, 0.2);
+}
+
+.hero-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.hero-no {
+  font-size: 27rpx;
+  font-weight: 600;
+  opacity: 0.92;
+  word-break: break-all;
+}
+
+.hero-amount {
+  margin-top: 18rpx;
+  font-size: 60rpx;
+  font-weight: 700;
+  letter-spacing: 1rpx;
+}
+
+.hero-sub {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  opacity: 0.82;
+}
+
+.hero-card .status-tag {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.reject-card {
+  border-left: 8rpx solid #d64545;
+}
+
+.reject-text {
+  color: #b93a3a;
+  font-size: 25rpx;
+  line-height: 1.6;
+}
+
+.reject-time {
+  margin-top: 10rpx;
+  color: #98a2b3;
+  font-size: 21rpx;
+}
+
+.timeline-item {
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid #edf1f5;
+}
+
+.timeline-item:last-child {
+  border-bottom: none;
+}
+
+.timeline-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.timeline-title {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #1f2d3d;
+}
+
+.timeline-meta {
+  margin-top: 8rpx;
+  color: #8a99ab;
+  font-size: 21rpx;
+}
+
+.timeline-opinion {
+  margin-top: 8rpx;
+  padding: 12rpx 16rpx;
+  border-radius: 10rpx;
+  background: #f5f8fc;
+  color: #52657c;
+  font-size: 22rpx;
+  line-height: 1.5;
+}
+
+.attach-row {
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid #edf1f5;
+}
+
+.attach-row:last-child {
+  border-bottom: none;
+}
+
+.attach-name {
+  font-size: 25rpx;
+  color: #2b6cb0;
+  word-break: break-all;
+}
+
+.attach-meta {
+  margin-top: 6rpx;
+  color: #8a99ab;
+  font-size: 21rpx;
+}
+
+.log-row {
+  display: flex;
+  gap: 16rpx;
+  padding: 14rpx 0;
+}
+
+.log-dot {
+  width: 12rpx;
+  height: 12rpx;
+  margin-top: 12rpx;
+  border-radius: 50%;
+  background: #2b6cb0;
+  flex-shrink: 0;
+}
+
+.log-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.log-text {
+  color: #1f2d3d;
+  font-size: 24rpx;
+  line-height: 1.5;
+}
+
+.log-meta {
+  margin-top: 4rpx;
+  color: #98a2b3;
+  font-size: 21rpx;
+}
+
+.empty-sub {
+  color: #98a2b3;
+  font-size: 23rpx;
+}
+
+.foot-tip {
+  margin-top: 8rpx;
+  padding: 22rpx;
+  border-radius: 14rpx;
+  background: #eef4fb;
+  color: #52657c;
+  font-size: 21rpx;
+  line-height: 1.7;
+}
+
+.action-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+}

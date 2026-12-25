@@ -1,0 +1,83 @@
+<import src="../../templates/denied.wxml" />
+<template is="denied" wx:if="{{denied}}" data="{{message: deniedMessage}}" />
+<view wx:if="{{!denied}}" class="container detail-page {{hasActions ? 'has-actions' : ''}}">
+  <block wx:if="{{detail}}">
+    <view class="hero-card card">
+      <view class="hero-head">
+        <view class="hero-no">{{detail.reimburseNo || '报账 #' + detail.id}}</view>
+        <view class="status-tag {{detail.statusClass}}">{{detail.statusText}}</view>
+      </view>
+      <view class="hero-amount">¥{{detail.amountText}}</view>
+      <view class="hero-sub">{{detail.typeText}} · {{detail.applicantName || '—'}} · {{detail.fillDate || '未填日期'}}</view>
+    </view>
+
+    <view wx:if="{{detail.status === 25 && detail.rejectReason}}" class="card reject-card">
+      <view class="section-title">驳回原因</view>
+      <view class="reject-text">{{detail.rejectReason}}</view>
+      <view wx:if="{{detail.rejectTime}}" class="reject-time">{{detail.rejectTime}}</view>
+    </view>
+
+    <view class="card">
+      <view class="section-title">基本信息</view>
+      <view class="detail-row"><text>报销类型</text><strong>{{detail.typeText}}</strong></view>
+      <view class="detail-row"><text>报销事由</text><strong>{{detail.item || '—'}}</strong></view>
+      <view class="detail-row"><text>事由说明</text><strong>{{detail.reason || '—'}}</strong></view>
+      <view class="detail-row"><text>申请人</text><strong>{{detail.applicantName || '—'}}</strong></view>
+      <view class="detail-row"><text>填单日期</text><strong>{{detail.fillDate || '—'}}</strong></view>
+      <view class="detail-row"><text>审批流</text><strong>{{detail.flowName || '未绑定审批流'}}</strong></view>
+      <view wx:if="{{detail.currentNodeName}}" class="detail-row"><text>当前节点</text><strong>{{detail.currentNodeName}}</strong></view>
+      <view wx:if="{{detail.submitTime}}" class="detail-row"><text>递交时间</text><strong>{{detail.submitTime}}</strong></view>
+      <view wx:if="{{detail.financeReviewerName}}" class="detail-row"><text>财务审核人</text><strong>{{detail.financeReviewerName}}</strong></view>
+      <view wx:if="{{detail.financeAuditTime}}" class="detail-row"><text>财务审核时间</text><strong>{{detail.financeAuditTime}}</strong></view>
+      <view wx:if="{{detail.reimbursedAt}}" class="detail-row"><text>报销确认时间</text><strong>{{detail.reimbursedAt}}</strong></view>
+      <view wx:if="{{detail.payMethod}}" class="detail-row"><text>付款方式</text><strong>{{detail.payMethodText}}</strong></view>
+      <view wx:if="{{detail.paymentFlowNo}}" class="detail-row"><text>付款流水号</text><strong>{{detail.paymentFlowNo}}</strong></view>
+      <view wx:if="{{detail.remark}}" class="detail-row"><text>备注</text><strong>{{detail.remark}}</strong></view>
+    </view>
+
+    <view wx:if="{{approvals.length}}" class="card">
+      <view class="section-title">审批进度</view>
+      <view wx:for="{{approvals}}" wx:key="id" class="timeline-item">
+        <view class="timeline-head">
+          <view class="timeline-title">{{item.seqNo}}. {{item.nodeName || item.staffName || '审批节点'}}</view>
+          <view class="status-tag {{item.statusClass}}">{{item.statusText}}</view>
+        </view>
+        <view wx:if="{{item.actedByName}}" class="timeline-meta">审批人：{{item.actedByName}}{{item.actedAt ? ' · ' + item.actedAt : ''}}</view>
+        <view wx:if="{{item.opinion}}" class="timeline-opinion">{{item.opinion}}</view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="section-title">附件（{{attachments.length}}）</view>
+      <view wx:if="{{attachments.length}}">
+        <view wx:for="{{attachments}}" wx:key="id" class="attach-row" data-index="{{index}}" bindtap="openAttachment">
+          <view class="attach-name">{{item.fileName || '未命名附件'}}</view>
+          <view class="attach-meta">{{item.category || '附件'}} · {{item.sizeText}} · 点击打开</view>
+        </view>
+      </view>
+      <view wx:else class="empty-sub">暂无附件</view>
+    </view>
+
+    <view wx:if="{{logs.length}}" class="card">
+      <view class="section-title">操作记录</view>
+      <view wx:for="{{logs}}" wx:key="id" class="log-row">
+        <view class="log-dot"></view>
+        <view class="log-main">
+          <view class="log-text">{{item.opinion || item.actionCode}}</view>
+          <view class="log-meta">{{item.operatorName || '系统'}} · {{item.timeText}}</view>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{detail.canReimburse}}" class="foot-tip">该单据已审核通过，报销确认需选择付款账户并生成付款流水，请在电脑端处理。</view>
+  </block>
+
+  <view wx:if="{{loading && !detail}}" class="loading-tip">加载中...</view>
+  <view wx:if="{{!loading && !detail}}" class="empty">报账单不存在或无权查看</view>
+</view>
+
+<view wx:if="{{hasActions}}" class="action-bar">
+  <button wx:if="{{detail.canReject}}" class="action-button action-danger" loading="{{acting}}" bindtap="reject">驳回</button>
+  <button wx:if="{{detail.canSubmit}}" class="action-button action-ghost" loading="{{acting}}" bindtap="submitBill">递交审核</button>
+  <button wx:if="{{detail.canApprove}}" class="action-button action-primary" loading="{{acting}}" bindtap="approve">审核通过</button>
+</view>

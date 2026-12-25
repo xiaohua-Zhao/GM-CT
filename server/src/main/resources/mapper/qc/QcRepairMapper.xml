@@ -10,6 +10,7 @@
     <!-- 【公共列】返修单全字段，别名 r，主键别名为 id。 -->
     <sql id="RepairColumns">
         r.qc_repair_id AS id,
+        r.company_id,
         r.dept_id,
         r.repair_no,
         r.qc_record_id,

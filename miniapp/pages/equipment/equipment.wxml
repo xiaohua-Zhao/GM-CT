@@ -1,0 +1,69 @@
+<import src="../../templates/denied.wxml" />
+<template is="denied" wx:if="{{denied}}" data="{{message: deniedMessage}}" />
+<view wx:if="{{!denied}}" class="container equipment-page">
+  <view wx:if="{{canDevices && canLogs}}" class="segment-bar">
+    <view class="segment-item {{tab === 'devices' ? 'segment-active' : ''}}" data-tab="devices" bindtap="switchTab">设备台账</view>
+    <view class="segment-item {{tab === 'logs' ? 'segment-active' : ''}}" data-tab="logs" bindtap="switchTab">保养维修</view>
+  </view>
+
+  <view class="search-card">
+    <input class="search-input" value="{{keyword}}" placeholder="{{tab === 'devices' ? '设备编号' : '记录单号'}}" bindinput="onSearchInput" bindconfirm="search" />
+    <button class="search-button" bindtap="search">查询</button>
+    <button class="reset-button" bindtap="resetSearch">重置</button>
+  </view>
+
+  <view class="result-meta">共 {{total}} 条{{tab === 'devices' ? '设备' : '记录'}}</view>
+
+  <block wx:if="{{tab === 'devices'}}">
+    <view wx:if="{{records.length}}" class="list">
+      <view wx:for="{{records}}" wx:key="id" class="card item-card" data-id="{{item.id}}" bindtap="openDevice">
+        <view class="item-head">
+          <view>
+            <view class="item-title">{{item.deviceName || '未命名设备'}}</view>
+            <view class="item-sub">{{item.deviceNo || '无编号'}} · {{item.typeText}}</view>
+          </view>
+          <view class="status-tag {{item.statusClass}}">{{item.statusText}}</view>
+        </view>
+        <view class="item-grid">
+          <view class="item-field"><text>品牌 / 型号</text><strong>{{item.modelText}}</strong></view>
+          <view class="item-field"><text>存放位置</text><strong>{{item.location || '—'}}</strong></view>
+          <view class="item-field"><text>购入日期</text><strong>{{item.purchaseDate || '—'}}</strong></view>
+          <view class="item-field"><text>设备原值</text><strong>{{item.priceText}}</strong></view>
+        </view>
+        <view class="item-foot">
+          <text>{{item.deviceNo || '—'}}</text>
+          <text>查看详情 ›</text>
+        </view>
+      </view>
+    </view>
+    <view wx:else class="empty">暂无设备台账</view>
+  </block>
+
+  <block wx:else>
+    <view wx:if="{{logs.length}}" class="list">
+      <view wx:for="{{logs}}" wx:key="id" class="card item-card" data-id="{{item.deviceId}}" bindtap="openDevice">
+        <view class="item-head">
+          <view>
+            <view class="item-title">{{item.typeText}} · {{item.logDate || '未填日期'}}</view>
+            <view class="item-sub">{{item.deviceName}}</view>
+          </view>
+          <view class="status-tag {{item.statusClass}}">{{item.statusText}}</view>
+        </view>
+        <view class="item-grid">
+          <view wx:if="{{item.faultDesc}}" class="item-field item-full"><text>故障描述</text><strong>{{item.faultDesc}}</strong></view>
+          <view wx:if="{{item.logContent}}" class="item-field item-full"><text>处理内容</text><strong>{{item.logContent}}</strong></view>
+          <view wx:if="{{item.costAmount}}" class="item-field"><text>费用</text><strong>¥{{item.costText}}</strong></view>
+          <view wx:if="{{item.nextDate}}" class="item-field"><text>下次保养</text><strong>{{item.nextDate}}</strong></view>
+        </view>
+        <view class="item-foot">
+          <text>{{item.logNo || '—'}}</text>
+          <text>查看设备 ›</text>
+        </view>
+      </view>
+    </view>
+    <view wx:else class="empty">暂无保养维修记录</view>
+  </block>
+
+  <view wx:if="{{loading}}" class="loading-tip">加载中...</view>
+  <view wx:if="{{!hasMore && (tab === 'devices' ? records.length : logs.length)}}" class="loading-tip">已经到底了</view>
+</view>

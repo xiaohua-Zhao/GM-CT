@@ -157,6 +157,7 @@
     <!-- 【公共列】生产计划全字段，别名 p，主键别名为 id。 -->
     <sql id="PlanColumns">
         p.prod_plan_id AS id,
+        p.company_id,
         p.dept_id,
         p.prod_plan_no,
         p.order_id,

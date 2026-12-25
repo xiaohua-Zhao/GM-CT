@@ -3,14 +3,17 @@ package com.chengtai.fashionmgmt.module.ct.controller;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.chengtai.fashionmgmt.common.CodeAwareCrudController;
 import com.chengtai.fashionmgmt.common.BaseService;
+import com.chengtai.fashionmgmt.common.Result;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.service.CtDeptService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.util.StringUtils;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Map;
 
 /** 部门管理接口，调用链：Controller -> Service -> Mapper -> t_ct_dept。 */
@@ -20,6 +23,13 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class CtDeptController extends CodeAwareCrudController<CtDept> {
     private final CtDeptService service;
+
+    /** 业务表单部门下拉选项：登录后可用，按当前公司上下文返回启用部门，不依赖部门管理页面权限。 */
+    @GetMapping("/options")
+    public Result<List<CtDept>> options() {
+        List<CtDept> result = service.listLookupOptions();
+        return Result.success(result);
+    }
 
     /**
      * 返回部门模块使用的自动编码业务类型。

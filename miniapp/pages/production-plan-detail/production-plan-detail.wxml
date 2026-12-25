@@ -1,0 +1,62 @@
+<import src="../../templates/denied.wxml" />
+<template is="denied" wx:if="{{denied}}" data="{{message: deniedMessage}}" />
+<view wx:if="{{!denied}}" class="container plan-detail-page">
+  <block wx:if="{{plan}}">
+    <view class="card">
+      <view class="item-head">
+        <view>
+          <view class="item-title">{{plan.prodPlanNo || '计划 #' + plan.id}}</view>
+          <view class="item-sub">{{plan.stageText}} · 订单 #{{plan.orderId || '—'}}</view>
+        </view>
+        <view class="status-tag {{plan.statusClass}}">{{plan.statusText}}</view>
+      </view>
+      <view class="item-grid">
+        <view class="item-field"><text>计划数量</text><strong>{{plan.qtyText}} 件</strong></view>
+        <view class="item-field"><text>工序阶段</text><strong>{{plan.stageText}}</strong></view>
+        <view class="item-field item-full"><text>计划周期</text><strong>{{plan.dateText}}</strong></view>
+      </view>
+    </view>
+
+    <view wx:if="{{progress}}" class="card">
+      <view class="progress-head">
+        <text class="section-title progress-title">整体进度</text>
+        <text class="progress-rate">{{progress.rateText}}%</text>
+      </view>
+      <view class="progress-track"><view class="progress-fill" style="{{progress.progressStyle}}"></view></view>
+      <view class="progress-meta">
+        <text>已完成 {{progress.qtyDoneText}} / {{progress.qtyPlanText}}</text>
+        <text>任务 {{progress.taskDone}} / {{progress.taskCount}}</text>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="section-title">工序进度（{{processes.length}}）</view>
+      <view wx:if="{{processes.length}}">
+        <view wx:for="{{processes}}" wx:key="planProcessId" class="process-row">
+          <view class="process-row-head">
+            <view class="process-name">{{item.seqNo}}. {{item.processName}}</view>
+            <view class="process-rate">{{item.rateText}}%</view>
+          </view>
+          <view class="progress-track process-track"><view class="progress-fill" style="{{item.progressStyle}}"></view></view>
+          <view class="process-meta">
+            <text>完成 {{item.qtyText}}</text>
+            <text>工价 ¥{{item.priceText}}</text>
+          </view>
+        </view>
+      </view>
+      <view wx:else class="empty">暂无工序数据</view>
+    </view>
+
+    <view wx:if="{{plan.remark || plan.rejectReason}}" class="card">
+      <view wx:if="{{plan.remark}}" class="detail-row"><text>备注</text><strong>{{plan.remark}}</strong></view>
+      <view wx:if="{{plan.rejectReason}}" class="detail-row"><text>驳回原因</text><strong>{{plan.rejectReason}}</strong></view>
+    </view>
+
+    <view wx:if="{{plan.canRelease}}" class="release-wrap">
+      <button class="action-button action-primary" loading="{{releasing}}" bindtap="releasePlan">下发生产</button>
+    </view>
+  </block>
+
+  <view wx:if="{{loading && !plan}}" class="loading-tip">加载中...</view>
+  <view wx:if="{{!loading && !plan}}" class="empty">生产计划不存在或无权查看</view>
+</view>

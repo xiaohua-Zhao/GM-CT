@@ -12,7 +12,9 @@ import java.util.Set;
 public class ApiPermissionRegistry {
     private static final Set<String> EXEMPT_APIS = Set.of(
             "/api/health", "/api/auth/login", "/api/auth/me", "/api/auth/logout", "/api/auth/password",
-            "/api/sys/options", "/api/files/upload", "/api/files"
+            "/api/sys/options", "/api/files/upload", "/api/files",
+            // 业务表单下拉专用只读接口：只返回精简选项数据，复用部门/员工管理页面权限会把普通业务角色挡在下拉之外
+            "/api/ct/depts/options", "/api/ct/staffs/options"
     );
     private static final Set<String> APPROVE_SUFFIXES = Set.of(
             "audit", "review", "approve", "confirm", "release", "reject", "close",
@@ -101,6 +103,10 @@ public class ApiPermissionRegistry {
         if (HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method)) return Constants.PermissionAction.VIEW;
         if (HttpMethod.DELETE.matches(method)) return Constants.PermissionAction.DELETE;
         String uri = request.getRequestURI().toLowerCase();
+        // 计划进度批量查询虽然用 POST 传 id 列表，但本质是只读查询，按查看权限放行
+        if (uri.endsWith("/progress-batch")) return Constants.PermissionAction.VIEW;
+        // 角色授权批量保存沿用原逐条授权新增的权限口径，避免角色管理员因缺少权限页“修改”动作而无法保存
+        if (uri.endsWith("/role-batch-save")) return Constants.PermissionAction.ADD;
         for (String suffix : APPROVE_SUFFIXES) {
             if (uri.endsWith("/" + suffix)) return Constants.PermissionAction.APPROVE;
         }

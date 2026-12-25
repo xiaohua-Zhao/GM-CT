@@ -25,3 +25,8 @@ export function updateOne(api, id, data) {
 export function deleteOne(api, id) {
   return http.delete(`${normalizeApi(api)}/${id}`)
 }
+
+// 批量整体保存角色页面动作授权（一次请求完成替换）。
+export function saveRolePermissions(roleId, permissions) {
+  return http.post('/ct/permissions/role-batch-save', { roleId, permissions })
+}
