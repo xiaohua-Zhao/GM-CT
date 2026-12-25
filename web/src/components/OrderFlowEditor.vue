@@ -42,8 +42,15 @@
           </el-form-item>
           <el-form-item label="客户电话"><el-input :model-value="form.customerPhone || '—'" readonly /></el-form-item>
           <el-form-item label="客户名称"><el-input :model-value="form.customerName || '—'" readonly /></el-form-item>
-          <el-form-item label="归属部门">
-            <el-select v-model="form.deptId" disabled filterable style="width:100%"><el-option v-for="item in deptOptions" :key="item.id" :label="item.deptName" :value="item.id" /></el-select>
+          <el-form-item label="所属公司" :required="isCreate">
+            <el-select v-model="form.companyId" :disabled="!canPickCompany" filterable placeholder="请选择所属公司" style="width:100%" @change="handleCompanyChange">
+              <el-option v-for="item in companyOptions" :key="item.id" :label="item.name" :value="item.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="所属部门" :required="isCreate">
+            <el-select v-model="form.deptId" :disabled="!form.companyId" filterable placeholder="请选择所属部门" style="width:100%">
+              <el-option v-for="item in filteredDeptOptions" :key="item.id" :label="item.deptName" :value="item.id" />
+            </el-select>
           </el-form-item>
           <el-form-item label="跟单员">
             <el-select v-model="form.salesmanId" filterable clearable style="width:100%"><el-option v-for="item in staffOptions" :key="item.id" :label="item.staffName + '（' + item.staffCode + '）'" :value="item.id" /></el-select>
@@ -366,6 +373,7 @@ import { confirmSample } from '../api/samples'
 import { loadLookupData } from '../api/lookups'
 import { dictOptions, enumOptions } from '../utils/options'
 import { getStoredUser } from '../utils/auth'
+import { getSelectableCompanies, getSelectedCompanyId } from '../utils/company'
 import { AUDIT_RESULT, FIN_FLOW_STATUS, ORDER_STATUS, SAMPLE_STATUS } from '../constants/business'
 
 const props = defineProps({
@@ -409,6 +417,8 @@ const metrics = ref({ viable: false, grossProfit: 0, grossMarginRate: 0, costCom
 const unitOptions = ref([])
 const staffOptions = ref([])
 const deptOptions = ref([])
+const companyOptions = ref([])
+const contextSelectedCompanyId = ref(null)
 const styleOptions = ref([])
 const processOptions = ref([])
 const commonOptions = ref([])
@@ -435,6 +445,18 @@ const planStatusOptions = computed(() => enumOptions('FIN_PLAN_STATUS'))
 const flowStatusOptions = computed(() => enumOptions('FIN_FLOW_STATUS'))
 
 const isCreate = computed(() => props.mode === 'create')
+// 仅跨公司用户切到「全部公司」时（contextSelectedCompanyId=0）才允许在订单表单里手选所属公司；
+// 顶栏选定具体公司或非跨公司用户，所属公司固定为当前公司，不可随意改到别的公司。
+const canPickCompany = computed(() => isCreate.value && contextSelectedCompanyId.value === 0)
+// 所属部门只能从所选公司下面的部门里选（含公司根节点本身，作为未细分部门时的默认归属）。
+const filteredDeptOptions = computed(() => {
+  const companyId = Number(form.companyId || 0)
+  if (!companyId) return []
+  return deptOptions.value
+    .filter(item => Number(item.companyId) === companyId)
+    .slice()
+    .sort((a, b) => (Number(a.deptLevel || 0) - Number(b.deptLevel || 0)) || (Number(a.sortNo || 0) - Number(b.sortNo || 0)) || (Number(a.id) - Number(b.id)))
+})
 const pageTitle = computed(() => isCreate.value ? '新增订单' : props.mode === 'edit' ? '编辑订单' : '订单详情')
 const formEditable = computed(() => isCreate.value || form.editable === true)
 // 订单详情页只要当前状态允许编辑，就直接开放编辑和保存，不再需要先点「编辑订单」。
@@ -587,11 +609,18 @@ function itemPlanCost(row) {
   return Number(((unit?.total || 0) * Number(row.qty || 0)).toFixed(2))
 }
 
-// 初始化空白订单：归属部门、跟单员、下单日期按当前操作人自动带出且不可改。
+// 初始化空白订单：跟单员、下单日期按当前操作人自动带出；所属公司按顶栏上下文带出（全部公司时留空必选），
+// 所属部门等下拉选项加载后再按“当前人在该公司下的部门，否则公司根部门”兜底。
 function resetForm() {
   Object.keys(form).forEach(key => delete form[key])
   const user = getStoredUser() || {}
-  Object.assign(form, { orderNo: '', unitId: null, customerName: '', customerPhone: '', customerSettleType: '', orderType: 1, deptId: user.deptId ?? null, salesmanId: user.id ?? null, orderDate: today(), startDate: '', deliveryDatePlan: '', deliveryDateAct: '', payDatePlan: '', qtyTotal: null, amountTotal: null, taxRate: 0.13, amountTax: null, costPlan: null, materialCost: null, laborCost: null, costAct: null, depositAmount: null, isProducible: 0, releaseTime: '', status: ORDER_STATUS.INITIAL, delayDays: 0, reviewResult: 0, closeReasonType: null, closeReason: '', remark: '', editable: true })
+  const selectedCompanyId = getSelectedCompanyId(user)
+  contextSelectedCompanyId.value = selectedCompanyId
+  companyOptions.value = getSelectableCompanies(user)
+  const initialCompanyId = selectedCompanyId === null
+    ? (Number(user.companyId) > 0 ? Number(user.companyId) : null)
+    : (selectedCompanyId > 0 ? selectedCompanyId : null)
+  Object.assign(form, { orderNo: '', unitId: null, customerName: '', customerPhone: '', customerSettleType: '', orderType: 1, companyId: initialCompanyId, deptId: null, salesmanId: user.id ?? null, orderDate: today(), startDate: '', deliveryDatePlan: '', deliveryDateAct: '', payDatePlan: '', qtyTotal: null, amountTotal: null, taxRate: 0.13, amountTax: null, costPlan: null, materialCost: null, laborCost: null, costAct: null, depositAmount: null, isProducible: 0, releaseTime: '', status: ORDER_STATUS.INITIAL, delayDays: 0, reviewResult: 0, closeReasonType: null, closeReason: '', remark: '', editable: true })
   items.value = [createBlankItem(1)]
   plans.value = []
   progress.value = [{ name: '订单创建', state: 'current' }, { name: '审核/评审', state: 'pending' }, { name: '样衣确认 / 放行', state: 'pending' }, { name: '生产与交付', state: 'pending' }, { name: '订单完成', state: 'pending' }]
@@ -673,6 +702,26 @@ async function loadOptions() {
   const [units, staffs, depts, styles, processes, commons] = await Promise.all([loadLookupData('units'), loadLookupData('staffs'), loadLookupData('depts'), loadLookupData('styles'), loadLookupData('processes'), loadLookupData('commons')])
   unitOptions.value = units; staffOptions.value = staffs; deptOptions.value = depts; styleOptions.value = styles; processOptions.value = processes; commonOptions.value = commons
 }
+// 根据所属公司带出默认所属部门：操作人部门属于该公司则用之，否则用公司根部门。
+function defaultDeptForCompany(companyId) {
+  const id = Number(companyId || 0)
+  if (!id) return null
+  const user = getStoredUser() || {}
+  const userDeptId = Number(user.deptId || 0)
+  if (userDeptId && deptOptions.value.some(item => Number(item.id) === userDeptId && Number(item.companyId) === id)) return userDeptId
+  return id
+}
+// 切换所属公司后重置所属部门，避免残留其他公司的部门。
+function handleCompanyChange(companyId) {
+  form.companyId = companyId ? Number(companyId) : null
+  form.deptId = defaultDeptForCompany(form.companyId)
+}
+// 详情接口返回的公司若不在下拉选项中（例如历史公司），补一条兜底选项避免只显示数字 ID。
+function ensureCompanyOption(companyId, companyName) {
+  const id = Number(companyId || 0)
+  if (!id || companyOptions.value.some(item => Number(item.id) === id)) return
+  companyOptions.value = [...companyOptions.value, { id, name: companyName || `公司 #${id}` }]
+}
 // 加载订单聚合详情；保存后可直接传入刚拿到的订单 id，避免等父组件 props 更新。
 async function loadDetail(orderId = props.orderId) {
   if (!orderId) return
@@ -682,6 +731,10 @@ async function loadDetail(orderId = props.orderId) {
   const data = response.data.data
   Object.keys(form).forEach(key => delete form[key])
   Object.assign(form, data.order || {})
+  ensureCompanyOption(form.companyId, form.companyName)
+  if (form.companyId && (!form.deptId || !filteredDeptOptions.value.some(item => Number(item.id) === Number(form.deptId)))) {
+    form.deptId = defaultDeptForCompany(form.companyId)
+  }
   // 数量/金额为 0 时按“未填写”展示为空，避免输入框残留 0 需要手动删除；保存时仍按 0 提交。
   form.qtyTotal = Number(form.qtyTotal || 0) > 0 ? Number(form.qtyTotal) : null
   form.amountTotal = Number(form.amountTotal || 0) > 0 ? Number(form.amountTotal) : null
@@ -996,6 +1049,8 @@ async function saveAllItems() {
 // 保存订单头和全部明细。
 async function save() {
   if (!form.unitId) return ElMessage.warning('请选择客户单位')
+  if (!form.companyId) return ElMessage.warning('请选择所属公司')
+  if (!form.deptId) return ElMessage.warning('请选择所属部门')
   if (!form.orderDate || !form.deliveryDatePlan) return ElMessage.warning('请选择下单日期和预计交期')
   if (!items.value.length) return ElMessage.warning('订单至少需要一条明细')
   items.value.forEach(item => syncItemAmount(item))
@@ -1122,7 +1177,7 @@ function goSamples() { router.push('/samples') }
 onMounted(async () => {
   loading.value = true
   try {
-    resetForm(); await loadOptions(); if (!isCreate.value) await loadDetail(); else recalcTotals()
+    resetForm(); await loadOptions(); if (!isCreate.value) await loadDetail(); else { form.deptId = defaultDeptForCompany(form.companyId); recalcTotals() }
   } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '加载订单页面失败') }
   finally { loading.value = false }
 })

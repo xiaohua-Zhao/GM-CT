@@ -7,6 +7,7 @@ import com.chengtai.fashionmgmt.common.BusinessValueUtils;
 import com.chengtai.fashionmgmt.common.Constants;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
 import com.chengtai.fashionmgmt.module.od.service.OdOrderService;
@@ -26,6 +27,7 @@ import java.math.BigDecimal;
 public class OdOrderServiceImpl extends AbstractBaseService<OdOrderMapper, OdOrder> implements OdOrderService {
     private final OdOrderMapper mapper;
     private final CodeGeneratorService codeGeneratorService;
+    private final CompanyService companyService;
     private final BusinessLogJson logJson;
 
     /** 新增业务数据：记录入参日志、校验规则、计算业务字段并执行自定义新增SQL。 */
@@ -46,8 +48,13 @@ public class OdOrderServiceImpl extends AbstractBaseService<OdOrderMapper, OdOrd
         if (mapper.countByOrderNo(request.getOrderNo(), null) > 0) {
             throw new BusinessValidationException("订单号已存在：" + request.getOrderNo());
         }
-        if (request.getCompanyId() == null || request.getCompanyId() <= 0) {
-            request.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
+        Long companyId = companyService.resolveCreateCompanyId(request.getCompanyId());
+        request.setCompanyId(companyId);
+        if (request.getDeptId() != null && !companyService.deptBelongsToCompany(request.getDeptId(), companyId)) {
+            throw new BusinessValidationException("所属部门必须属于所选公司");
+        }
+        if (request.getDeptId() == null || !companyService.deptBelongsToCompany(request.getDeptId(), companyId)) {
+            request.setDeptId(companyId);
         }
         int affected = mapper.insertBusiness(request, currentUserId());
         log.info("[OD_ORDER][CREATE][OUT] class={} method={} affected={} orderId={} orderNo={} response={}",
@@ -78,9 +85,17 @@ public class OdOrderServiceImpl extends AbstractBaseService<OdOrderMapper, OdOrd
         String originalCloseTime = existing.getCloseTime();
         Integer originalProducible = existing.getIsProducible();
         String originalReleaseTime = existing.getReleaseTime();
+        Long originalCompanyId = existing.getCompanyId();
         java.math.BigDecimal originalDeposit = existing.getDepositAmount();
         java.math.BigDecimal originalCostAct = existing.getCostAct();
         BusinessValueUtils.copyNonNullProperties(request, existing);
+        // 所属公司创建后不允许修改，所属部门必须属于订单所属公司
+        existing.setCompanyId(originalCompanyId);
+        if (originalCompanyId != null && originalCompanyId > 0
+                && existing.getDeptId() != null
+                && !companyService.deptBelongsToCompany(existing.getDeptId(), originalCompanyId)) {
+            throw new BusinessValidationException("所属部门必须属于订单所属公司");
+        }
         existing.setOrderNo(originalOrderNo);
         existing.setStatus(originalStatus);
         existing.setReviewResult(originalReviewResult);

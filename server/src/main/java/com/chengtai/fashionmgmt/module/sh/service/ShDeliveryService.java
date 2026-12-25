@@ -120,8 +120,8 @@ public class ShDeliveryService extends AbstractBaseService<ShDeliveryMapper, ShD
         if (!BizEnums.DeliveryStatus.DRAFT.matches(delivery.getStatus())) throw new BusinessValidationException("只有草稿发货单可以确认出库");
         List<ShDeliveryItem> items = items(deliveryId);
         if (items.isEmpty()) throw new BusinessValidationException("发货明细为空");
-        StWarehouse warehouse = warehouseMapper.findFirstEnabledFinished();
-        if (warehouse == null) throw new BusinessValidationException("请先维护成品仓库");
+        StWarehouse warehouse = delivery.getCompanyId() == null ? null : warehouseMapper.findFirstEnabledFinishedByCompany(delivery.getCompanyId());
+        if (warehouse == null) throw new BusinessValidationException("当前公司尚未维护成品仓库");
         String flowNo = codeGeneratorService.generate("STOCK_FLOW").getPreviewCode();
         int seq = 1;
         for (ShDeliveryItem item : items) {

@@ -129,9 +129,14 @@ public class PuReceiptService extends AbstractBaseService<PuReceiptMapper, PuRec
 
         Long warehouseId = request.getWarehouseId();
         if (warehouseId == null) {
-            StWarehouse virtual = warehouseMapper.findDefaultVirtual();
-            if (virtual == null) throw new BusinessValidationException("未配置默认虚拟仓，请先在仓库管理中设置虚拟仓");
+            StWarehouse virtual = warehouseMapper.findDefaultVirtualByCompany(po.getCompanyId());
+            if (virtual == null) throw new BusinessValidationException("当前公司未配置默认虚拟仓，请先在仓库管理中设置虚拟仓");
             warehouseId = virtual.getId();
+        } else {
+            StWarehouse chosen = warehouseMapper.selectById(warehouseId);
+            if (chosen == null || !java.util.Objects.equals(chosen.getCompanyId(), po.getCompanyId())) {
+                throw new BusinessValidationException("到货仓库必须属于采购单所属公司");
+            }
         }
 
         PuReceipt receipt = new PuReceipt();

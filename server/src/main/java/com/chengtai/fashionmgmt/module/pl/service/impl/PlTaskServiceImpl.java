@@ -9,6 +9,7 @@ import com.chengtai.fashionmgmt.common.BusinessValueUtils;
 import com.chengtai.fashionmgmt.common.ColumnNames;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan;
 import com.chengtai.fashionmgmt.module.pl.entity.PlTask;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlProdPlanMapper;
@@ -32,6 +33,7 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
     private final PlTaskMapper mapper;
     private final PlProdPlanMapper planMapper;
     private final CodeGeneratorService codeGeneratorService;
+    private final CompanyService companyService;
     private final BusinessLogJson logJson;
 
     /**
@@ -45,10 +47,21 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         normalize(request);
         // 任务继承生产计划所属公司；兜底当前写入公司
         PlProdPlan plan = request.getProdPlanId() == null ? null : planMapper.selectById(request.getProdPlanId());
+        if (request.getProdPlanId() != null && plan == null) {
+            throw new BusinessValidationException("生产计划不存在或无权访问");
+        }
+        Long companyId;
         if (plan != null && plan.getCompanyId() != null && plan.getCompanyId() > 0) {
-            request.setCompanyId(plan.getCompanyId());
-        } else if (request.getCompanyId() == null || request.getCompanyId() <= 0) {
-            request.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
+            companyId = plan.getCompanyId();
+        } else {
+            companyId = companyService.resolveCreateCompanyId(request.getCompanyId());
+        }
+        request.setCompanyId(companyId);
+        if (request.getDeptId() != null && !companyService.deptBelongsToCompany(request.getDeptId(), companyId)) {
+            throw new BusinessValidationException("执行部门必须属于生产计划所属公司");
+        }
+        if (request.getDeptId() == null || !companyService.deptBelongsToCompany(request.getDeptId(), companyId)) {
+            request.setDeptId(companyService.resolveDeptForCompany(null, plan == null ? null : plan.getDeptId(), companyId));
         }
         // 任务号一律后台生成，忽略客户端传入值。
         request.setTaskNo(codeGeneratorService.generate("PROD_TASK").getPreviewCode());
@@ -80,9 +93,14 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         }
         String originalTaskNo = existing.getTaskNo();
         Long originalPlanId = existing.getProdPlanId();
+        Long originalCompanyId = existing.getCompanyId();
         BusinessValueUtils.copyNonNullProperties(request, existing);
         existing.setTaskNo(originalTaskNo);
         existing.setProdPlanId(originalPlanId);
+        existing.setCompanyId(originalCompanyId);
+        if (existing.getDeptId() != null && originalCompanyId != null && !companyService.deptBelongsToCompany(existing.getDeptId(), originalCompanyId)) {
+            throw new BusinessValidationException("执行部门必须属于生产计划所属公司");
+        }
         normalize(existing);
         validate(existing, false);
         if (mapper.countByPlanStageDeptSeq(existing.getProdPlanId(), existing.getProcessStage(),

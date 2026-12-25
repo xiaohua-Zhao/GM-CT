@@ -10,6 +10,7 @@ import com.chengtai.fashionmgmt.common.ColumnNames;
 import com.chengtai.fashionmgmt.common.Constants;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrderItem;
 import com.chengtai.fashionmgmt.module.od.mapper.OdOrderItemMapper;
@@ -51,6 +52,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
     private final OdOrderMapper orderMapper;
     private final OdOrderItemMapper orderItemMapper;
     private final CodeGeneratorService codeGeneratorService;
+    private final CompanyService companyService;
     private final BusinessLogJson logJson;
 
     /** 新增样衣并校验订单评审状态和款式关联。 */
@@ -60,6 +62,7 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         log.info("[SM_SAMPLE][CREATE][IN] request={}", logJson.toJson(request));
         request.setId(null);
         normalize(request);
+        syncFromOrder(request);
         validate(request);
         // 样衣编号一律后台生成，忽略客户端传入值。
         request.setSampleNo(codeGeneratorService.generate("SAMPLE").getPreviewCode());
@@ -82,10 +85,13 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
         }
         String sampleNo = existing.getSampleNo();
         Long orderId = existing.getOrderId();
+        Long originalCompanyId = existing.getCompanyId();
         BusinessValueUtils.copyNonNullProperties(request, existing);
         existing.setSampleNo(sampleNo);
         existing.setOrderId(orderId);
+        existing.setCompanyId(originalCompanyId);
         normalize(existing);
+        syncFromOrder(existing);
         validate(existing);
         boolean success = updateById(existing);
         if (success) ensureOrderSampleGenerating(existing.getOrderId());
@@ -283,6 +289,20 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
 
     public List<SmSampleLog> logs(Long sampleId) {
         return logMapper.listBySampleId(sampleId);
+    }
+
+    /** 样衣继承订单的所属公司与部门，避免无 company_id 或归属到登录人集团部门。 */
+    private void syncFromOrder(SmSample sample) {
+        if (sample == null || sample.getOrderId() == null) return;
+        OdOrder order = orderMapper.selectById(sample.getOrderId());
+        if (order == null) return;
+        Long companyId = order.getCompanyId() != null && order.getCompanyId() > 0
+                ? order.getCompanyId() : sample.getCompanyId();
+        if (companyId == null || companyId <= 0) {
+            companyId = companyService.resolveCreateCompanyId(sample.getCompanyId());
+        }
+        sample.setCompanyId(companyId);
+        sample.setDeptId(companyService.resolveDeptForCompany(null, order.getDeptId(), companyId));
     }
 
     /** 补齐样衣默认值。 */

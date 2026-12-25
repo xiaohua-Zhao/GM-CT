@@ -6,11 +6,14 @@ import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import com.chengtai.fashionmgmt.module.fin.entity.FinPlan;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinPlanMapper;
 import com.chengtai.fashionmgmt.module.fin.service.FinPlanService;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
+import com.chengtai.fashionmgmt.module.pu.entity.PuOrder;
+import com.chengtai.fashionmgmt.module.pu.mapper.PuOrderMapper;
 import com.chengtai.fashionmgmt.module.sys.entity.SysUnit;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysUnitMapper;
 import com.chengtai.fashionmgmt.module.sys.service.CodeGeneratorService;
@@ -32,7 +35,9 @@ public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPl
     private final BusinessLogJson logJson;
     private final CodeGeneratorService codeGeneratorService;
     private final OdOrderMapper orderMapper;
+    private final PuOrderMapper puOrderMapper;
     private final SysUnitMapper unitMapper;
+    private final CompanyService companyService;
 
     /**
      * 新增计划：编码后台生成，实收/实付字段强制归零。
@@ -51,9 +56,7 @@ public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPl
         fillOrderPartner(request);
         validate(request);
         checkUnique(request, null);
-        if (request.getCompanyId() == null || request.getCompanyId() <= 0) {
-            request.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
-        }
+        request.setCompanyId(companyService.resolveCreateCompanyId(request.getCompanyId()));
         int affected = mapper.insertBusiness(request, currentUserId());
         log.info("[FIN_PLAN][CREATE][OUT] affected={} planId={} planNo={}", affected, request.getId(), request.getPlanNo());
         return affected == 1;
@@ -74,6 +77,7 @@ public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPl
         BigDecimal originalPaidAmount = existing.getPaidAmount();
         String originalPaidDate = existing.getPaidDate();
         Integer originalStatus = existing.getStatus();
+        Long originalCompanyId = existing.getCompanyId();
 
         BusinessValueUtils.copyNonNullProperties(request, existing);
         existing.setPlanNo(originalPlanNo);
@@ -84,6 +88,9 @@ public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPl
         existing.setStatus(originalStatus);
         normalize(existing);
         fillOrderPartner(existing);
+        if (!Integer.valueOf(1).equals(existing.getSourceType()) && !Integer.valueOf(2).equals(existing.getSourceType())) {
+            existing.setCompanyId(originalCompanyId);
+        }
         validate(existing);
         checkUnique(existing, existing.getId());
         int affected = mapper.updateBusiness(existing);
@@ -117,20 +124,41 @@ public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPl
         if (entity.getPlanAmount() != null) entity.setPlanAmount(BusinessValueUtils.money(entity.getPlanAmount()));
     }
 
-    /** 订单来源的收款计划按订单主档回填客户信息，避免前端伪造。 */
+    /** 按来源单据回填客户/供应商、部门与所属公司，避免前端伪造或跨公司创建收付款计划。 */
     private void fillOrderPartner(FinPlan entity) {
-        if (!Integer.valueOf(1).equals(entity.getSourceType()) || entity.getSourceId() == null) return;
-        OdOrder order = orderMapper.selectActiveById(entity.getSourceId());
-        if (order == null) throw new BusinessValidationException("订单不存在");
-        entity.setDeptId(order.getDeptId());
-        entity.setSourceNo(order.getOrderNo());
-        entity.setPartnerType(1);
-        entity.setPartnerId(order.getUnitId());
-        SysUnit unit = order.getUnitId() == null ? null : unitMapper.selectById(order.getUnitId());
-        if (unit != null) {
-            entity.setPartnerCode(unit.getUnitCode());
-            entity.setPartnerName(unit.getUnitName());
-            entity.setPartnerPhone(unit.getPhone());
+        if (Integer.valueOf(1).equals(entity.getSourceType()) && entity.getSourceId() != null) {
+            OdOrder order = orderMapper.selectActiveById(entity.getSourceId());
+            if (order == null) throw new BusinessValidationException("订单不存在或无权访问");
+            if (order.getCompanyId() != null && order.getCompanyId() > 0) {
+                entity.setCompanyId(order.getCompanyId());
+            }
+            entity.setDeptId(order.getDeptId());
+            entity.setSourceNo(order.getOrderNo());
+            entity.setPartnerType(1);
+            entity.setPartnerId(order.getUnitId());
+            SysUnit unit = order.getUnitId() == null ? null : unitMapper.selectById(order.getUnitId());
+            if (unit != null) {
+                entity.setPartnerCode(unit.getUnitCode());
+                entity.setPartnerName(unit.getUnitName());
+                entity.setPartnerPhone(unit.getPhone());
+            }
+            return;
+        }
+        if (Integer.valueOf(2).equals(entity.getSourceType()) && entity.getSourceId() != null) {
+            PuOrder po = puOrderMapper.selectById(entity.getSourceId());
+            if (po == null) throw new BusinessValidationException("采购订单不存在或无权访问");
+            if (po.getCompanyId() != null && po.getCompanyId() > 0) {
+                entity.setCompanyId(po.getCompanyId());
+            }
+            entity.setDeptId(po.getDeptId());
+            entity.setSourceNo(po.getPoNo());
+            return;
+        }
+        if (entity.getCompanyId() == null || entity.getCompanyId() <= 0) {
+            entity.setCompanyId(companyService.resolveCreateCompanyId(null));
+        }
+        if (entity.getDeptId() != null && !companyService.deptBelongsToCompany(entity.getDeptId(), entity.getCompanyId())) {
+            entity.setDeptId(companyService.resolveDeptForCompany(null, null, entity.getCompanyId()));
         }
     }
 

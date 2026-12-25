@@ -7,8 +7,11 @@ import com.chengtai.fashionmgmt.common.BusinessValueUtils;
 import com.chengtai.fashionmgmt.common.ForbiddenException;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
+import com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan;
+import com.chengtai.fashionmgmt.module.pl.mapper.PlProdPlanMapper;
 import com.chengtai.fashionmgmt.module.pu.entity.PuOrder;
 import com.chengtai.fashionmgmt.module.pu.mapper.PuOrderMapper;
 import com.chengtai.fashionmgmt.module.pu.mapper.PuReceiptMapper;
@@ -38,8 +41,10 @@ public class PuOrderServiceImpl extends AbstractBaseService<PuOrderMapper, PuOrd
     private final PuOrderMapper mapper;
     private final PuReceiptMapper receiptMapper;
     private final OdOrderMapper orderMapper;
+    private final PlProdPlanMapper planMapper;
     private final SysSupplierMapper supplierMapper;
     private final CodeGeneratorService codeGeneratorService;
+    private final CompanyService companyService;
     private final BusinessLogJson logJson;
 
     /** 查询采购单可关联订单：评审可做且尚未进入生产中。 */
@@ -75,10 +80,34 @@ public class PuOrderServiceImpl extends AbstractBaseService<PuOrderMapper, PuOrd
         normalize(request);
         // 采购单继承来源订单所属公司；无来源订单时默认当前写入公司
         OdOrder sourceOrder = request.getOrderId() == null ? null : orderMapper.selectById(request.getOrderId());
+        if (request.getOrderId() != null && sourceOrder == null) {
+            throw new BusinessValidationException("关联订单不存在或无权访问");
+        }
+        PlProdPlan sourcePlan = request.getProdPlanId() == null ? null : planMapper.selectById(request.getProdPlanId());
+        if (request.getProdPlanId() != null && sourcePlan == null) {
+            throw new BusinessValidationException("关联生产计划不存在或无权访问");
+        }
+        if (sourceOrder != null && sourcePlan != null
+                && !Objects.equals(sourceOrder.getCompanyId(), sourcePlan.getCompanyId())) {
+            throw new BusinessValidationException("关联订单与生产计划不属于同一公司");
+        }
+        Long companyId;
+        Long preferredDeptId = null;
         if (sourceOrder != null && sourceOrder.getCompanyId() != null && sourceOrder.getCompanyId() > 0) {
-            request.setCompanyId(sourceOrder.getCompanyId());
-        } else if (request.getCompanyId() == null || request.getCompanyId() <= 0) {
-            request.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
+            companyId = sourceOrder.getCompanyId();
+            preferredDeptId = sourceOrder.getDeptId();
+        } else if (sourcePlan != null && sourcePlan.getCompanyId() != null && sourcePlan.getCompanyId() > 0) {
+            companyId = sourcePlan.getCompanyId();
+            preferredDeptId = sourcePlan.getDeptId();
+        } else {
+            companyId = companyService.resolveCreateCompanyId(request.getCompanyId());
+        }
+        request.setCompanyId(companyId);
+        if (request.getDeptId() != null && !companyService.deptBelongsToCompany(request.getDeptId(), companyId)) {
+            throw new BusinessValidationException("采购部门必须属于采购单所属公司");
+        }
+        if (request.getDeptId() == null || !companyService.deptBelongsToCompany(request.getDeptId(), companyId)) {
+            request.setDeptId(companyService.resolveDeptForCompany(null, preferredDeptId, companyId));
         }
         // 采购单号一律后台生成，忽略客户端传入值。
         request.setPoNo(codeGeneratorService.generate("PURCHASE").getPreviewCode());
@@ -117,8 +146,19 @@ public class PuOrderServiceImpl extends AbstractBaseService<PuOrderMapper, PuOrd
         Integer originalArriveFinishMode = existing.getArriveFinishMode();
         String originalArriveFinishTime = existing.getArriveFinishTime();
         Long originalSupplierId = existing.getSupplierId();
+        Long originalCompanyId = existing.getCompanyId();
+        Long originalOrderId = existing.getOrderId();
+        Long originalProdPlanId = existing.getProdPlanId();
         BusinessValueUtils.copyNonNullProperties(request, existing);
         normalize(existing);
+        // 所属公司、来源订单/生产计划创建后不允许修改；采购部门必须属于采购单所属公司
+        existing.setCompanyId(originalCompanyId);
+        existing.setOrderId(originalOrderId);
+        existing.setProdPlanId(originalProdPlanId);
+        if (existing.getDeptId() != null && originalCompanyId != null
+                && !companyService.deptBelongsToCompany(existing.getDeptId(), originalCompanyId)) {
+            throw new BusinessValidationException("采购部门必须属于采购单所属公司");
+        }
         existing.setPoNo(originalPoNo);
         existing.setQtyTotal(originalQtyTotal);
         existing.setAmount(originalAmount);

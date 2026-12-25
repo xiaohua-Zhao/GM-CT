@@ -29,6 +29,7 @@ import com.chengtai.fashionmgmt.module.sys.entity.SysMaterial;
 import com.chengtai.fashionmgmt.module.sys.entity.SysStyle;
 import com.chengtai.fashionmgmt.module.sys.entity.SysUnit;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysMaterialMapper;
+import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysStyleMapper;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysUnitMapper;
 import com.chengtai.fashionmgmt.module.sys.service.CodeGeneratorService;
@@ -69,6 +70,7 @@ public class OcInService {
     private final FinFlowMapper finFlowMapper;
     private final CodeGeneratorService codeGeneratorService;
     private final OdOrderMapper odOrderMapper;
+    private final CompanyService companyService;
 
     public List<OcInOrder> list(String keyword, Integer status) {
         QueryWrapper<OcInOrder> query = new QueryWrapper<>();
@@ -148,11 +150,17 @@ public class OcInService {
         OcInOrder order = new OcInOrder();
         // 受托单有来源订单时归属订单所属公司；无订单时由 MetaObjectHandler 按当前写入公司兜底
         OdOrder sourceOrder = request.getOrderId() == null ? null : odOrderMapper.selectById(request.getOrderId());
-        if (sourceOrder != null && sourceOrder.getCompanyId() != null && sourceOrder.getCompanyId() > 0) {
-            order.setCompanyId(sourceOrder.getCompanyId());
-        } else {
-            order.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
+        if (request.getOrderId() != null && sourceOrder == null) {
+            throw new BusinessValidationException("关联订单不存在或无权访问");
         }
+        Long companyId;
+        if (sourceOrder != null && sourceOrder.getCompanyId() != null && sourceOrder.getCompanyId() > 0) {
+            companyId = sourceOrder.getCompanyId();
+        } else {
+            companyId = companyService.resolveCreateCompanyId(null);
+        }
+        order.setCompanyId(companyId);
+        deptId = companyService.resolveDeptForCompany(deptId, sourceOrder == null ? null : sourceOrder.getDeptId(), companyId);
         order.setDeptId(deptId);
         order.setInNo(codeGeneratorService.generate("OC_IN").getPreviewCode());
         order.setOrderId(request.getOrderId());
@@ -249,6 +257,9 @@ public class OcInService {
         int recordType = request.getRecordType() == null ? 1 : request.getRecordType();
         StWarehouse warehouse = warehouseMapper.selectById(request.getWarehouseId());
         if (warehouse == null) throw new BusinessValidationException("仓库不存在");
+        if (!Objects.equals(warehouse.getCompanyId(), order.getCompanyId())) {
+            throw new BusinessValidationException("仓库必须属于受托单所属公司");
+        }
         String docLabel = StringUtils.hasText(request.getDocLabel()) ? request.getDocLabel() : defaultDocLabel(recordType);
         int direction = request.getDirection() == null
                 ? (recordType == 1 || recordType == 2 ? 1 : 2) : request.getDirection();

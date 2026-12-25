@@ -1,6 +1,7 @@
 package com.chengtai.fashionmgmt.module.ct.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
@@ -75,10 +76,11 @@ public class CtDeptServiceImpl extends AbstractBaseService<CtDeptMapper, CtDept>
             entity.setCompanyId(0L);
             boolean ok = save(entity);
             if (ok && entity.getId() != null) {
-                CtDept update = new CtDept();
-                update.setId(entity.getId());
-                update.setCompanyId(entity.getId());
-                updateById(update);
+                // 仅回填 company_id=自身ID，不能 new CtDept() 后 updateById：
+                // 实体字段带默认值（deptType=3、deptPath="/"、deptLevel=1 等），会把刚保存的公司根节点覆盖成普通部门。
+                getBaseMapper().update(null, new UpdateWrapper<CtDept>()
+                        .eq("dept_id", entity.getId())
+                        .set("company_id", entity.getId()));
                 entity.setCompanyId(entity.getId());
             }
             return ok;
@@ -181,16 +183,24 @@ public class CtDeptServiceImpl extends AbstractBaseService<CtDeptMapper, CtDept>
         int levelDelta = (newLevel == null ? 0 : newLevel) - (oldLevel == null ? 0 : oldLevel);
         for (CtDept child : descendants) {
             if (Objects.equals(child.getId(), existing.getId())) continue;
-            CtDept update = new CtDept();
-            update.setId(child.getId());
+            // 只更新真正变化的列，避免部分实体默认值覆盖子部门的类型、状态、排序等字段
+            UpdateWrapper<CtDept> update = new UpdateWrapper<CtDept>().eq("dept_id", child.getId());
+            boolean changed = false;
             if (pathChanged && StringUtils.hasText(child.getDeptPath())) {
-                update.setDeptPath(newPath + child.getDeptPath().substring(oldPath.length()));
+                update.set("dept_path", newPath + child.getDeptPath().substring(oldPath.length()));
+                changed = true;
             }
-            if (newCompany != null) update.setCompanyId(newCompany);
+            if (newCompany != null) {
+                update.set("company_id", newCompany);
+                changed = true;
+            }
             if (child.getDeptLevel() != null && levelDelta != 0) {
-                update.setDeptLevel(child.getDeptLevel() + levelDelta);
+                update.set("dept_level", child.getDeptLevel() + levelDelta);
+                changed = true;
             }
-            getBaseMapper().updateById(update);
+            if (changed) {
+                getBaseMapper().update(null, update);
+            }
         }
         return true;
     }

@@ -188,8 +188,14 @@ public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
     private void inboundFinishedGoods(QcRecord record, OdOrder order, OdOrderItem item, Long warehouseId) {
         if (item == null || item.getStyleId() == null) return;
         Long finalWarehouseId = warehouseId;
-        if (finalWarehouseId == null) {
-            StWarehouse warehouse = warehouseMapper.findFirstEnabledFinished();
+        Long companyId = record.getCompanyId() != null ? record.getCompanyId() : order.getCompanyId();
+        if (finalWarehouseId != null) {
+            StWarehouse chosen = warehouseMapper.selectById(finalWarehouseId);
+            if (chosen == null || !java.util.Objects.equals(chosen.getCompanyId(), companyId)) {
+                throw new BusinessValidationException("入库仓库必须属于当前公司");
+            }
+        } else {
+            StWarehouse warehouse = companyId == null ? null : warehouseMapper.findFirstEnabledFinishedByCompany(companyId);
             finalWarehouseId = warehouse == null ? null : warehouse.getId();
         }
         if (finalWarehouseId == null) {

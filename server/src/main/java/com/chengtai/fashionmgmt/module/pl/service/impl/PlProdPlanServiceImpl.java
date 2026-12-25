@@ -11,6 +11,7 @@ import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
+import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
 import com.chengtai.fashionmgmt.module.od.service.OdOrderFlowService;
@@ -70,6 +71,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
     private final OdOrderFlowService orderFlowService;
     private final OdOrderMapper orderMapper;
     private final CtDeptMapper deptMapper;
+    private final CompanyService companyService;
 
     /** 分页查询可创建生产计划的订单。 */
     @Override
@@ -100,10 +102,22 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         normalize(request);
         // 生产计划继承订单所属公司；无来源订单时默认当前写入公司（跨公司全部视图默认本公司）
         OdOrder sourceOrder = request.getOrderId() == null ? null : orderMapper.selectById(request.getOrderId());
+        if (request.getOrderId() != null && sourceOrder == null) {
+            throw new BusinessValidationException("关联订单不存在或无权访问");
+        }
+        Long companyId;
         if (sourceOrder != null && sourceOrder.getCompanyId() != null && sourceOrder.getCompanyId() > 0) {
-            request.setCompanyId(sourceOrder.getCompanyId());
-        } else if (request.getCompanyId() == null || request.getCompanyId() <= 0) {
-            request.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
+            companyId = sourceOrder.getCompanyId();
+        } else {
+            companyId = companyService.resolveCreateCompanyId(request.getCompanyId());
+        }
+        request.setCompanyId(companyId);
+        if (request.getDeptId() != null && !companyService.deptBelongsToCompany(request.getDeptId(), companyId)) {
+            throw new BusinessValidationException("归属部门必须属于订单所属公司");
+        }
+        if (request.getDeptId() == null || !companyService.deptBelongsToCompany(request.getDeptId(), companyId)) {
+            request.setDeptId(companyService.resolveDeptForCompany(null,
+                    sourceOrder == null ? null : sourceOrder.getDeptId(), companyId));
         }
         // 生产计划单号一律后台生成，忽略客户端传入值。
         request.setProdPlanNo(codeGeneratorService.generate("PROD_PLAN").getPreviewCode());
@@ -153,9 +167,15 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         }
         String originalPlanNo = existing.getProdPlanNo();
         Long originalOrderId = existing.getOrderId();
+        Long originalCompanyId = existing.getCompanyId();
         BusinessValueUtils.copyNonNullProperties(request, existing);
         existing.setProdPlanNo(originalPlanNo);
         existing.setOrderId(originalOrderId);
+        // 所属公司/订单归属创建后不允许修改，归属部门必须仍属于计划所属公司
+        existing.setCompanyId(originalCompanyId);
+        if (existing.getDeptId() != null && originalCompanyId != null && !companyService.deptBelongsToCompany(existing.getDeptId(), originalCompanyId)) {
+            throw new BusinessValidationException("归属部门必须属于生产计划所属公司");
+        }
         // 下达信息与状态只能由下发动作维护，编辑时不允许覆盖。
         existing.setReleaseBy(null);
         existing.setReleaseTime(null);
@@ -433,7 +453,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
     }
 
     /** 工序对应的车间组编码：裁剪/整烫→裁剪整烫组，缝制→缝制车缝组，剪线/包装→剪线包装组，质检→质检组。 */
-    private Long resolveStageDept(Integer stage, Long fallbackDeptId) {
+    private Long resolveStageDept(Long companyId, Integer stage, Long fallbackDeptId) {
         String code = switch (stage == null ? 0 : stage) {
             case 1, 4 -> "D1-01";
             case 2 -> "D1-02";
@@ -444,7 +464,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (code == null) {
             return fallbackDeptId;
         }
-        CtDept dept = deptMapper.selectActiveByCode(code);
+        CtDept dept = companyService.findEnabledDeptByCodeInCompany(companyId, code);
         return dept == null || dept.getId() == null ? fallbackDeptId : dept.getId();
     }
 
@@ -558,7 +578,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             task.setSeqNo(1);
             task.setProcessStage(stage);
             // 执行组按工序落到具体车间组（裁剪整烫/缝制车缝/剪线包装/质检），拿不到才回落到计划部门。
-            task.setDeptId(resolveStageDept(stage, plan.getDeptId()));
+            task.setDeptId(resolveStageDept(plan.getCompanyId(), stage, plan.getDeptId()));
             task.setStatus(BizEnums.ProdTaskStatus.DRAFT.getCode());
             task.setQtyPlan(plan.getProdQty());
             task.setQtyDone(BigDecimal.ZERO);

@@ -11,6 +11,7 @@
     <!-- 【公共列】仓库全字段，别名 w，主键别名为 id。 -->
     <sql id="WarehouseColumns">
         w.warehouse_id AS id,
+        w.company_id,
         w.dept_id,
         w.wh_code,
         w.wh_name,
@@ -36,6 +37,32 @@
           AND w.wh_type = 3
           AND w.status = 1
         ORDER BY w.warehouse_id ASC
+        LIMIT 1
+    </select>
+
+    <!-- 指定公司内取第一个启用成品库（质检入库、发货出库兜底）。 -->
+    <select id="findFirstEnabledFinishedByCompany" resultType="com.chengtai.fashionmgmt.module.st.entity.StWarehouse">
+        SELECT
+        <include refid="WarehouseColumns"/>
+        FROM ct_gm.t_st_warehouse w
+        WHERE w.is_del = 0
+          AND w.wh_type = 3
+          AND w.status = 1
+          AND w.company_id = #{companyId}
+        ORDER BY w.warehouse_id ASC
+        LIMIT 1
+    </select>
+
+    <!-- 指定公司内取默认虚拟仓。 -->
+    <select id="findDefaultVirtualByCompany" resultType="com.chengtai.fashionmgmt.module.st.entity.StWarehouse">
+        SELECT
+        <include refid="WarehouseColumns"/>
+        FROM ct_gm.t_st_warehouse w
+        WHERE w.is_del = 0
+          AND w.status = 1
+          AND w.is_virtual = 1
+          AND w.company_id = #{companyId}
+        ORDER BY w.is_default DESC, w.warehouse_id ASC
         LIMIT 1
     </select>
 

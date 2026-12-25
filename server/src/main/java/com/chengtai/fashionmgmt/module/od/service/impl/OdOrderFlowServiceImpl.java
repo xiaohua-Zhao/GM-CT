@@ -14,6 +14,7 @@ import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
+import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import com.chengtai.fashionmgmt.module.fin.entity.FinPlan;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinPlanMapper;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderCloseRequest;
@@ -76,6 +77,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
     private final SysCommonMapper commonMapper;
     private final CtStaffMapper staffMapper;
     private final CtDeptMapper deptMapper;
+    private final CompanyService companyService;
     private final CodeGeneratorService codeGeneratorService;
     private final BusinessLogJson logJson;
     private final SmSampleMapper sampleMapper;
@@ -226,7 +228,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         // 计划归属订单所属公司，继承来源单据
         plan.setCompanyId(order.getCompanyId());
         // 计划归属生产部；执行组在生产任务下发时按工序落到具体车间组。
-        plan.setDeptId(resolveProductionDept(order.getDeptId()));
+        plan.setDeptId(resolveProductionDept(order.getCompanyId(), order.getDeptId()));
         plan.setProdPlanNo(codeGeneratorService.generate("PROD_PLAN").getPreviewCode());
         plan.setOrderId(orderId);
         plan.setProdQty(planQty);
@@ -290,19 +292,40 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
             }
         }
 
+        Long existingCompanyId = existing == null ? null : existing.getCompanyId();
+        Long existingDeptId = existing == null ? null : existing.getDeptId();
         OdOrder order = existing == null ? new OdOrder() : existing;
         copyEditableFields(request, order);
         normalizeHeader(order);
         if (existing == null) {
             // 新建时订单号一律后台生成、忽略客户端传入值；状态/评审/可做标记全部复位，
             // 保证再脏的请求也进不了生产流程。
-            order.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
+            Long companyId = companyService.resolveCreateCompanyId(request.getCompanyId());
+            order.setCompanyId(companyId);
+            Long requestedDeptId = request.getDeptId();
+            if (requestedDeptId != null && !companyService.deptBelongsToCompany(requestedDeptId, companyId)) {
+                throw new BusinessValidationException("所属部门必须属于所选公司");
+            }
+            if (!companyService.deptBelongsToCompany(order.getDeptId(), companyId)) {
+                order.setDeptId(companyId);
+            }
             order.setOrderNo(codeGeneratorService.generate("ORDER").getPreviewCode());
             order.setStatus(BizEnums.OrderStatus.INITIAL.getCode());
             order.setReviewResult(0);
             order.setIsProducible(0);
             order.setDepositAmount(BigDecimal.ZERO);
             order.setCostAct(BigDecimal.ZERO);
+        } else {
+            // 已创建订单不允许改所属公司；所属部门必须仍然归属该订单的所属公司
+            order.setCompanyId(existingCompanyId);
+            if (request.getDeptId() == null && existingDeptId != null) {
+                order.setDeptId(existingDeptId);
+            }
+            if (existingCompanyId != null && existingCompanyId > 0) {
+                if (order.getDeptId() == null || !companyService.deptBelongsToCompany(order.getDeptId(), existingCompanyId)) {
+                    throw new BusinessValidationException("所属部门必须属于订单所属公司");
+                }
+            }
         }
 
         // 明细行号按提交顺序重排成 1..n；金额只由"数量×单价"算出，不采信页面传来的金额。
@@ -677,16 +700,18 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
      * 生产计划的归属部门：优先生产部，其次订单部门。
      * 车间组只作为工序任务的执行组，计划本身挂在生产部便于统一排产。
      */
-    private Long resolveProductionDept(Long fallbackDeptId) {
-        CtDept dept = deptMapper.selectActiveByCode("D1");
+    private Long resolveProductionDept(Long companyId, Long fallbackDeptId) {
+        CtDept dept = companyService.findEnabledDeptByCodeInCompany(companyId, "D1");
         if (dept == null) {
-            dept = deptMapper.selectActiveByName("生产部");
+            dept = companyService.findEnabledDeptByNameInCompany(companyId, "生产部");
         }
-        return dept == null || dept.getId() == null ? fallbackDeptId : dept.getId();
+        if (dept != null && dept.getId() != null) return dept.getId();
+        if (fallbackDeptId != null && companyService.deptBelongsToCompany(fallbackDeptId, companyId)) return fallbackDeptId;
+        return companyId != null && companyId > 0 ? companyId : fallbackDeptId;
     }
 
     /** 工序对应的车间组编码：裁剪/整烫→裁剪整烫组，缝制→缝制车缝组，剪线/包装→剪线包装组，质检→质检组。 */
-    private Long resolveStageDept(Integer stage, Long fallbackDeptId) {
+    private Long resolveStageDept(Long companyId, Integer stage, Long fallbackDeptId) {
         String code = switch (stage == null ? 0 : stage) {
             case 1, 4 -> "D1-01";
             case 2 -> "D1-02";
@@ -697,7 +722,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         if (code == null) {
             return fallbackDeptId;
         }
-        CtDept dept = deptMapper.selectActiveByCode(code);
+        CtDept dept = companyService.findEnabledDeptByCodeInCompany(companyId, code);
         return dept == null || dept.getId() == null ? fallbackDeptId : dept.getId();
     }
 

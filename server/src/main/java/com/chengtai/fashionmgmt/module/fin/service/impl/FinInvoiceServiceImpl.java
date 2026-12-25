@@ -6,6 +6,7 @@ import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import com.chengtai.fashionmgmt.module.fin.entity.FinInvoice;
 import com.chengtai.fashionmgmt.module.fin.mapper.FinInvoiceMapper;
 import com.chengtai.fashionmgmt.module.fin.service.FinInvoiceService;
@@ -23,6 +24,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class FinInvoiceServiceImpl extends AbstractBaseService<FinInvoiceMapper, FinInvoice> implements FinInvoiceService {
     private final FinInvoiceMapper mapper;
+    private final CompanyService companyService;
     private final BusinessLogJson logJson;
 
     /** 新增业务数据：记录入参日志、校验规则、计算业务字段并执行自定义新增SQL。 */
@@ -34,9 +36,7 @@ public class FinInvoiceServiceImpl extends AbstractBaseService<FinInvoiceMapper,
         normalize(request);
         validate(request, true);
         if (mapper.countByInvoiceNo(request.getInvoiceNo(), null) > 0) throw new BusinessValidationException("发票号码已存在");
-        if (request.getCompanyId() == null || request.getCompanyId() <= 0) {
-            request.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
-        }
+        request.setCompanyId(companyService.resolveCreateCompanyId(request.getCompanyId()));
         int affected = mapper.insertBusiness(request, currentUserId());
         log.info("[FIN_INVOICE][CREATE][OUT] class={} method={} affected={} invoiceId={} invoiceNo={} response={}",
                 "FinInvoiceServiceImpl", "create", affected, request.getId(), request.getInvoiceNo(), logJson.toJson(request));
@@ -55,8 +55,10 @@ public class FinInvoiceServiceImpl extends AbstractBaseService<FinInvoiceMapper,
         String orderNo = existing.getOrderNo();
         Long poId = existing.getPoId();
         String poNo = existing.getPoNo();
+        Long originalCompanyId = existing.getCompanyId();
         BusinessValueUtils.copyNonNullProperties(request, existing);
         existing.setInvoiceNo(invoiceNo);
+        existing.setCompanyId(originalCompanyId);
         existing.setOrderId(orderId); existing.setOrderNo(orderNo); existing.setPoId(poId); existing.setPoNo(poNo);
         normalize(existing);
         validate(existing, false);

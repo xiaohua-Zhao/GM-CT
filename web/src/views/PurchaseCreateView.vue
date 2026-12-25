@@ -207,6 +207,29 @@ const supplierDisplay = computed(() => {
 const supplierContact = computed(() => supplierOptions.value.find(item => Number(item.id) === Number(form.supplierId))?.contact || '')
 const supplierPhone = computed(() => supplierOptions.value.find(item => Number(item.id) === Number(form.supplierId))?.phone || '')
 const supplierAddress = computed(() => supplierOptions.value.find(item => Number(item.id) === Number(form.supplierId))?.address || '')
+const sourceOrder = computed(() => form.sourceType === 1 ? eligibleOrders.value.find(item => Number(item.id) === Number(form.orderId)) : null)
+const sourcePlan = computed(() => form.sourceType === 2 ? planOptions.value.find(item => Number(item.id) === Number(form.prodPlanId)) : null)
+// 订单采购/计划补料跟随来源单据所属公司，避免带出登录人所在集团部门。
+const sourceCompanyId = computed(() => {
+  if (sourceOrder.value) return Number(sourceOrder.value.companyId || 0) || null
+  if (sourcePlan.value) {
+    const planCompanyId = Number(sourcePlan.value.companyId || 0)
+    if (planCompanyId) return planCompanyId
+    const relatedOrder = allOrders.value.find(item => Number(item.id) === Number(sourcePlan.value.orderId))
+    return Number(relatedOrder?.companyId || 0) || null
+  }
+  return null
+})
+const sourcePreferredDeptId = computed(() => {
+  const preferred = sourceOrder.value?.deptId ?? sourcePlan.value?.deptId ?? sourceCompanyId.value
+  return preferred ? Number(preferred) : null
+})
+const deptRows = computed(() => {
+  const companyId = sourceCompanyId.value
+  if (!companyId) return deptOptions.value
+  const rows = deptOptions.value.filter(item => Number(item.companyId) === companyId)
+  return rows.length ? rows : deptOptions.value
+})
 const deptDisplay = computed(() => {
   const row = deptOptions.value.find(item => Number(item.id) === Number(form.deptId))
   return row ? [row.deptCode, row.deptName].filter(Boolean).join(' ') : ''
@@ -257,7 +280,7 @@ const lookupConfig = computed(() => {
     ], [{ prop: 'prodPlanNo', label: '计划单号' }, { prop: 'orderNoText', label: '订单号' }], form.prodPlanId)
   }
   if (lookupType.value === 'dept') {
-    return common('选择归属部门', deptOptions.value, [
+    return common('选择归属部门', deptRows.value, [
       { prop: 'deptCode', label: '部门编码', width: 140 }, { prop: 'deptName', label: '部门名称', minWidth: 180 }
     ], [{ prop: 'deptName', label: '部门名称' }, { prop: 'deptCode', label: '部门编码' }], form.deptId)
   }
@@ -328,6 +351,13 @@ async function loadAll() {
   }
 }
 
+function syncDeptFromSource() {
+  const companyId = sourceCompanyId.value
+  if (!companyId) return
+  const preferred = sourcePreferredDeptId.value
+  const valid = preferred && deptOptions.value.some(item => Number(item.id) === preferred && Number(item.companyId) === companyId)
+  form.deptId = valid ? preferred : companyId
+}
 function onSourceTypeChange(value) {
   if (value !== 1) { form.orderId = null; lookupPicked.value = null }
   if (value !== 2) form.prodPlanId = null
@@ -335,6 +365,7 @@ function onSourceTypeChange(value) {
     form.orderId = null
     form.prodPlanId = null
   }
+  syncDeptFromSource()
 }
 
 async function openLookup(type) {
@@ -348,8 +379,8 @@ function confirmLookup(row) {
   if (!row) return
   lookupPicked.value = row
   if (lookupType.value === 'supplier') form.supplierId = row.id
-  if (lookupType.value === 'order') form.orderId = row.id
-  if (lookupType.value === 'plan') form.prodPlanId = row.id
+  if (lookupType.value === 'order') { form.orderId = row.id; syncDeptFromSource() }
+  if (lookupType.value === 'plan') { form.prodPlanId = row.id; syncDeptFromSource() }
   if (lookupType.value === 'dept') form.deptId = row.id
   if (lookupType.value === 'staff') form.buyerId = row.id
   if (lookupType.value === 'material') applyMaterialToItem(row)

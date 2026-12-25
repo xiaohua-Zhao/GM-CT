@@ -9,6 +9,7 @@ import com.chengtai.fashionmgmt.common.BusinessValueUtils;
 import com.chengtai.fashionmgmt.common.ColumnNames;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import com.chengtai.fashionmgmt.module.ms.entity.MsOrder;
 import com.chengtai.fashionmgmt.module.ms.mapper.MsOrderItemMapper;
 import com.chengtai.fashionmgmt.module.ms.mapper.MsOrderMapper;
@@ -30,6 +31,7 @@ public class MsOrderServiceImpl extends AbstractBaseService<MsOrderMapper, MsOrd
     private final MsOrderMapper mapper;
     private final MsOrderItemMapper itemMapper;
     private final CodeGeneratorService codeGeneratorService;
+    private final CompanyService companyService;
     private final BusinessLogJson logJson;
 
     /**
@@ -47,9 +49,7 @@ public class MsOrderServiceImpl extends AbstractBaseService<MsOrderMapper, MsOrd
         if (mapper.countByMiscNo(request.getMiscNo(), null) > 0) {
             throw new BusinessValidationException("其他单号已存在：" + request.getMiscNo());
         }
-        if (request.getCompanyId() == null || request.getCompanyId() <= 0) {
-            request.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
-        }
+        request.setCompanyId(companyService.resolveCreateCompanyId(request.getCompanyId()));
         int affected = mapper.insertBusiness(request, currentUserId());
         log.info("[MS_ORDER][CREATE][OUT] class={} method={} affected={} id={} miscNo={}",
                 "MsOrderServiceImpl", "create", affected, request.getId(), request.getMiscNo());
@@ -69,8 +69,10 @@ public class MsOrderServiceImpl extends AbstractBaseService<MsOrderMapper, MsOrd
             throw new BusinessValidationException("其他订单不存在");
         }
         String originalMiscNo = existing.getMiscNo();
+        Long originalCompanyId = existing.getCompanyId();
         BusinessValueUtils.copyNonNullProperties(request, existing);
         existing.setMiscNo(originalMiscNo);
+        existing.setCompanyId(originalCompanyId);
         normalize(existing);
         validate(existing, false);
         int affected = mapper.updateBusiness(existing);

@@ -81,6 +81,41 @@ public class CompanyService {
         return company;
     }
 
+    /**
+     * 解析新增业务单据的所属公司：
+     * - 指定公司视图（含非跨公司用户）统一使用当前所选公司，忽略请求中的其他公司；
+     * - 跨公司「全部公司」视图必须由请求显式选择一个有效的公司根部门；
+     * - 未归属公司的账号在全部公司视图下不允许直接新增，提示先选择公司。
+     */
+    public Long resolveCreateCompanyId(Long requestedCompanyId) {
+        if (!com.chengtai.fashionmgmt.module.auth.context.CompanyContext.available()) {
+            if (requestedCompanyId == null || requestedCompanyId <= 0) {
+                return com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId();
+            }
+            requireCompany(requestedCompanyId);
+            return requestedCompanyId;
+        }
+        Long filterCompanyId = com.chengtai.fashionmgmt.module.auth.context.CompanyContext.filterCompanyId();
+        if (filterCompanyId != null) {
+            if (filterCompanyId <= 0) {
+                throw new BusinessValidationException("当前账号未归属具体公司，无法新增该单据");
+            }
+            requireCompany(filterCompanyId);
+            return filterCompanyId;
+        }
+        if (requestedCompanyId == null || requestedCompanyId <= 0) {
+            throw new BusinessValidationException("请选择所属公司");
+        }
+        requireCompany(requestedCompanyId);
+        return requestedCompanyId;
+    }
+
+    /** 校验部门是否属于指定公司（部门上的 company_id 或向上解析到公司根节点）。 */
+    public boolean deptBelongsToCompany(Long deptId, Long companyId) {
+        if (deptId == null || deptId <= 0 || companyId == null || companyId <= 0) return false;
+        return Objects.equals(resolveDeptCompany(deptId), companyId);
+    }
+
     /** 解析员工所属公司：从主部门沿父级向上找到的第一个公司根节点。 */
     public Long resolveStaffCompany(CtStaff staff) {
         if (staff == null) return 0L;
@@ -119,6 +154,37 @@ public class CompanyService {
             }
         }
         return new ArrayList<>(ids);
+    }
+
+    /** 在当前公司子树内按部门编码查找启用部门（用于生产部等编码定位，避免跨公司取到同名编码部门）。 */
+    public CtDept findEnabledDeptByCodeInCompany(Long companyId, String deptCode) {
+        return findEnabledDeptInCompany(companyId, "dept_code", deptCode);
+    }
+
+    /** 在当前公司子树内按部门名称查找启用部门。 */
+    public CtDept findEnabledDeptByNameInCompany(Long companyId, String deptName) {
+        return findEnabledDeptInCompany(companyId, "dept_name", deptName);
+    }
+
+    private CtDept findEnabledDeptInCompany(Long companyId, String column, String value) {
+        if (companyId == null || companyId <= 0 || value == null || value.isBlank()) return null;
+        List<Long> subtreeIds = deptSubtreeIds(companyId);
+        if (subtreeIds.isEmpty()) return null;
+        List<CtDept> list = deptMapper.selectList(new QueryWrapper<CtDept>()
+                .in("dept_id", subtreeIds)
+                .eq(column, value.trim())
+                .eq("status", 1)
+                .eq("is_del", 0)
+                .orderByAsc("dept_level")
+                .orderByAsc("dept_id"));
+        return list.isEmpty() ? null : list.get(0);
+    }
+
+    /** 从请求部门、优先部门中选一个属于指定公司的部门，都不符合时回落到公司根部门。 */
+    public Long resolveDeptForCompany(Long requestedDeptId, Long preferredDeptId, Long companyId) {
+        if (requestedDeptId != null && deptBelongsToCompany(requestedDeptId, companyId)) return requestedDeptId;
+        if (preferredDeptId != null && deptBelongsToCompany(preferredDeptId, companyId)) return preferredDeptId;
+        return companyId;
     }
 
     /** 为实现了 CompanyOwned 的实体回填 companyName（非表字段），批量查询公司字典避免 N+1。 */

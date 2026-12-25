@@ -325,7 +325,7 @@
       </template>
     </el-dialog>
 
-    <LookupPickerDialog v-model="deptDialog" title="选择归属部门" :rows="deptOptions" :columns="deptColumns" :filters="deptFilters" :selected-key="form.deptId" @confirm="confirmDept" />
+    <LookupPickerDialog v-model="deptDialog" title="选择归属部门" :rows="deptPickerRows" :columns="deptColumns" :filters="deptFilters" :selected-key="form.deptId" @confirm="confirmDept" />
   </section>
 </template>
 
@@ -380,6 +380,11 @@ const staffOptions = ref([])
 const deptOptions = ref([])
 const deptDialog = ref(false)
 const form = reactive({})
+const deptPickerRows = computed(() => {
+  const companyId = Number(selectedOrder.value?.companyId || orderInfo.value?.companyId || 0)
+  if (!companyId) return deptOptions.value
+  return deptOptions.value.filter(item => Number(item.companyId) === companyId)
+})
 const deptDisplay = computed(() => {
   const dept = deptOptions.value.find(item => Number(item.id) === Number(form.deptId))
   return dept ? [dept.deptCode, dept.deptName].filter(Boolean).join(' ') : ''
