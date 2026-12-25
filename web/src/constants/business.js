@@ -39,3 +39,18 @@ export const FIN_FLOW_TYPE = Object.freeze({ RECEIVABLE: 1, PAYABLE: 2, RECEIPT:
 export const FIN_FLOW_STATUS = Object.freeze({ WAIT_AUDIT: 1, AUDITED: 2, VOID: 3 })
 export const FIN_FLOW_SETTLE_STATUS = Object.freeze({ UNSETTLED: 0, PART: 1, SETTLED: 2, OVERDUE: 3 })
 export const REIMBURSE_ATTACH_CATEGORIES = Object.freeze(['报账附件', '发票', '账单/对账单', '付款凭证', '其他'])
+
+// 角色授权范围（4 项互斥单选）：前端统一读写 authScope，后端 CtRoleService 换算为 data_scope + cross_company。
+// 数值必须与后端 CtRole.AUTH_SCOPE_* 常量保持一致。
+export const AUTH_SCOPE = Object.freeze({ ALL_COMPANY: 1, COMPANY_ALL: 2, DEPT_SUB: 3, SELF: 4 })
+export const AUTH_SCOPE_OPTIONS = Object.freeze([
+  { value: AUTH_SCOPE.ALL_COMPANY, label: '全公司', hint: '可查看所有公司的数据（跨公司）' },
+  { value: AUTH_SCOPE.COMPANY_ALL, label: '本公司全部', hint: '仅登录人所属公司的全部数据' },
+  { value: AUTH_SCOPE.DEPT_SUB, label: '本部门及下级', hint: '仅本公司内本部门及下级部门的数据' },
+  { value: AUTH_SCOPE.SELF, label: '仅本人', hint: '仅本公司内本人经手的数据' }
+])
+// 把角色授权范围代码转为中文文案；角色对象上没有 authScope 时返回「未设置」。
+export function authScopeLabel(value) {
+  const hit = AUTH_SCOPE_OPTIONS.find(item => Number(item.value) === Number(value))
+  return hit ? hit.label : '未设置'
+}

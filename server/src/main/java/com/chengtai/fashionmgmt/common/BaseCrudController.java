@@ -1,7 +1,9 @@
 package com.chengtai.fashionmgmt.common;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.chengtai.fashionmgmt.module.auth.context.CompanyContext;
 import com.chengtai.fashionmgmt.module.auth.security.DataScopeService;
+import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.extern.slf4j.Slf4j;
@@ -27,6 +29,8 @@ public abstract class BaseCrudController<T extends BaseEntity> {
     private BusinessLogJson logJson;
     @Autowired
     private DataScopeService dataScopeService;
+    @Autowired
+    private CompanyService companyService;
 
     /** 当前模块对应的业务 Service。 */
     protected abstract BaseService<T> service();
@@ -51,6 +55,7 @@ public abstract class BaseCrudController<T extends BaseEntity> {
         log.info("[CONTROLLER][{}][PAGE][IN] class={} method={} current={} size={} keyword={} stage={} filters={}",
                 moduleName(), controllerClassName(), "page", current, size, keyword, stage, filters);
         IPage<T> result = pageData(current, size, keyword, stage, filters);
+        companyService.fillCompanyNames(result.getRecords());
         log.info("[CONTROLLER][{}][PAGE][OUT] class={} method={} total={} pages={} result={}",
                 moduleName(), controllerClassName(), "page", result.getTotal(), result.getPages(), logJson.toJson(result));
         return Result.success(result);
@@ -86,6 +91,7 @@ public abstract class BaseCrudController<T extends BaseEntity> {
         if (!dataScopeService.canAccess(entity)) {
             throw new ForbiddenException("无权查看该数据");
         }
+        companyService.fillCompanyName(entity);
         log.info("[CONTROLLER][{}][GET][OUT] class={} method={} id={} result={}",
                 moduleName(), controllerClassName(), "get", id, logJson.toJson(entity));
         return Result.success(entity);
@@ -100,6 +106,10 @@ public abstract class BaseCrudController<T extends BaseEntity> {
         log.info("[CONTROLLER][{}][CREATE][IN] class={} method={} request={}",
                 moduleName(), controllerClassName(), "create", logJson.toJson(entity));
         entity.setId(null);
+        discardClientAuditFields(entity);
+        if (entity instanceof CompanyOwned owned) {
+            owned.setCompanyId(CompanyContext.requireWriteCompanyId());
+        }
         if (!dataScopeService.canAccess(entity)) {
             throw new ForbiddenException("无权在该数据范围内新增");
         }
@@ -130,6 +140,7 @@ public abstract class BaseCrudController<T extends BaseEntity> {
             throw new ForbiddenException("无权修改该数据");
         }
         entity.setId(id);
+        discardClientAuditFields(entity);
         boolean success = service().update(entity);
         if (!success) {
             log.error("[CONTROLLER][{}][UPDATE][FAILED] class={} method={} id={} request={}",
@@ -137,6 +148,7 @@ public abstract class BaseCrudController<T extends BaseEntity> {
             return Result.fail(500, "修改失败");
         }
         T result = service().findById(id);
+        companyService.fillCompanyName(result);
         log.info("[CONTROLLER][{}][UPDATE][OUT] class={} method={} id={} result={}",
                 moduleName(), controllerClassName(), "update", id, logJson.toJson(result));
         return Result.success("修改成功", result);
@@ -164,6 +176,26 @@ public abstract class BaseCrudController<T extends BaseEntity> {
         log.info("[CONTROLLER][{}][DELETE][OUT] class={} method={} id={} result=success",
                 moduleName(), controllerClassName(), "delete", id);
         return Result.success("删除成功", null);
+    }
+
+    /**
+     * 丢弃客户端提交的审计与系统字段。
+     * <p>创建人、创建时间、逻辑删除标记只能由服务端填写，
+     * 否则调用方可以把单据伪造成别人创建，或把记录直接标记为已删除。
+     * 置空后由 MyBatis-Plus 的自动填充与数据库默认值接管。</p>
+     */
+    private void discardClientAuditFields(T entity) {
+        if (entity == null) return;
+        entity.setCreatedAt(null);
+        entity.setUpdatedAt(null);
+        if (entity instanceof LogicEntity logic) {
+            logic.setCreatedBy(null);
+            logic.setIsDel(null);
+        }
+        // 所属公司只能由服务端按公司上下文赋值/继承，禁止客户端伪造或跨公司转移
+        if (entity instanceof CompanyOwned owned) {
+            owned.setCompanyId(null);
+        }
     }
 
     /** 获取实际 Controller 类名，避免输出 CGLIB 代理类名。 */

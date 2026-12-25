@@ -28,4 +28,7 @@ public class CtDept extends BaseEntity {
     private String expireDate; // 失效日期
     private Integer sortNo = 0; // 排序
     private String remark; // 备注
+    private Integer isDel = 0; // 逻辑删除：0否 1是
+    private Integer deptType = 3; // 部门类型：1集团总部 2公司根 3部门 4班组
+    private Long companyId = 0L; // 所属公司根部门ID，集团总部为0
 }

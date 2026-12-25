@@ -277,6 +277,84 @@ public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
         return user == null ? null : user.id();
     }
 
+    /**
+     * 通用新增工资单：一律从草稿开始，审批痕迹与发放信息不接受客户端传值。
+     */
+    @Override
+    @Transactional
+    public boolean create(WgBill entity) {
+        if (entity == null) return false;
+        entity.setStatus(BizEnums.WageBillStatus.DRAFT.getCode());
+        entity.setPaidAmount(BigDecimal.ZERO);
+        clearWorkflowFields(entity);
+        return super.create(entity);
+    }
+
+    /**
+     * 通用修改工资单：只有草稿或驳回状态允许改，状态与审批痕迹只能由业务流程推进，
+     * 已进入审批或已发放的工资单必须先在业务流程里驳回，避免绕过审批改金额。
+     */
+    @Override
+    @Transactional
+    public boolean update(WgBill entity) {
+        WgBill existing = entity == null || entity.getId() == null ? null : billMapper.selectById(entity.getId());
+        if (existing == null) {
+            throw new BusinessValidationException("工资单不存在或已删除");
+        }
+        requireEditable(existing, "修改");
+        entity.setStatus(existing.getStatus());
+        entity.setPaymentBatchId(existing.getPaymentBatchId());
+        entity.setPaidAmount(existing.getPaidAmount());
+        clearWorkflowFields(entity);
+        return super.update(entity);
+    }
+
+    /** 通用删除工资单：同样只允许草稿或驳回状态。 */
+    @Override
+    @Transactional
+    public boolean delete(Long id) {
+        WgBill existing = id == null ? null : billMapper.selectById(id);
+        if (existing == null) return false;
+        requireEditable(existing, "删除");
+        return super.delete(id);
+    }
+
+    /** 校验工资单是否仍处于可直接编辑的业务状态。 */
+    private void requireEditable(WgBill bill, String action) {
+        Integer status = bill.getStatus();
+        boolean editable = BizEnums.WageBillStatus.DRAFT.matches(status)
+                || BizEnums.WageBillStatus.REJECTED.matches(status);
+        if (!editable) {
+            throw new BusinessValidationException("工资单「" + bill.getBillNo() + "」当前状态为「"
+                    + statusLabel(status) + "」，不能直接" + action + "；如需调整请先驳回为草稿");
+        }
+    }
+
+    /** 清空审批、发放痕迹，这些字段只能由对应业务流程写入。 */
+    private void clearWorkflowFields(WgBill bill) {
+        bill.setLeaderConfirmedBy(null);
+        bill.setLeaderConfirmedAt(null);
+        bill.setLaborReviewedBy(null);
+        bill.setLaborReviewedAt(null);
+        bill.setSubmittedToFinanceBy(null);
+        bill.setSubmittedToFinanceAt(null);
+        bill.setFinanceReviewedBy(null);
+        bill.setFinanceReviewedAt(null);
+        bill.setApprovedBy(null);
+        bill.setApprovedAt(null);
+        bill.setPaidBy(null);
+        bill.setPaidAt(null);
+    }
+
+    /** 状态中文名，用于错误提示。 */
+    private String statusLabel(Integer status) {
+        if (status == null) return "未知";
+        for (BizEnums.WageBillStatus item : BizEnums.WageBillStatus.values()) {
+            if (item.getCode() == status) return item.getLabel();
+        }
+        return "未知(" + status + ")";
+    }
+
     private Long toLong(Object value) {
         if (value == null) {
             return null;

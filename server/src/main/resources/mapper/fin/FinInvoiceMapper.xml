@@ -8,7 +8,7 @@
     -->
     <!-- 用途：新增发票，可关联订单、采购单、结算单与资金流水；金额与税额由业务层算好传入。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
-        INSERT INTO ct_gm.t_fin_invoice(dept_id,
+        INSERT INTO ct_gm.t_fin_invoice(company_id, dept_id,
                                         invoice_no,
                                         invoice_type,
                                         invoice_kind,
@@ -34,7 +34,7 @@
                                         updated_at,
                                         created_by,
                                         is_del)
-        VALUES (#{entity.deptId},
+        VALUES (#{entity.companyId}, #{entity.deptId},
                 #{entity.invoiceNo},
                 #{entity.invoiceType},
                 #{entity.invoiceKind},

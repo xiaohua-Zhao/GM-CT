@@ -32,6 +32,12 @@ public class SysApprovalFlow extends LogicEntity {
     /** 状态：0初始 1已启用 2已停用 */
     private Integer status;
     private String remark;
+    /** 适用公司ID（公司根部门ID），每条审批流必须归属一家公司，不存在通用审批流 */
+    private Long companyId;
+
+    /** 适用公司名称（非表字段，列表展示用） */
+    @TableField(exist = false)
+    private String companyName;
 
     /** 审批节点，按 seqNo 升序 */
     @TableField(exist = false)

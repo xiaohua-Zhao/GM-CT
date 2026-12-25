@@ -1,0 +1,87 @@
+<view class="container report-page">
+  <view wx:if="{{context}}" class="identity-card">
+    <view class="identity-main">
+      <view class="identity-name">{{context.staffName || '员工'}}</view>
+      <view class="identity-sub">{{context.deptName || '未分组'}} · {{roleText}} · 工号 {{context.staffCode || '—'}}</view>
+    </view>
+    <view class="identity-actions">
+      <view class="mini-link" bindtap="goHistory">报工记录</view>
+      <view class="mini-link" bindtap="goWage">我的工资</view>
+    </view>
+  </view>
+
+  <view wx:if="{{context && context.rejectedCount > 0}}" class="reject-notice" bindtap="goHistory">
+    <text>有 {{context.rejectedCount}} 条报工被退回，点击查看并重新提交</text>
+    <text class="reject-arrow">›</text>
+  </view>
+
+  <block wx:if="{{plans.length}}">
+    <view class="card">
+      <view class="section-label">生产计划</view>
+      <picker mode="selector" range="{{planLabels}}" value="{{planIndex}}" bindchange="onPlanChange">
+        <view class="picker-box">
+          <text class="picker-text">{{planLabels[planIndex]}}</text>
+          <text class="picker-arrow">▾</text>
+        </view>
+      </picker>
+      <view wx:if="{{plan}}" class="plan-meta">
+        <view class="meta-item"><text>订单</text><strong>{{plan.orderNo || '—'}}</strong></view>
+        <view class="meta-item"><text>计划数量</text><strong>{{plan.prodQtyText}}</strong></view>
+        <view class="meta-item"><text>工序阶段</text><strong>{{plan.stageName || '—'}}</strong></view>
+        <view class="meta-item"><text>计划编号</text><strong>{{plan.prodPlanNo || '—'}}</strong></view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="section-label">选择工序</view>
+      <view wx:if="{{plan}}" class="process-list">
+        <view wx:for="{{plan.processes}}" wx:key="planProcessId" class="process-chip {{item.disabled ? 'process-chip-disabled' : ''}} {{processIndex === index ? 'process-chip-active' : ''}}" data-index="{{index}}" bindtap="selectProcess">
+          <view class="process-name">{{item.processName}}</view>
+          <view class="process-remain">可报 {{item.remainText}}</view>
+        </view>
+      </view>
+      <view wx:if="{{process}}" class="process-detail">
+        <view class="meta-item"><text>计划件数</text><strong>{{process.qtyPlanText}}</strong></view>
+        <view class="meta-item"><text>已完成</text><strong>{{process.qtyDoneText}}</strong></view>
+        <view class="meta-item"><text>待确认占用</text><strong>{{process.qtyPendingText}}</strong></view>
+        <view class="meta-item"><text>可报余量</text><strong>{{process.remainText}}</strong></view>
+        <view class="meta-item"><text>单件工价</text><strong>¥{{process.priceText}}</strong></view>
+      </view>
+      <view wx:if="{{!process}}" class="hint-text">请先点选要报工的工序</view>
+    </view>
+
+    <view class="card">
+      <view class="section-label">填写报工</view>
+      <view class="form-row">
+        <text class="form-label">报工日期</text>
+        <picker mode="date" value="{{workDate}}" end="{{maxDate}}" bindchange="onDateChange">
+          <view class="form-picker">{{workDate}}</view>
+        </picker>
+      </view>
+      <view class="form-row">
+        <text class="form-label">完成件数</text>
+        <input class="form-input" type="digit" value="{{qty}}" placeholder="本次完成件数" bindinput="onQtyInput" />
+      </view>
+      <view class="form-row">
+        <text class="form-label">不合格数</text>
+        <input class="form-input" type="digit" value="{{qtyReject}}" placeholder="可不填，默认 0" bindinput="onRejectInput" />
+      </view>
+      <view class="form-row">
+        <text class="form-label">备注</text>
+        <input class="form-input" value="{{remark}}" placeholder="选填，如款式、颜色、尺码" bindinput="onRemarkInput" maxlength="100" />
+      </view>
+      <view class="estimate-row">
+        <text>预估计件金额（以服务端取价和审核为准）</text>
+        <text class="estimate-amount">¥{{estimateText}}</text>
+      </view>
+      <button class="primary-button submit-button" loading="{{submitting}}" bindtap="submitReport">提交报工</button>
+    </view>
+  </block>
+
+  <view wx:elif="{{ready}}" class="empty">
+    <view>本组暂无「已下达 / 生产中」的生产计划</view>
+    <view class="empty-sub">请联系组长确认计划是否已下发</view>
+  </view>
+
+  <view wx:if="{{loading && !ready}}" class="loading-tip">加载中...</view>
+</view>

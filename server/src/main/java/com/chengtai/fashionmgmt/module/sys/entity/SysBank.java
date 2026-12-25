@@ -35,9 +35,12 @@ public class SysBank extends BaseEntity {
     private Integer status = 1; // 状态
     private String effDate; // 启用日期
     private String remark; // 备注
+    private Long useCompanyId = 0L; // 适用公司ID：0=通用，>0=仅指定公司使用
 
     @TableField(exist = false)
     private String managerName; // 账户管理人员姓名
+    @TableField(exist = false)
+    private String useCompanyName; // 适用公司名称（通用显示空）
 
     @TableField(exist = false)
     private BigDecimal currentBalance; // 当前余额（期初 + 已审核流水实时计算）

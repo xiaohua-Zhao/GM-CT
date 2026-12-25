@@ -525,7 +525,7 @@ import LookupPickerDialog from './LookupPickerDialog.vue'
 import RowQrDialog from './RowQrDialog.vue'
 import { getPermissions, getStoredUser, hasPermission } from '../utils/auth'
 import { permissionResource } from '../utils/permissions'
-import { FIN_FLOW_STATUS, FIN_FLOW_TYPE, ORDER_STATUS, PERMISSION_ACTION } from '../constants/business'
+import { authScopeLabel, FIN_FLOW_STATUS, FIN_FLOW_TYPE, ORDER_STATUS, PERMISSION_ACTION } from '../constants/business'
 
 const props = defineProps({
   config: { type: Object, required: true }
@@ -1250,20 +1250,16 @@ const staffRelationPickerVisible = ref(false)
 const staffRelationPickerField = ref(null)
 // 只有员工档案的部门、角色字段走弹框勾选，其余字段仍用下拉。
 const isStaffRelationField = field => props.config.key === 'staffs' && ['deptIds', 'roleIds'].includes(field.prop)
-// 组装弹框可选项：部门显示编码，角色显示编码 + 数据范围。
+// 组装弹框可选项：部门显示编码，角色显示编码 + 授权范围（全公司 / 本公司全部 / 本部门及下级 / 仅本人）。
 const staffRelationPickerOptions = computed(() => {
   const field = staffRelationPickerField.value
   if (!field) return []
   if (field.prop === 'roleIds') {
-    const scopes = dictOptions('DATA_SCOPE')
-    return lookupRecords('roles').map(role => {
-      const scope = scopes.find(item => String(item.value) === String(role.dataScope))
-      return {
-        id: Number(role.id),
-        label: role.roleName,
-        sub: role.roleCode + ' · ' + (scope ? scope.label : '未设置')
-      }
-    })
+    return lookupRecords('roles').map(role => ({
+      id: Number(role.id),
+      label: role.roleName,
+      sub: role.roleCode + ' · ' + authScopeLabel(role.authScope)
+    }))
   }
   return lookupRecords('depts').map(dept => ({
     id: Number(dept.id),

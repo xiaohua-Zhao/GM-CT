@@ -18,6 +18,9 @@
       <el-select v-model="query.status" clearable placeholder="状态" style="width: 130px">
         <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
+      <el-select v-if="isAllCompaniesView" v-model="query.companyId" clearable placeholder="所属公司" style="width: 150px">
+        <el-option v-for="item in formCompanyOptions" :key="item.id" :label="item.name" :value="Number(item.id)" />
+      </el-select>
       <el-button type="primary" plain @click="search">查询</el-button>
       <el-button @click="resetSearch">重置</el-button>
       <div class="table-toolbar-actions"><span class="record-count">共 {{ total }} 条</span></div>
@@ -30,6 +33,9 @@
         <template #default="{ row }">
           <el-tag effect="plain" type="info">{{ bizTypeLabel(row.flowType) }}</el-tag>
         </template>
+      </el-table-column>
+      <el-table-column prop="companyName" label="所属公司" width="120" align="center">
+        <template #default="{ row }">{{ row.companyName || '—' }}</template>
       </el-table-column>
       <el-table-column label="配置方式" width="110" align="center">
         <template #default="{ row }">
@@ -123,6 +129,14 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
+            <el-form-item label="适用公司" required>
+              <el-select v-model="form.companyId" placeholder="请选择适用公司" style="width: 100%" :disabled="editingUsed || !isCrossCompanyUserLogin">
+                <el-option v-for="item in formCompanyOptions" :key="item.id" :label="item.name" :value="Number(item.id)" />
+              </el-select>
+              <div class="form-hint code-hint">{{ editingUsed ? '该审批流已被单据使用，不能修改适用公司' : '每条审批流只归属一家公司，单据只使用所属公司的启用流程' }}</div>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
             <el-form-item label="配置方式" required>
               <el-radio-group v-model="form.assignMode" @change="onModeChange">
                 <el-radio-button v-for="item in assignModeOptions" :key="item.value" :value="item.value">{{ item.label }}</el-radio-button>
@@ -202,6 +216,22 @@ import {
   deleteApprovalFlow, enableApprovalFlow, disableApprovalFlow
 } from '../api/approvalFlows'
 import LookupPickerDialog from '../components/LookupPickerDialog.vue'
+import { getStoredUser } from '../utils/auth'
+import { getSelectableCompanies, getSelectedCompanyId, isCrossCompanyUser } from '../utils/company'
+
+// 当前登录人与公司上下文：审批流按公司归属，跨公司用户在「全部公司」视图可按公司筛选。
+const loginUser = getStoredUser()
+const isCrossCompanyUserLogin = isCrossCompanyUser(loginUser)
+const selectedCompanyId = getSelectedCompanyId(loginUser)
+const isAllCompaniesView = isCrossCompanyUserLogin && selectedCompanyId === 0
+const formCompanyOptions = computed(() => getSelectableCompanies(loginUser))
+// 新增审批流默认归属：当前选中公司 > 登录人所属公司 > 第一个可选公司
+function defaultCompanyId() {
+  if (selectedCompanyId && selectedCompanyId > 0) return selectedCompanyId
+  const homeCompanyId = Number(loginUser?.companyId || 0)
+  if (homeCompanyId > 0) return homeCompanyId
+  return formCompanyOptions.value.length ? Number(formCompanyOptions.value[0].id) : null
+}
 
 const loading = ref(false)
 const saving = ref(false)
@@ -209,7 +239,7 @@ const rows = ref([])
 const total = ref(0)
 const current = ref(1)
 const size = ref(10)
-const query = reactive({ keyword: '', flowType: null, status: null })
+const query = reactive({ keyword: '', flowType: null, status: null, companyId: null })
 const options = reactive({ roles: [], staffs: [] })
 const bizTypeOptions = computed(() => dictOptions('APPROVAL_BIZ_TYPE'))
 const statusOptions = computed(() => enumOptions('APPROVAL_FLOW_STATUS'))
@@ -218,7 +248,7 @@ const assignModeOptions = computed(() => enumOptions('APPROVAL_ASSIGN_MODE'))
 const formVisible = ref(false)
 const editingId = ref(null)
 const editingUsed = ref(false)
-const form = reactive({ flowCode: '', flowName: '', flowType: 1, assignMode: 1, remark: '', nodes: [] })
+const form = reactive({ flowCode: '', flowName: '', flowType: 1, companyId: null, assignMode: 1, remark: '', nodes: [] })
 let nodeKeySeed = 0
 
 function formatTime(value) {
@@ -317,7 +347,8 @@ async function load() {
   try {
     const response = await getApprovalFlows({
       current: current.value, size: size.value, keyword: query.keyword || undefined,
-      flowType: query.flowType ?? undefined, status: query.status ?? undefined
+      flowType: query.flowType ?? undefined, status: query.status ?? undefined,
+      companyId: isAllCompaniesView ? (query.companyId ?? undefined) : undefined
     })
     const payload = response.data
     if (payload?.code !== 0) throw new Error(payload?.message || '审批流查询失败')
@@ -350,6 +381,7 @@ function resetSearch() {
   query.keyword = ''
   query.flowType = null
   query.status = null
+  query.companyId = null
   current.value = 1
   load()
 }
@@ -363,7 +395,7 @@ async function openCreate() {
   await loadOptions()
   editingId.value = null
   editingUsed.value = false
-  Object.assign(form, { flowCode: '', flowName: '', flowType: bizTypeOptions.value[0]?.value ?? 1, assignMode: 1, remark: '', nodes: [newNode()] })
+  Object.assign(form, { flowCode: '', flowName: '', flowType: bizTypeOptions.value[0]?.value ?? 1, companyId: defaultCompanyId(), assignMode: 1, remark: '', nodes: [newNode()] })
   formVisible.value = true
 }
 
@@ -378,6 +410,7 @@ function openEdit(row) {
   const defaultType = editMode === 2 ? 2 : 1
   Object.assign(form, {
     flowCode: row.flowCode || '', flowName: row.flowName || '', flowType: row.flowType,
+    companyId: row.companyId ? Number(row.companyId) : defaultCompanyId(),
     assignMode: editMode, remark: row.remark || '',
     nodes: (row.nodes || []).map(node => ({
       key: (nodeKeySeed += 1), nodeName: node.nodeName || '',
@@ -438,6 +471,7 @@ function onNodeTargetChange(node, value) {
 function validateForm() {
   if (!form.flowName.trim()) return '请填写审批流程名称'
   if (!form.flowType) return '请选择使用类型'
+  if (!form.companyId) return '请选择适用公司'
   if (!form.assignMode) return '请选择配置方式'
   if (!form.nodes.length) return '请至少添加一个审批节点'
   for (let i = 0; i < form.nodes.length; i += 1) {
@@ -456,7 +490,7 @@ async function saveForm() {
   try {
     const payload = {
       flowName: form.flowName.trim(), flowType: form.flowType,
-      assignMode: form.assignMode, remark: form.remark,
+      companyId: Number(form.companyId), assignMode: form.assignMode, remark: form.remark,
       nodes: form.nodes.map(node => {
         const type = nodeAssignType(node)
         return {

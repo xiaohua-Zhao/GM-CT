@@ -51,6 +51,9 @@ public class FinPlanServiceImpl extends AbstractBaseService<FinPlanMapper, FinPl
         fillOrderPartner(request);
         validate(request);
         checkUnique(request, null);
+        if (request.getCompanyId() == null || request.getCompanyId() <= 0) {
+            request.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
+        }
         int affected = mapper.insertBusiness(request, currentUserId());
         log.info("[FIN_PLAN][CREATE][OUT] affected={} planId={} planNo={}", affected, request.getId(), request.getPlanNo());
         return affected == 1;

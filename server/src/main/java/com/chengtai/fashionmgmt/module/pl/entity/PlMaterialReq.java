@@ -20,7 +20,10 @@ import java.math.BigDecimal;
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("ct_gm.t_pl_material_req")
-public class PlMaterialReq extends LogicEntity {
+public class PlMaterialReq extends LogicEntity implements com.chengtai.fashionmgmt.common.CompanyOwned {
+    private Long companyId; // 所属公司ID
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String companyName; // 所属公司名称（非表字段）
 
     @TableId(value = "material_req_id", type = IdType.AUTO)
     private Long id;

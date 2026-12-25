@@ -1,5 +1,6 @@
 import axios from 'axios'
-import { clearAuth, getToken } from '../utils/auth'
+import { clearAuth, getStoredUser, getToken } from '../utils/auth'
+import { getCompanyHeaderValue } from '../utils/company'
 
 const REQUEST_ID_KEY = 'ct_last_request_id'
 
@@ -21,6 +22,9 @@ http.interceptors.request.use(config => {
   config.headers['X-Request-Id'] = requestId
   window.sessionStorage.setItem(REQUEST_ID_KEY, requestId)
   if (token) config.headers.Authorization = 'Bearer ' + token
+  // 跨公司用户统一带上当前选择的公司（0=全部公司）；普通用户不携带，由后端按所属公司处理。
+  const companyHeader = getCompanyHeaderValue(getStoredUser())
+  if (companyHeader !== null) config.headers['X-Company-Id'] = companyHeader
   return config
 })
 

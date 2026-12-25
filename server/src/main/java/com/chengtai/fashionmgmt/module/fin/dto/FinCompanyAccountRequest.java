@@ -19,4 +19,6 @@ public class FinCompanyAccountRequest {
     private Integer isDefault;
     private String effDate;
     private String remark;
+    /** 适用公司ID：0=通用（所有公司可用），>0=仅指定公司可用 */
+    private Long useCompanyId;
 }

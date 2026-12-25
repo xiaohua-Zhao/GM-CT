@@ -9,7 +9,7 @@
     -->
     <!-- 用途：新增收付款计划行（来源单据、节点、比例 / 金额、已收付、状态）。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
-        INSERT INTO ct_gm.t_fin_plan(dept_id,
+        INSERT INTO ct_gm.t_fin_plan(company_id, dept_id,
                                      plan_no,
                                      direction,
                                      source_type,
@@ -33,7 +33,7 @@
                                      updated_at,
                                      created_by,
                                      is_del)
-        VALUES (#{entity.deptId},
+        VALUES (#{entity.companyId}, #{entity.deptId},
                 #{entity.planNo},
                 #{entity.direction},
                 #{entity.sourceType},

@@ -19,8 +19,6 @@ public class CutReportContext {
     private String role; // 角色 PROD/LEADER/WORKER
     private boolean canProxy; // 是否可代报（组长/生产部）
     private String workDate; // 默认报工日期
-    private String bedNo; // 建议床号
-    private String qrBaseUrl; // 二维码基础地址
 
     private List<PlanOption> plans = new ArrayList<>(); // 可报裁剪的计划
     private List<String> sizes = new ArrayList<>(); // 规格字典
@@ -35,8 +33,6 @@ public class CutReportContext {
         private String orderNo;
         private String styleCode;
         private String styleName;
-        private String partName; // 推断部位
-        private String color; // 推断颜色
         private Long planProcessId; // 裁剪工序
         private String processName;
         private BigDecimal price; // 单价

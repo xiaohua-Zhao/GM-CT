@@ -9,6 +9,7 @@ import com.chengtai.fashionmgmt.common.BusinessValueUtils;
 import com.chengtai.fashionmgmt.common.ColumnNames;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan;
 import com.chengtai.fashionmgmt.module.pl.entity.PlTask;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlProdPlanMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlTaskMapper;
@@ -42,6 +43,13 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         log.info("[PL_TASK][CREATE][IN] class={} method={} request={}", "PlTaskServiceImpl", "create", logJson.toJson(request));
         request.setId(null);
         normalize(request);
+        // 任务继承生产计划所属公司；兜底当前写入公司
+        PlProdPlan plan = request.getProdPlanId() == null ? null : planMapper.selectById(request.getProdPlanId());
+        if (plan != null && plan.getCompanyId() != null && plan.getCompanyId() > 0) {
+            request.setCompanyId(plan.getCompanyId());
+        } else if (request.getCompanyId() == null || request.getCompanyId() <= 0) {
+            request.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
+        }
         // 任务号一律后台生成，忽略客户端传入值。
         request.setTaskNo(codeGeneratorService.generate("PROD_TASK").getPreviewCode());
         validate(request, true);

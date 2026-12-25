@@ -56,8 +56,7 @@ public class ApiPermissionRegistry {
         if (uri.startsWith("/api/sm/samples") || uri.startsWith("/api/samples") || uri.startsWith("/api/sm/sample-")) return "/samples";
         if (uri.startsWith("/api/pu/receipts")) return "/purchases?tab=purchase-receipts";
         if (uri.startsWith("/api/pu")) return "/purchases";
-        if (uri.startsWith("/api/pl/cut-packages")) return "/production/cut-packages";
-        // 扫码报工读取与确认/撤销：工人/组长在「我的报工」页面使用，权限口径与我的报工一致
+                // 扫码报工读取与确认/撤销：工人/组长在「我的报工」页面使用，权限口径与我的报工一致
         if (uri.startsWith("/api/pl/qr-codes/by-no") || uri.startsWith("/api/pl/qr-codes/scan")
                 || uri.startsWith("/api/pl/qr-codes/revoke")) {
             return "/wage?tab=wage-my-report";

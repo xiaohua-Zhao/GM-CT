@@ -7,6 +7,15 @@
     @update:model-value="emit('update:modelValue', $event)"
   >
     <p class="form-hint">勾选页面以及允许执行的动作；保存后后端接口会按这些权限实时校验。</p>
+    <div class="scope-bar">
+      <div class="scope-head">
+        <span class="scope-label">授权范围</span>
+        <small class="scope-hint">{{ currentScopeHint }}</small>
+      </div>
+      <el-radio-group v-model="authScope" class="scope-options">
+        <el-radio v-for="item in AUTH_SCOPE_OPTIONS" :key="item.value" :value="item.value" border>{{ item.label }}</el-radio>
+      </el-radio-group>
+    </div>
     <div class="permission-toolbar">
       <span>已授权 {{ grantedPageCount }} / {{ pages.length }} 个页面</span>
       <div>
@@ -40,8 +49,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { createOne, deleteOne } from '../api/crud'
-import { PERMISSION_ACTION } from '../constants/business'
+import { createOne, deleteOne, updateOne } from '../api/crud'
+import { AUTH_SCOPE, AUTH_SCOPE_OPTIONS, PERMISSION_ACTION } from '../constants/business'
 
 const ACTIONS = [
   { value: PERMISSION_ACTION.VIEW, label: '查看' },
@@ -59,8 +68,24 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'saved'])
 const selected = ref({})
 const saving = ref(false)
+// 授权范围（单选）：1 全公司 / 2 本公司全部 / 3 本部门及下级 / 4 仅本人。
+const authScope = ref(AUTH_SCOPE.DEPT_SUB)
 
 const grantedPageCount = computed(() => props.pages.filter(page => actionsOf(page.id).length).length)
+const currentScopeHint = computed(() => {
+  const hit = AUTH_SCOPE_OPTIONS.find(item => item.value === authScope.value)
+  return hit ? hit.hint : ''
+})
+
+// 根据角色记录回显授权范围：优先用后端推导的 authScope，老数据按 dataScope + crossCompany 兜底。
+function resolveAuthScope(role) {
+  if (!role) return AUTH_SCOPE.DEPT_SUB
+  if (role.authScope !== null && role.authScope !== undefined && role.authScope !== '') return Number(role.authScope)
+  if (Number(role.crossCompany) === 1 && Number(role.dataScope) === 1) return AUTH_SCOPE.ALL_COMPANY
+  if (Number(role.dataScope) === 1) return AUTH_SCOPE.COMPANY_ALL
+  if (Number(role.dataScope) === 2) return AUTH_SCOPE.DEPT_SUB
+  return AUTH_SCOPE.SELF
+}
 
 function currentPermissions() {
   if (!props.role) return []
@@ -89,6 +114,7 @@ function setActions(pageId, actions) {
 
 watch(() => props.modelValue, visible => {
   if (!visible) return
+  authScope.value = resolveAuthScope(props.role)
   const next = {}
   for (const item of currentPermissions()) {
     const pageId = Number(item.pageId)
@@ -109,8 +135,24 @@ function clearAll() {
 
 async function save() {
   if (!props.role) return
+  if (!authScope.value) {
+    ElMessage.warning('请选择授权范围')
+    return
+  }
   saving.value = true
   try {
+    // 授权范围随角色一起保存：后端按 authScope 统一换算 data_scope + cross_company 并校验。
+    const roleResponse = await updateOne('/ct/roles', props.role.id, {
+      roleCode: props.role.roleCode,
+      roleName: props.role.roleName,
+      roleType: props.role.roleType,
+      inheritDept: props.role.inheritDept,
+      status: props.role.status,
+      sortNo: props.role.sortNo,
+      remark: props.role.remark,
+      authScope: authScope.value
+    })
+    if (roleResponse.data?.code !== 0) throw new Error(roleResponse.data?.message || '保存授权范围失败')
     const current = currentPermissions()
     const currentKeys = new Set(current.map(item => `${item.pageId}:${item.actionCode}`))
     const desiredKeys = new Set()
@@ -138,7 +180,7 @@ async function save() {
     emit('update:modelValue', false)
     emit('saved')
   } catch (error) {
-    ElMessage.error(error?.response?.data?.message || '保存角色权限失败')
+    ElMessage.error(error?.response?.data?.message || error?.message || '保存角色权限失败')
   } finally {
     saving.value = false
   }
@@ -146,6 +188,13 @@ async function save() {
 </script>
 
 <style scoped>
+.scope-bar { margin-bottom: 14px; padding: 11px 12px; border: 1px solid #e4e7ed; border-radius: 8px; background: #fafbfc; }
+.scope-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 9px; }
+.scope-label { color: #334155; font-size: 13px; font-weight: 600; }
+.scope-hint { color: #98a2b3; font-size: 12px; }
+.scope-options { display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.scope-options :deep(.el-radio) { margin-right: 0; }
+.scope-options :deep(.el-radio__label) { font-size: 13px; }
 .permission-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:13px; color:#667085; font-size:12px; }
 .permission-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; max-height:58vh; overflow-y:auto; padding:2px; }
 .permission-item { min-width:0; padding:11px 12px; border:1px solid #e4e7ed; border-radius:8px; background:#fff; }

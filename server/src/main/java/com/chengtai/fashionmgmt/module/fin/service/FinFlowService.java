@@ -7,6 +7,7 @@ import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.auth.security.DataScopeFilter;
 import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
+import com.chengtai.fashionmgmt.module.fin.config.FinPaymentProperties;
 import com.chengtai.fashionmgmt.module.fin.dto.FinAdjustRequest;
 import com.chengtai.fashionmgmt.module.fin.dto.FinBatchInvoiceRequest;
 import com.chengtai.fashionmgmt.module.fin.dto.FinFlowDetailResponse;
@@ -83,6 +84,7 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
     private final FinPlanFlowRelationService planFlowRelationService;
     private final CodeGeneratorService codeGeneratorService;
     private final FinCompanyAccountService companyAccountService;
+    private final FinPaymentProperties finPaymentProperties;
 
     /** 通用新增流水：收支类流水必须选择启用的公司内部账户，禁止手工新增账户调度流水。 */
     @Override
@@ -139,6 +141,25 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
             entity.setAccountId(accountId);
         }
         companyAccountService.validateFlowAccount(flowType, accountId);
+        validatePaymentBalance(flowType, accountId, entity, existing);
+    }
+
+    /**
+     * 付款/费用支出必须校验账户余额，避免绕过快捷记账与结算接口直接写流水把账户付成负数。
+     * <p>新增按全额校验；修改时只校验新增支出部分（新金额 - 原金额），换账户则按全额校验。</p>
+     */
+    private void validatePaymentBalance(Integer flowType, Long accountId, FinFlow entity, FinFlow existing) {
+        if (!finPaymentProperties.isPaymentBalanceCheck()) return;
+        BigDecimal amount = entity.getAmount();
+        if (amount == null) return;
+        boolean sameAccount = existing != null && Objects.equals(existing.getAccountId(), accountId);
+        BigDecimal additional = amount;
+        if (sameAccount) {
+            BigDecimal oldAmount = existing.getAmount() == null ? BigDecimal.ZERO : existing.getAmount();
+            additional = amount.subtract(oldAmount);
+            if (additional.signum() <= 0) return;
+        }
+        companyAccountService.validateSufficientBalance(flowType, accountId, additional);
     }
 
     /**
@@ -353,6 +374,8 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
                     + "，超出部分记为" + (BizEnums.FinFlowType.RECEIPT.equals(actualType) ? "预收款" : "预付款");
         }
         actual.setRemark(truncate(remark, 200));
+        actual.setCompanyId(target.getCompanyId() != null && target.getCompanyId() > 0
+                ? target.getCompanyId() : com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
         Integer columns = mapper.countLedgerColumns();
         mapper.insertLedgerFlow(actual, columns != null && columns >= 11);
         FinFlow saved = mapper.findByBusinessKey(actual.getBusinessKey());
@@ -494,6 +517,8 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         invoice.setInvoiceDate(invoiceDate);
         invoice.setStatus(BizEnums.FinInvoiceStatus.ISSUED.getCode());
         invoice.setRemark(request.getRemark());
+        invoice.setCompanyId(flow.getCompanyId() != null && flow.getCompanyId() > 0
+                ? flow.getCompanyId() : com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
         invoiceMapper.insertBusiness(invoice, currentUserId());
 
         flow.setInvoicedAmount(invoiced.add(amount));
@@ -607,6 +632,8 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         invoice.setInvoiceDate(invoiceDate);
         invoice.setStatus(BizEnums.FinInvoiceStatus.ISSUED.getCode());
         invoice.setRemark(request.getRemark());
+        invoice.setCompanyId(first.getCompanyId() != null && first.getCompanyId() > 0
+                ? first.getCompanyId() : com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
         invoiceMapper.insertBusiness(invoice, currentUserId());
 
         // 按勾选顺序分摊开票金额，每行最多分摊到剩余可开票金额
@@ -848,6 +875,9 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
             }
         }
         flow.setRemark(truncate(remark, 200));
+        if (flow.getCompanyId() == null || flow.getCompanyId() <= 0) {
+            flow.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
+        }
         Integer columns = mapper.countLedgerColumns();
         boolean withLedgerFields = columns != null && columns >= 11;
         mapper.insertLedgerFlow(flow, withLedgerFields);
@@ -1102,6 +1132,9 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
         flow.setRemark(StringUtils.hasText(request.getRemark())
                 ? truncate(request.getRemark().trim(), 200)
                 : (description != null ? description : (receivable ? "手工新增应收" : "手工新增应付")));
+        if (flow.getCompanyId() == null || flow.getCompanyId() <= 0) {
+            flow.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
+        }
         Integer columns = mapper.countLedgerColumns();
         mapper.insertLedgerFlow(flow, columns != null && columns >= 11);
         FinFlow saved = mapper.findByBusinessKey(flow.getBusinessKey());

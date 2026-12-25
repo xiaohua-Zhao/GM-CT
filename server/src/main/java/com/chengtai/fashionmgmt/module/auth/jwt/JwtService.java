@@ -22,6 +22,9 @@ import java.util.Date;
 @Service
 @RequiredArgsConstructor
 public class JwtService {
+    /** 文件访问令牌的用途标识，避免登录令牌与附件令牌互相冒用。 */
+    private static final String FILE_ACCESS_SCOPE = "file-access";
+
     private final JwtProperties properties;
 
     /**
@@ -52,6 +55,54 @@ public class JwtService {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+    }
+
+    /**
+     * 校验登录令牌，返回员工主键。
+     * <p>带 scope 的令牌（附件访问令牌）签名与登录令牌相同，这里显式排除，
+     * 避免一张只能读附件的凭证被拿来调用业务接口。</p>
+     */
+    public Long parseLoginToken(String token) {
+        Claims claims = parseToken(token);
+        if (claims.get("scope") != null) {
+            throw new io.jsonwebtoken.JwtException("令牌用途不匹配：该令牌不能用于接口调用");
+        }
+        return Long.valueOf(claims.getSubject());
+    }
+
+    /**
+     * 签发附件访问令牌。
+     * <p>附件通过浏览器原生下载，请求头带不了 Authorization，需要一个可以放进
+     * HttpOnly Cookie 的凭证；该令牌带 scope=file-access，不能用于调用业务接口。</p>
+     */
+    public String generateFileAccessToken(Long staffId) {
+        Instant now = Instant.now();
+        long ttl = fileAccessTtlSeconds();
+        return Jwts.builder()
+                .issuer(properties.getIssuer())
+                .subject(String.valueOf(staffId))
+                .claim("scope", FILE_ACCESS_SCOPE)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusSeconds(ttl)))
+                .signWith(signingKey())
+                .compact();
+    }
+
+    /** 附件访问令牌有效期，与登录令牌一致，避免登录态还在而附件提前失效。 */
+    public long fileAccessTtlSeconds() {
+        return properties.getExpirationSeconds();
+    }
+
+    /**
+     * 校验附件访问令牌，返回员工主键；用途不匹配或非法时抛出 JWT 异常。
+     */
+    public Long parseFileAccessToken(String token) {
+        Claims claims = parseToken(token);
+        Object scope = claims.get("scope");
+        if (scope == null || !FILE_ACCESS_SCOPE.equals(String.valueOf(scope))) {
+            throw new io.jsonwebtoken.JwtException("令牌用途不匹配");
+        }
+        return Long.valueOf(claims.getSubject());
     }
 
     /**

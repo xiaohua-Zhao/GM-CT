@@ -11,11 +11,11 @@
     <!-- 新增一行领料明细：保存阶段只登记，状态由业务层传入（固定待审），不扣库存、不生成出库单。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="item.id">
         INSERT INTO ct_gm.t_pl_material_req
-        (dept_id, req_no, seq_no, prod_plan_id, order_id, order_item_id, style_code, process_stage, req_type, item_type, req_date, applicant_id,
+        (company_id, dept_id, req_no, seq_no, prod_plan_id, order_id, order_item_id, style_code, process_stage, req_type, item_type, req_date, applicant_id,
          warehouse_id, issue_date, status, stock_out_no, material_id, part, color, unit,
          qty_req, qty_issued, price, amount, remark,
          created_at, updated_at, created_by, is_del)
-        VALUES (#{item.deptId}, #{item.reqNo}, #{item.seqNo}, #{item.prodPlanId}, #{item.orderId},
+        VALUES (#{item.companyId}, #{item.deptId}, #{item.reqNo}, #{item.seqNo}, #{item.prodPlanId}, #{item.orderId},
                 #{item.orderItemId}, #{item.styleCode}, #{item.processStage},
                 #{item.reqType}, #{item.itemType}, #{item.reqDate}, #{item.applicantId}, #{item.warehouseId},
                 #{item.issueDate},

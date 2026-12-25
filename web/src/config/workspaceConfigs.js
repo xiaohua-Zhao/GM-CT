@@ -1,9 +1,11 @@
 import { crudConfigs } from './crudConfigs'
 import { operationsConfigs } from './operationsConfigs'
+import { AUTH_SCOPE_OPTIONS } from '../constants/business'
 
 
 const taskColumns = [
   { prop: 'taskNo', label: '工序任务号', width: 155 },
+  { prop: 'companyName', label: '所属公司', width: 120 },
   { prop: 'prodPlanId', label: '生产计划', width: 155, type: 'lookup', lookup: 'prodPlans' },
   { prop: 'processStage', label: '工序', width: 85, type: 'option', options: 'ENUM:PROCESS_STAGE' },
   { prop: 'deptId', label: '执行组', width: 130, type: 'lookup', lookup: 'depts' },
@@ -63,6 +65,7 @@ const extraBusinessConfigs = [
     lookupKeys: ['units', 'suppliers', 'staffs', 'depts'],
     columns: [
       { prop: 'miscNo', label: '其他单号', width: 150 }, { prop: 'title', label: '事由', minWidth: 180 },
+      { prop: 'companyName', label: '所属公司', width: 120 },
       { prop: 'orderType', label: '单据类型', width: 110, type: 'option', options: 'DICT:MISC_ORDER_TYPE' },
       { prop: 'refNo', label: '关联单号', width: 140 },
       { prop: 'supplierId', label: '供应商', width: 145, type: 'lookup', lookup: 'suppliers' },
@@ -134,6 +137,7 @@ const extraBusinessConfigs = [
     lookupKeys: ['orders', 'depts', 'staffs'],
     columns: [
       { prop: 'prodPlanNo', label: '生产计划单号', width: 160 },
+      { prop: 'companyName', label: '所属公司', width: 120 },
       { prop: 'orderId', label: '订单', width: 150, type: 'lookup', lookup: 'orders' },
       { prop: 'deptId', label: '归属部门', width: 130, type: 'lookup', lookup: 'depts' },
       { prop: 'prodQty', label: '生产数量', width: 95 },
@@ -191,7 +195,7 @@ const businessConfigs = [
     description: '维护客户订单、交期、订单金额和生产放行状态',
     lookupKeys: ['units', 'staffs', 'depts'],
     columns: [
-      { prop: 'orderNo', label: '订单号', width: 150 }, { prop: 'unitId', label: '客户单位', width: 150, type: 'lookup', lookup: 'units' },
+      { prop: 'orderNo', label: '订单号', width: 150 }, { prop: 'companyName', label: '所属公司', width: 120 }, { prop: 'unitId', label: '客户单位', width: 150, type: 'lookup', lookup: 'units' },
       { prop: 'orderType', label: '订单类型', width: 95, type: 'option', options: 'DICT:ORDER_TYPE' },
       { prop: 'salesmanId', label: '业务员', width: 120, type: 'lookup', lookup: 'staffs' },
       { prop: 'orderDate', label: '下单日期', width: 110 }, { prop: 'deliveryDatePlan', label: '预计交期', width: 110 },
@@ -269,7 +273,7 @@ const businessConfigs = [
     description: '维护采购供应商、采购类型、金额和到货进度',
     lookupKeys: ['suppliers', 'staffs', 'depts', 'orders', 'prodPlans'],
     columns: [
-      { prop: 'poNo', label: '采购单号', width: 150 }, { prop: 'supplierId', label: '供应商', width: 160, type: 'lookup', lookup: 'suppliers' },
+      { prop: 'poNo', label: '采购单号', width: 150 }, { prop: 'companyName', label: '所属公司', width: 120 }, { prop: 'supplierId', label: '供应商', width: 160, type: 'lookup', lookup: 'suppliers' },
       { prop: 'status', label: '状态', width: 100, type: 'option', options: 'ENUM:PURCHASE_STATUS' },
       { prop: 'sourceType', label: '需求来源', width: 100, type: 'option', options: 'ENUM:PURCHASE_SOURCE_TYPE' },
       { prop: 'orderId', label: '关联订单', width: 145, type: 'lookup', lookup: 'orders' },
@@ -377,7 +381,7 @@ const columnOverrides = {
     { prop: 'roleCode', label: '角色编码', width: 130 },
     { prop: 'roleName', label: '角色名称', width: 135 },
     { prop: 'roleType', label: '角色类型', width: 105, type: 'option', options: 'DICT:ROLE_TYPE' },
-    { prop: 'dataScope', label: '数据范围', width: 120, type: 'option', options: 'DICT:DATA_SCOPE' },
+    { prop: 'authScope', label: '授权范围', width: 120, type: 'option', options: AUTH_SCOPE_OPTIONS },
     { prop: 'inheritDept', label: '部门继承', width: 90, type: 'yesNo' },
     { prop: 'pageCount', label: '授权页面', width: 90, type: 'compute', compute: 'rolePageCount' },
     { prop: 'staffCount', label: '关联员工', width: 90, type: 'compute', compute: 'roleStaffCount' },

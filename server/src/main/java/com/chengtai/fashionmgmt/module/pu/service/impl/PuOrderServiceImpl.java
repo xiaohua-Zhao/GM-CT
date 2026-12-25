@@ -73,6 +73,13 @@ public class PuOrderServiceImpl extends AbstractBaseService<PuOrderMapper, PuOrd
         request.setArriveFinishMode(null);
         request.setArriveFinishTime(null);
         normalize(request);
+        // 采购单继承来源订单所属公司；无来源订单时默认当前写入公司
+        OdOrder sourceOrder = request.getOrderId() == null ? null : orderMapper.selectById(request.getOrderId());
+        if (sourceOrder != null && sourceOrder.getCompanyId() != null && sourceOrder.getCompanyId() > 0) {
+            request.setCompanyId(sourceOrder.getCompanyId());
+        } else if (request.getCompanyId() == null || request.getCompanyId() <= 0) {
+            request.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
+        }
         // 采购单号一律后台生成，忽略客户端传入值。
         request.setPoNo(codeGeneratorService.generate("PURCHASE").getPreviewCode());
         validate(request, true);

@@ -11,6 +11,7 @@ import com.chengtai.fashionmgmt.common.enums.ApprovalBizTypes;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.approval.dto.ApprovalReassignRequest;
 import com.chengtai.fashionmgmt.module.approval.service.ApprovalRuntimeService;
+import com.chengtai.fashionmgmt.module.auth.context.CompanyContext;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.auth.security.AuthorizationService;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
@@ -18,6 +19,7 @@ import com.chengtai.fashionmgmt.module.ct.entity.CtRole;
 import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
+import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import com.chengtai.fashionmgmt.module.fin.dto.FinAccountFlowPage;
 import com.chengtai.fashionmgmt.module.fin.dto.FinAccountTransferRejectRequest;
 import com.chengtai.fashionmgmt.module.fin.dto.FinAccountTransferRequest;
@@ -83,6 +85,7 @@ public class FinCompanyAccountService {
     private final CtStaffMapper staffMapper;
     private final CtDeptMapper deptMapper;
     private final CodeGeneratorService codeGeneratorService;
+    private final CompanyService companyService;
     private final AuthorizationService authorizationService;
     private final ApprovalRuntimeService approvalRuntime;
     private final TransferApprovalStore transferApprovalStore;
@@ -90,14 +93,24 @@ public class FinCompanyAccountService {
     /** 查询公司内部账户列表（含实时余额、管理人员、当月/上月收支统计）。 */
     public List<FinCompanyAccountStat> list() {
         List<FinCompanyAccountStat> result = bankMapper.listCompanyAccountStats();
+        for (FinCompanyAccountStat item : result) {
+            item.setUseCompanyName(item.getUseCompanyId() != null && item.getUseCompanyId() > 0
+                    ? companyService.companyName(item.getUseCompanyId()) : null);
+        }
         log.info("[COMPANY_ACCOUNT][LIST][OUT] count={}", result.size());
         return result;
     }
 
-    /** 查询启用的公司内部账户下拉选项。 */
+    /** 查询启用的公司内部账户下拉选项：跨公司「全部公司」视图返回全部；指定公司时返回通用账户+本公司专属账户。 */
     public List<FinCompanyAccountOption> options() {
-        List<FinCompanyAccountOption> result = bankMapper.listCompanyAccountOptions();
-        log.info("[COMPANY_ACCOUNT][OPTIONS][OUT] count={}", result.size());
+        Long filterCompanyId = CompanyContext.available() ? CompanyContext.filterCompanyId() : null;
+        Long paramCompanyId = filterCompanyId != null && filterCompanyId > 0 ? filterCompanyId : null;
+        List<FinCompanyAccountOption> result = bankMapper.listCompanyAccountOptions(paramCompanyId);
+        for (FinCompanyAccountOption item : result) {
+            item.setUseCompanyName(item.getUseCompanyId() != null && item.getUseCompanyId() > 0
+                    ? companyService.companyName(item.getUseCompanyId()) : null);
+        }
+        log.info("[COMPANY_ACCOUNT][OPTIONS][OUT] count={} companyId={}", result.size(), paramCompanyId);
         return result;
     }
 
@@ -147,6 +160,20 @@ public class FinCompanyAccountService {
         if (!Integer.valueOf(1).equals(bank.getStatus())) {
             throw new BusinessValidationException("公共账户【" + bank.getAccountName() + "】已停用，不能用于新流水");
         }
+        Long useCompanyId = bank.getUseCompanyId();
+        Long writeCompanyId = CompanyContext.available() ? CompanyContext.currentWriteCompanyId() : null;
+        if (useCompanyId != null && useCompanyId > 0
+                && writeCompanyId != null && writeCompanyId > 0 && !useCompanyId.equals(writeCompanyId)) {
+            throw new BusinessValidationException("公共账户【" + bank.getAccountName() + "】仅限指定公司使用，当前公司不能使用该账户");
+        }
+        return bank;
+    }
+
+    /** 为公共账户回填适用公司名称（0=通用）。 */
+    private SysBank fillUseCompanyName(SysBank bank) {
+        if (bank != null && bank.getUseCompanyId() != null && bank.getUseCompanyId() > 0) {
+            bank.setUseCompanyName(companyService.companyName(bank.getUseCompanyId()));
+        }
         return bank;
     }
 
@@ -188,7 +215,7 @@ public class FinCompanyAccountService {
         ensureDefault();
         log.info("[COMPANY_ACCOUNT][CREATE][OUT] id={} accountName={} accountForm={} accountType={}",
                 entity.getId(), entity.getAccountName(), entity.getAccountForm(), entity.getAccountType());
-        return bankMapper.findCompanyAccount(entity.getId());
+        return fillUseCompanyName(bankMapper.findCompanyAccount(entity.getId()));
     }
 
     /** 编辑公司内部账户。 */
@@ -207,6 +234,11 @@ public class FinCompanyAccountService {
         if (flowCount > 0 && (!Objects.equals(existing.getAccountForm(), entity.getAccountForm())
                 || !Objects.equals(existing.getAccountType(), entity.getAccountType()))) {
             throw new BusinessValidationException("该账户已有 " + flowCount + " 条资金流水，不能修改账户形态或账户类型");
+        }
+        Long oldUseCompanyId = existing.getUseCompanyId() == null ? 0L : existing.getUseCompanyId();
+        Long newUseCompanyId = entity.getUseCompanyId() == null ? 0L : entity.getUseCompanyId();
+        if (flowCount > 0 && !Objects.equals(oldUseCompanyId, newUseCompanyId)) {
+            throw new BusinessValidationException("该账户已有 " + flowCount + " 条资金流水，不能修改适用公司");
         }
         // 停用前校验审批中的调度申请，避免审批通过时账户已被停用
         if (Integer.valueOf(1).equals(existing.getStatus()) && Integer.valueOf(0).equals(entity.getStatus())) {
@@ -230,7 +262,7 @@ public class FinCompanyAccountService {
         ensureDefault();
         log.info("[COMPANY_ACCOUNT][UPDATE][OUT] id={} accountName={} status={} isDefault={}",
                 id, entity.getAccountName(), entity.getStatus(), entity.getIsDefault());
-        return bankMapper.findCompanyAccount(id);
+        return fillUseCompanyName(bankMapper.findCompanyAccount(id));
     }
 
     /** 删除公司内部账户：已有流水或资金调度记录时禁止删除，只能停用。 */
@@ -285,7 +317,10 @@ public class FinCompanyAccountService {
 
     /** 公共账户调度可选审批流：仅返回已启用、使用类型为公共账户且有节点的审批流。 */
     public List<FinApprovalFlowOption> transferFlowOptions() {
+        Long companyId = com.chengtai.fashionmgmt.module.auth.context.CompanyContext.currentWriteCompanyId();
+        if (companyId == null || companyId <= 0) return new ArrayList<>();
         List<SysApprovalFlow> flows = approvalFlowMapper.selectList(new QueryWrapper<SysApprovalFlow>()
+                .eq("company_id", companyId)
                 .eq("biz_type_code", ApprovalBizTypes.PUBLIC_ACCOUNT)
                 .eq("status", BizEnums.ApprovalFlowStatus.ENABLED.getCode())
                 .eq("is_del", 0)
@@ -615,6 +650,18 @@ public class FinCompanyAccountService {
 
     /** 校验审批流可用于公共账户调度：必须存在、已启用、使用类型为公共账户，且有审批节点。 */
     private SysApprovalFlow requireUsableFlow(Long flowId) {
+        if (flowId == null) {
+            Long cid = com.chengtai.fashionmgmt.module.auth.context.CompanyContext.currentWriteCompanyId();
+            Long enabledCount = cid == null || cid <= 0 ? 0L : approvalFlowMapper.selectCount(new QueryWrapper<SysApprovalFlow>()
+                    .eq("company_id", cid)
+                    .eq("biz_type_code", ApprovalBizTypes.PUBLIC_ACCOUNT)
+                    .eq("status", BizEnums.ApprovalFlowStatus.ENABLED.getCode())
+                    .eq("is_del", 0));
+            if (enabledCount == null || enabledCount == 0L) {
+                throw new BusinessValidationException("当前公司未配置公共账户审批流，请先在基础信息管理 → 审批流配置中配置并启用");
+            }
+            throw new BusinessValidationException("请选择审批流");
+        }
         SysApprovalFlow flow = approvalFlowMapper.selectById(flowId);
         if (flow == null) throw new BusinessValidationException("审批流不存在或已删除");
         if (!ApprovalBizTypes.matches(flow.getBizTypeCode(), flow.getFlowType(), ApprovalBizTypes.PUBLIC_ACCOUNT)) {
@@ -622,6 +669,11 @@ public class FinCompanyAccountService {
         }
         if (!BizEnums.ApprovalFlowStatus.ENABLED.matches(flow.getStatus())) {
             throw new BusinessValidationException("审批流【" + flow.getFlowName() + "】未启用，请选择已启用的公共账户审批流");
+        }
+        Long writeCompanyId = com.chengtai.fashionmgmt.module.auth.context.CompanyContext.currentWriteCompanyId();
+        if (writeCompanyId != null && writeCompanyId > 0
+                && flow.getCompanyId() != null && !writeCompanyId.equals(flow.getCompanyId())) {
+            throw new BusinessValidationException("只能选择本公司的公共账户审批流，请重新选择");
         }
         if (listFlowNodes(flowId).isEmpty()) {
             throw new BusinessValidationException("审批流【" + flow.getFlowName() + "】未配置审批节点，请先配置");
@@ -845,6 +897,17 @@ public class FinCompanyAccountService {
         }
         String remark = trim(request.getRemark());
         if (remark != null && remark.length() > 200) remark = remark.substring(0, 200);
+        Long useCompanyId = request.getUseCompanyId() == null ? 0L : request.getUseCompanyId();
+        if (useCompanyId < 0) throw new BusinessValidationException("适用公司不正确");
+        if (useCompanyId > 0) {
+            if (CompanyContext.available() && !CompanyContext.get().crossCompany()) {
+                Long home = CompanyContext.homeCompanyId();
+                if (home == null || !home.equals(useCompanyId)) {
+                    throw new BusinessValidationException("当前账号只能将公共账户指定为本公司使用");
+                }
+            }
+            companyService.requireCompany(useCompanyId);
+        }
 
         entity.setOwnerType(OWNER_COMPANY);
         entity.setOwnerId(OWNER_ID_COMPANY);
@@ -861,6 +924,7 @@ public class FinCompanyAccountService {
         entity.setIsDefault(isDefault);
         entity.setEffDate(effDate);
         entity.setRemark(remark);
+        entity.setUseCompanyId(useCompanyId);
     }
 
     /** 保证公司内部账户有且只有一个默认账户；无默认时取最早的启用账户。 */

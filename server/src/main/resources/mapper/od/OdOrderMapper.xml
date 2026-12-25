@@ -57,12 +57,12 @@
 
     <!-- 用途：新增订单主表；order_no 由后台编码生成，status 初始值由业务层传入。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
-        INSERT INTO ct_gm.t_od_order(dept_id, order_no, order_type, unit_id, salesman_id, order_date,
+        INSERT INTO ct_gm.t_od_order(company_id, dept_id, order_no, order_type, unit_id, salesman_id, order_date,
                                      start_date, delivery_date_plan, delivery_date_act, currency, qty_total,
                                      amount_total, tax_rate, amount_tax, cost_plan, cost_act, deposit_amount,
                                      pay_date_plan, is_producible, release_time, status, delay_days, remark, created_at,
                                      updated_at, created_by, is_del)
-        VALUES (#{entity.deptId}, #{entity.orderNo}, #{entity.orderType}, #{entity.unitId},
+        VALUES (#{entity.companyId}, #{entity.deptId}, #{entity.orderNo}, #{entity.orderType}, #{entity.unitId},
                 #{entity.salesmanId}, #{entity.orderDate}, #{entity.startDate}, #{entity.deliveryDatePlan},
                 #{entity.deliveryDateAct}, #{entity.currency}, #{entity.qtyTotal}, #{entity.amountTotal},
                 #{entity.taxRate}, #{entity.amountTax}, #{entity.costPlan}, #{entity.costAct}, #{entity.depositAmount},

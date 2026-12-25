@@ -18,6 +18,6 @@
   </view>
   <view class="tip-card">
     <view class="tip-title">当前阶段</view>
-    <view class="tip-text">已完成小程序基础工程、登录状态、统一请求和订单页面骨架。微信登录需配套后端 OpenID 绑定接口。</view>
+    <view class="tip-text">已接入计件报工、我的工资与订单查询，均与 Web 后台共用同一套 /api 接口。微信登录需配套后端 OpenID 绑定接口。</view>
   </view>
 </view>

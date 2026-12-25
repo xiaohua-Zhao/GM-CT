@@ -14,7 +14,10 @@ import java.math.BigDecimal;
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("ct_gm.t_od_order")
-public class OdOrder extends BaseEntity {
+public class OdOrder extends BaseEntity implements com.chengtai.fashionmgmt.common.CompanyOwned {
+    private Long companyId; // 所属公司ID
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String companyName; // 所属公司名称（非表字段）
     @TableId(value = "order_id", type = IdType.AUTO)
     private Long id;
 

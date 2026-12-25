@@ -11,6 +11,16 @@
         </div>
       </div>
       <div class="topbar-user">
+        <el-select
+          v-if="showCompanySwitch"
+          v-model="selectedCompanyId"
+          class="company-select"
+          size="small"
+          placeholder="当前公司"
+          @change="handleCompanyChange"
+        >
+          <el-option v-for="item in companyOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
         <span class="user-role">{{ userDisplay }}</span>
         <span class="topbar-divider"></span>
         <span class="system-state"><i></i> 系统在线</span>
@@ -75,6 +85,7 @@ import { Collection, Connection, CreditCard, Document, Goods, House, OfficeBuild
 import logoIcon from './assets/chengtai-logo-icon.png'
 import { changePassword, getCurrentUser, logout as logoutApi } from './api/auth'
 import { clearAuth, getStoredUser, updateAuthUser } from './utils/auth'
+import { buildCompanyTopbarOptions, getSelectedCompanyId, isCrossCompanyUser, setSelectedCompanyId } from './utils/company'
 import { canAccessMenuPath } from './utils/permissions'
 import { loadOptions } from './utils/options'
 
@@ -82,6 +93,20 @@ const route = useRoute()
 const router = useRouter()
 const currentUser = ref(getStoredUser())
 const pageTabs = ref([])
+// 顶栏公司下拉：仅跨公司用户显示；默认选中登录人所属公司，切换后刷新页面让各页签按新公司重新查询。
+const companyOptions = computed(() => buildCompanyTopbarOptions(currentUser.value))
+const showCompanySwitch = computed(() => isCrossCompanyUser(currentUser.value) && companyOptions.value.length > 1)
+const selectedCompanyId = ref(getSelectedCompanyId(currentUser.value) ?? 0)
+watch(
+  () => [currentUser.value?.id, currentUser.value?.crossCompany, currentUser.value?.companyId],
+  () => {
+    selectedCompanyId.value = getSelectedCompanyId(currentUser.value) ?? 0
+  }
+)
+function handleCompanyChange(value) {
+  setSelectedCompanyId(value)
+  window.location.reload()
+}
 const isPublicPage = computed(() => route.meta.public === true)
 const activeTabKey = computed(() => route.path)
 const activeViewKey = computed(() => route.path)
@@ -284,6 +309,9 @@ async function handleChangePassword() {
 
 <style scoped>
 .app-main { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.company-select { width: 156px; margin-right: 12px; }
+.company-select :deep(.el-select__wrapper) { min-height: 30px; border-radius: 6px; box-shadow: 0 0 0 1px #cbd8e6 inset; }
+.company-select :deep(.el-select__selected-item) { font-size: 13px; color: #1f4f82; font-weight: 600; }
 .page-tabs-bar { display: flex; align-items: stretch; flex: 0 0 auto; min-height: 44px; border-bottom: 1px solid #e8edf3; background: #fff; box-shadow: 0 2px 8px rgba(31, 58, 95, .04); }
 .page-tabs-scroll { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; padding: 7px 10px; scrollbar-width: thin; }
 .page-tabs-scroll::-webkit-scrollbar { height: 4px; }

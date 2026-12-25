@@ -9,13 +9,13 @@
     -->
     <!-- 用途：新增工序任务（含质检字段），task_no 由后台编码生成。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
-        INSERT INTO ct_gm.t_pl_task(prod_plan_id, task_no, seq_no, process_stage, dept_id, leader_id,
+        INSERT INTO ct_gm.t_pl_task(company_id, prod_plan_id, task_no, seq_no, process_stage, dept_id, leader_id,
                                     status, issued_by, issued_at, claimed_by, claimed_at,
                                     actual_start_at, actual_finish_at, qty_plan, qty_done,
                                     start_date_plan, end_date_plan, qc_need, qc_status, qc_type,
                                     qc_qty_check, qc_qty_pass, qc_qty_reject, qc_inspector_id,
                                     qc_last_date, remark, created_at, updated_at, created_by, is_del)
-        VALUES (#{entity.prodPlanId}, #{entity.taskNo}, #{entity.seqNo}, #{entity.processStage},
+        VALUES (#{entity.companyId}, #{entity.prodPlanId}, #{entity.taskNo}, #{entity.seqNo}, #{entity.processStage},
                 #{entity.deptId}, #{entity.leaderId}, #{entity.status}, #{entity.issuedBy},
                 #{entity.issuedAt}, #{entity.claimedBy}, #{entity.claimedAt}, #{entity.actualStartAt},
                 #{entity.actualFinishAt}, #{entity.qtyPlan}, #{entity.qtyDone}, #{entity.startDatePlan},

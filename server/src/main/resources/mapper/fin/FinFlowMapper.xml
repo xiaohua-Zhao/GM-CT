@@ -306,7 +306,7 @@
     <!-- 自动生成应收应付时写入流水；扩展列不存在时自动走旧字段。 -->
     <insert id="insertLedgerFlow" useGeneratedKeys="true" keyProperty="flow.id">
         INSERT INTO ct_gm.t_fin_flow (
-            dept_id, flow_no, business_key, flow_type,
+            company_id, dept_id, flow_no, business_key, flow_type,
             <if test="withLedgerFields">flow_category, node_type,</if>
             partner_type, partner_id, partner_name,
             <if test="withLedgerFields">contact_name, contact_phone, bank_name, bank_account,</if>
@@ -319,7 +319,7 @@
             invoiced_amount, credit_days, status, remark
             <if test="withLedgerFields">, description</if>
         ) VALUES (
-            #{flow.deptId}, #{flow.flowNo}, #{flow.businessKey}, #{flow.flowType},
+            #{flow.companyId}, #{flow.deptId}, #{flow.flowNo}, #{flow.businessKey}, #{flow.flowType},
             <if test="withLedgerFields">#{flow.flowCategory}, #{flow.nodeType},</if>
             #{flow.partnerType}, #{flow.partnerId}, #{flow.partnerName},
             <if test="withLedgerFields">#{flow.contactName}, #{flow.contactPhone}, #{flow.bankName}, #{flow.bankAccount},</if>

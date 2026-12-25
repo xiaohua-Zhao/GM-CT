@@ -16,7 +16,10 @@ import java.util.List;
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("ct_gm.t_pl_prod_plan")
-public class PlProdPlan extends BaseEntity {
+public class PlProdPlan extends BaseEntity implements com.chengtai.fashionmgmt.common.CompanyOwned {
+    private Long companyId; // 所属公司ID
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String companyName; // 所属公司名称（非表字段）
     @TableId(value = "prod_plan_id", type = IdType.AUTO)
     private Long id;
 

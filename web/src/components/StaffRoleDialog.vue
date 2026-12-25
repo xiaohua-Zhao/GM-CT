@@ -19,7 +19,7 @@
     <el-checkbox-group v-if="filteredRoles.length" v-model="selectedRoleIds" class="role-grid">
       <el-checkbox v-for="role in filteredRoles" :key="role.id" :value="role.id" class="role-item">
         <span>{{ role.roleName }}</span>
-        <small>{{ role.roleCode }} · {{ dataScopeText(role.dataScope) }}</small>
+        <small>{{ role.roleCode }} · {{ authScopeText(role) }}</small>
       </el-checkbox>
     </el-checkbox-group>
     <el-empty v-else :image-size="60" description="没有匹配的角色" />
@@ -36,7 +36,7 @@
 import { ref, watch, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { createOne, deleteOne } from '../api/crud'
-import { dictOptions } from '../utils/options'
+import { authScopeLabel } from '../constants/business'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -49,24 +49,19 @@ const selectedRoleIds = ref([])
 const keyword = ref('')
 const saving = ref(false)
 
-// 按角色名称、角色编码和数据范围说明过滤可勾选的角色列表。
+// 按角色名称、角色编码和授权范围说明过滤可勾选的角色列表。
 const filteredRoles = computed(() => {
   const text = keyword.value.trim().toLowerCase()
   if (!text) return props.roles
   return props.roles.filter(role => {
-    const haystack = [role.roleName, role.roleCode, dataScopeText(role.dataScope)]
+    const haystack = [role.roleName, role.roleCode, authScopeText(role)]
       .filter(Boolean).join(' ').toLowerCase()
     return haystack.includes(text)
   })
 })
 
-// 数据范围文案取自公共信息字典 DATA_SCOPE，页面不再写死。
-const scopeOptions = computed(() => dictOptions('DATA_SCOPE'))
-// 把角色数据范围代码转换为字典中的中文说明。
-const dataScopeText = value => {
-  const hit = scopeOptions.value.find(item => String(item.value) === String(value))
-  return hit ? hit.label : '未设置'
-}
+// 角色授权范围文案（全公司 / 本公司全部 / 本部门及下级 / 仅本人），与角色管理页保持一致。
+const authScopeText = role => authScopeLabel(role?.authScope)
 
 // 读取当前员工已经关联的角色 ID 列表。
 function currentRelations() {

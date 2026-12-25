@@ -63,11 +63,11 @@
 
     <!-- 用途：新增其他出入库单据主表；显式写 created_by 与 is_del=0，避免通用 CRUD 漏写审计列。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
-        INSERT INTO ct_gm.t_ms_order(misc_no, title, order_type, ref_type, ref_no, unit_id, supplier_id,
+        INSERT INTO ct_gm.t_ms_order(company_id, misc_no, title, order_type, ref_type, ref_no, unit_id, supplier_id,
                                      applicant_id, dept_id, apply_date, contract_no, amount, tax_rate, amount_tax,
                                      pay_date_plan, expect_date, finish_date, next_due_date, cert_no, status,
                                      attach_count, remark, created_at, updated_at, created_by, is_del)
-        VALUES (#{entity.miscNo}, #{entity.title}, #{entity.orderType}, #{entity.refType}, #{entity.refNo},
+        VALUES (#{entity.companyId}, #{entity.miscNo}, #{entity.title}, #{entity.orderType}, #{entity.refType}, #{entity.refNo},
                 #{entity.unitId}, #{entity.supplierId}, #{entity.applicantId}, #{entity.deptId},
                 #{entity.applyDate}, #{entity.contractNo}, #{entity.amount}, #{entity.taxRate}, #{entity.amountTax},
                 #{entity.payDatePlan}, #{entity.expectDate}, #{entity.finishDate}, #{entity.nextDueDate},

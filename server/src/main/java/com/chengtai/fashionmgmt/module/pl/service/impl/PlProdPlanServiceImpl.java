@@ -98,6 +98,13 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         request.setReleaseBy(null);
         request.setReleaseTime(null);
         normalize(request);
+        // 生产计划继承订单所属公司；无来源订单时默认当前写入公司（跨公司全部视图默认本公司）
+        OdOrder sourceOrder = request.getOrderId() == null ? null : orderMapper.selectById(request.getOrderId());
+        if (sourceOrder != null && sourceOrder.getCompanyId() != null && sourceOrder.getCompanyId() > 0) {
+            request.setCompanyId(sourceOrder.getCompanyId());
+        } else if (request.getCompanyId() == null || request.getCompanyId() <= 0) {
+            request.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
+        }
         // 生产计划单号一律后台生成，忽略客户端传入值。
         request.setProdPlanNo(codeGeneratorService.generate("PROD_PLAN").getPreviewCode());
         validate(request, true);
@@ -544,6 +551,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
     private void createProcessTasks(PlProdPlan plan, List<Integer> stages, Long userId) {
         for (Integer stage : stages) {
             PlTask task = new PlTask();
+            task.setCompanyId(plan.getCompanyId());
             task.setProdPlanId(plan.getId());
             task.setTaskNo(codeGeneratorService.generate("PROD_TASK").getPreviewCode());
             task.setSeqNo(1);

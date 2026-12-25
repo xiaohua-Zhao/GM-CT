@@ -15,3 +15,10 @@ app:
 file:
   attachment:
     root: ${ATTACHMENT_ROOT:/var/lib/gmct/attachments}
+
+# 生产环境关闭接口文档，避免把全部接口与字段清单公开到公网
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_ENABLED:false}
+  swagger-ui:
+    enabled: ${SPRINGDOC_ENABLED:false}

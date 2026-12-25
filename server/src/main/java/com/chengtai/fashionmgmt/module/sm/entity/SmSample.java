@@ -13,7 +13,10 @@ import java.math.BigDecimal;
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("ct_gm.t_sm_sample")
-public class SmSample extends LogicEntity {
+public class SmSample extends LogicEntity implements com.chengtai.fashionmgmt.common.CompanyOwned {
+    private Long companyId; // 所属公司ID
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String companyName; // 所属公司名称（非表字段）
     @TableId(value = "sample_id", type = IdType.AUTO)
     private Long id;
     private Long deptId;

@@ -1,6 +1,8 @@
 package com.chengtai.fashionmgmt.config;
 
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
+import com.chengtai.fashionmgmt.common.CompanyOwned;
+import com.chengtai.fashionmgmt.module.auth.context.CompanyContext;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import org.apache.ibatis.reflection.MetaObject;
 import org.springframework.stereotype.Component;
@@ -25,6 +27,18 @@ public class AuditMetaObjectHandler implements MetaObjectHandler {
         }
         if (metaObject.hasSetter("isDel") && getFieldValByName("isDel", metaObject) == null) {
             setFieldValByName("isDel", 0, metaObject);
+        }
+        // 公司归属实体：新增时未显式指定（继承来源单据）则默认填入当前写入公司
+        Object original = metaObject.getOriginalObject();
+        if (original instanceof CompanyOwned && metaObject.hasSetter("companyId")) {
+            Object value = getFieldValByName("companyId", metaObject);
+            boolean empty = value == null || (value instanceof Number number && number.longValue() <= 0);
+            if (empty) {
+                Long companyId = CompanyContext.currentWriteCompanyId();
+                if (companyId != null && companyId > 0) {
+                    setFieldValByName("companyId", companyId, metaObject);
+                }
+            }
         }
     }
 

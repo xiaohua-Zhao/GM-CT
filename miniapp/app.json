@@ -2,6 +2,9 @@
   "pages": [
     "pages/login/login",
     "pages/home/home",
+    "pages/report/report",
+    "pages/wage/wage",
+    "pages/report-history/report-history",
     "pages/orders/orders",
     "pages/order-detail/order-detail"
   ],
@@ -21,6 +24,14 @@
       {
         "pagePath": "pages/home/home",
         "text": "工作台"
+      },
+      {
+        "pagePath": "pages/report/report",
+        "text": "报工"
+      },
+      {
+        "pagePath": "pages/wage/wage",
+        "text": "工资"
       },
       {
         "pagePath": "pages/orders/orders",

@@ -59,7 +59,8 @@ public class FinanceIntegrationService {
 
         FinFlow flow = createBusinessFlow(BizEnums.FinFlowType.RECEIVABLE.getCode(), 1, unitId, unitName, 1,
                 orderId, sourceNo, "AR:ORDER:" + orderId + ":" + sourceNo, deptId, bizDate, amount, 1,
-                flowCategory, taxRate, calculateTax(amount, taxRate), salesmanId, staffName(salesmanId), creditDays, days[1]);
+                flowCategory, taxRate, calculateTax(amount, taxRate), salesmanId, staffName(salesmanId), creditDays, days[1],
+                order == null ? null : order.getCompanyId());
         log.info("[FIN][AR][OUT] flowNo={} amount={} tax={} dueDate={} creditDays={}",
                 flow.getFlowNo(), flow.getAmount(), flow.getTaxAmount(), flow.getDueDate(), creditDays);
         return flow;
@@ -84,7 +85,8 @@ public class FinanceIntegrationService {
 
         FinFlow flow = createBusinessFlow(BizEnums.FinFlowType.PAYABLE.getCode(), 2, supplierId, supplierName, 2,
                 poId, sourceNo, "AP:PURCHASE:" + poId + ":" + sourceNo, deptId, bizDate, amount, 2,
-                flowCategory, taxRate, calculateTax(amount, taxRate), salesmanId, staffName(salesmanId), creditDays, days[1]);
+                flowCategory, taxRate, calculateTax(amount, taxRate), salesmanId, staffName(salesmanId), creditDays, days[1],
+                purchaseOrder == null ? null : purchaseOrder.getCompanyId());
         log.info("[FIN][AP][OUT] flowNo={} amount={} tax={} dueDate={} creditDays={}",
                 flow.getFlowNo(), flow.getAmount(), flow.getTaxAmount(), flow.getDueDate(), creditDays);
         return flow;
@@ -103,7 +105,8 @@ public class FinanceIntegrationService {
                                        int sourceType, Long sourceId, String sourceNo, String businessKey,
                                        Long deptId, String bizDate, BigDecimal amount, int settleType,
                                        Integer flowCategory, BigDecimal taxRate, BigDecimal taxAmount,
-                                       Long salesmanId, String salesmanName, int creditDays, int creditFallback) {
+                                       Long salesmanId, String salesmanName, int creditDays, int creditFallback,
+                                   Long sourceCompanyId) {
         FinFlow existing = findByBusinessKey(businessKey);
         if (existing != null) {
             log.info("[FIN][AUTO_GENERATE][SKIP] businessKey={} exists flowNo={}", businessKey, existing.getFlowNo());
@@ -140,6 +143,9 @@ public class FinanceIntegrationService {
         flow.setInvoicedAmount(BigDecimal.ZERO);
         flow.setStatus(BizEnums.FinFlowStatus.AUDITED.getCode());
         flow.setRemark(creditFallback == 1 ? "业务单据自动生成；账期未设置，按30天" : "业务单据自动生成");
+        // 自动流水归属来源单据的公司；来源单据缺失公司时才回退到当前写入公司
+        flow.setCompanyId(sourceCompanyId != null && sourceCompanyId > 0
+                ? sourceCompanyId : com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
         Integer ledgerColumns = flowMapper.countLedgerColumns();
         flowMapper.insertLedgerFlow(flow, ledgerColumns != null && ledgerColumns >= 9);
         log.info("[FIN][AUTO_GENERATE][OUT] type={} sourceNo={} amount={} tax={} flowNo={} dueDate={} ledgerColumns={}",

@@ -1,5 +1,6 @@
 package com.chengtai.fashionmgmt.module.fin.mapper;
 
+import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -61,7 +62,8 @@ public interface FinFlowMapper extends BaseMapper<FinFlow> {
     int insertLedgerFlow(@Param("flow") FinFlow flow,
                          @Param("withLedgerFields") boolean withLedgerFields);
 
-    /** 公司内部账户流水分页查询（按业务日期倒序）。 */
+    /** 公司内部账户流水分页查询（按业务日期倒序），公共账户流水不受业务数据权限过滤。 */
+    @InterceptorIgnore(dataPermission = "true")
     IPage<FinFlow> pageAccountFlows(Page<FinFlow> page,
                                     @Param("accountId") Long accountId,
                                     @Param("month") String month,
@@ -71,6 +73,7 @@ public interface FinFlowMapper extends BaseMapper<FinFlow> {
                                     @Param("keyword") String keyword);
 
     /** 公司内部账户流水筛选条件下的收入/支出/调度合计。 */
+    @InterceptorIgnore(dataPermission = "true")
     FinAccountFlowPage sumAccountFlows(@Param("accountId") Long accountId,
                                        @Param("month") String month,
                                        @Param("direction") String direction,

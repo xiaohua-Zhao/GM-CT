@@ -33,10 +33,11 @@ public class SysApprovalFlowController {
                                                @RequestParam(defaultValue = "10") long size,
                                                @RequestParam(required = false) String keyword,
                                                @RequestParam(required = false) Integer flowType,
-                                               @RequestParam(required = false) Integer status) {
-        log.info("[CONTROLLER][审批流配置][PAGE][IN] current={} size={} keyword={} flowType={} status={}",
-                current, size, keyword, flowType, status);
-        IPage<SysApprovalFlow> result = service.pageFlows(current, size, keyword, flowType, status);
+                                               @RequestParam(required = false) Integer status,
+                                               @RequestParam(required = false) Long companyId) {
+        log.info("[CONTROLLER][审批流配置][PAGE][IN] current={} size={} keyword={} flowType={} status={} companyId={}",
+                current, size, keyword, flowType, status, companyId);
+        IPage<SysApprovalFlow> result = service.pageFlows(current, size, keyword, flowType, status, companyId);
         log.info("[CONTROLLER][审批流配置][PAGE][OUT] total={} pages={}", result.getTotal(), result.getPages());
         return Result.success(result);
     }

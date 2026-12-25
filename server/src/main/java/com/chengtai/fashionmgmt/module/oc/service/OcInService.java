@@ -18,6 +18,8 @@ import com.chengtai.fashionmgmt.module.oc.mapper.OcInMaterialMapper;
 import com.chengtai.fashionmgmt.module.oc.mapper.OcInOrderMapper;
 import com.chengtai.fashionmgmt.module.oc.mapper.OcInProcessMapper;
 import com.chengtai.fashionmgmt.module.oc.mapper.OcInRecordMapper;
+import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
+import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
 import com.chengtai.fashionmgmt.module.st.entity.StFlow;
 import com.chengtai.fashionmgmt.module.st.entity.StWarehouse;
 import com.chengtai.fashionmgmt.module.st.mapper.StFlowMapper;
@@ -66,6 +68,7 @@ public class OcInService {
     private final StFlowService flowService;
     private final FinFlowMapper finFlowMapper;
     private final CodeGeneratorService codeGeneratorService;
+    private final OdOrderMapper odOrderMapper;
 
     public List<OcInOrder> list(String keyword, Integer status) {
         QueryWrapper<OcInOrder> query = new QueryWrapper<>();
@@ -143,6 +146,13 @@ public class OcInService {
             processAmount = processAmount.add(money(value(input.getQty()).multiply(value(input.getPrice()))));
         }
         OcInOrder order = new OcInOrder();
+        // 受托单有来源订单时归属订单所属公司；无订单时由 MetaObjectHandler 按当前写入公司兜底
+        OdOrder sourceOrder = request.getOrderId() == null ? null : odOrderMapper.selectById(request.getOrderId());
+        if (sourceOrder != null && sourceOrder.getCompanyId() != null && sourceOrder.getCompanyId() > 0) {
+            order.setCompanyId(sourceOrder.getCompanyId());
+        } else {
+            order.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
+        }
         order.setDeptId(deptId);
         order.setInNo(codeGeneratorService.generate("OC_IN").getPreviewCode());
         order.setOrderId(request.getOrderId());

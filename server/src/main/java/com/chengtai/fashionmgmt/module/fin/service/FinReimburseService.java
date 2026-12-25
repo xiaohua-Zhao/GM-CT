@@ -21,6 +21,7 @@ import com.chengtai.fashionmgmt.module.ct.entity.CtRole;
 import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
+import com.chengtai.fashionmgmt.module.fin.config.FinPaymentProperties;
 import com.chengtai.fashionmgmt.module.fin.dto.FinReimburseAttachmentRequest;
 import com.chengtai.fashionmgmt.module.fin.dto.FinPaymentFlowDetail;
 import com.chengtai.fashionmgmt.module.fin.dto.FinReimburseFlowOption;
@@ -101,6 +102,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
     private final CodeGeneratorService codeGeneratorService;
     private final AuthorizationService authorizationService;
     private final FinCompanyAccountService companyAccountService;
+    private final FinPaymentProperties finPaymentProperties;
     private final ApprovalRuntimeService approvalRuntime;
     private final ReimburseApprovalStore approvalStore;
 
@@ -119,7 +121,10 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
 
     /** 报账单可选审批流：只返回已启动且使用类型为报账的审批流及其节点。 */
     public List<FinReimburseFlowOption> flowOptions() {
+        Long companyId = com.chengtai.fashionmgmt.module.auth.context.CompanyContext.currentWriteCompanyId();
+        if (companyId == null || companyId <= 0) return new ArrayList<>();
         List<SysApprovalFlow> flows = approvalFlowMapper.selectList(new QueryWrapper<SysApprovalFlow>()
+                .eq("company_id", companyId)
                 .eq("biz_type_code", ApprovalBizTypes.REIMBURSE)
                 .eq("status", BizEnums.ApprovalFlowStatus.ENABLED.getCode())
                 .eq("is_del", 0)
@@ -148,6 +153,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         SysApprovalFlow flow = requireUsableFlow(request.getFlowId());
 
         FinReimburse entity = new FinReimburse();
+        entity.setCompanyId(flow.getCompanyId());
         entity.setDeptId(staff.getDeptId());
         entity.setFlowId(flow.getId());
         entity.setFlowName(flow.getFlowName());
@@ -226,6 +232,10 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         int payMethod = request != null && request.getPayMethod() != null ? request.getPayMethod() : 1;
         Long accountId = request == null ? null : request.getAccountId();
         companyAccountService.validateFlowAccount(BizEnums.FinFlowType.PAYMENT.getCode(), accountId);
+        if (finPaymentProperties.isPaymentBalanceCheck()) {
+            companyAccountService.validateSufficientBalance(
+                    BizEnums.FinFlowType.PAYMENT.getCode(), accountId, existing.getAmount());
+        }
         FinFlow flow = buildPaymentFlow(existing, bizDate, payMethod, accountId, request == null ? null : request.getRemark(), ctx);
         Integer columnCount = flowMapper.countLedgerColumns();
         int inserted = flowMapper.insertLedgerFlow(flow, columnCount != null && columnCount >= 9);
@@ -581,10 +591,21 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         }
         if (!StringUtils.hasText(request.getItem())) throw new BusinessValidationException("请填写报销事项");
         if (!StringUtils.hasText(request.getReason())) throw new BusinessValidationException("请填写报销事由");
-        if (request.getFlowId() == null) throw new BusinessValidationException("请选择审批流");
+        if (request.getFlowId() == null) {
+            Long companyId = com.chengtai.fashionmgmt.module.auth.context.CompanyContext.currentWriteCompanyId();
+            Long enabledCount = companyId == null || companyId <= 0 ? 0L : approvalFlowMapper.selectCount(new QueryWrapper<SysApprovalFlow>()
+                    .eq("company_id", companyId)
+                    .eq("biz_type_code", ApprovalBizTypes.REIMBURSE)
+                    .eq("status", BizEnums.ApprovalFlowStatus.ENABLED.getCode())
+                    .eq("is_del", 0));
+            if (enabledCount == null || enabledCount == 0L) {
+                throw new BusinessValidationException("当前公司未配置报账审批流，请先在基础信息管理 → 审批流配置中配置并启用");
+            }
+            throw new BusinessValidationException("请选择审批流");
+        }
     }
 
-    /** 校验审批流可用于报账：必须存在、已启动、使用类型为报账，且有审批节点。 */
+    /** 校验审批流可用于报账：必须存在、已启动、使用类型为报账、属于当前公司，且有审批节点。 */
     private SysApprovalFlow requireUsableFlow(Long flowId) {
         if (flowId == null) throw new BusinessValidationException("请选择审批流");
         SysApprovalFlow flow = approvalFlowMapper.selectById(flowId);
@@ -594,6 +615,11 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
         }
         if (!BizEnums.ApprovalFlowStatus.ENABLED.matches(flow.getStatus())) {
             throw new BusinessValidationException("审批流【" + flow.getFlowName() + "】未启用，请选择已启动的报账审批流");
+        }
+        Long writeCompanyId = com.chengtai.fashionmgmt.module.auth.context.CompanyContext.currentWriteCompanyId();
+        if (writeCompanyId != null && writeCompanyId > 0
+                && flow.getCompanyId() != null && !writeCompanyId.equals(flow.getCompanyId())) {
+            throw new BusinessValidationException("只能选择本公司的报账审批流，请重新选择");
         }
         if (listFlowNodes(flowId).isEmpty()) {
             throw new BusinessValidationException("审批流【" + flow.getFlowName() + "】未配置审批节点，请先配置");

@@ -1,0 +1,57 @@
+<view class="container history-page">
+  <view class="filter-card">
+    <view class="preset-row">
+      <view wx:for="{{presets}}" wx:key="key" class="preset-chip {{preset === item.key ? 'preset-active' : ''}}" data-key="{{item.key}}" bindtap="choosePreset">{{item.label}}</view>
+    </view>
+    <view class="range-row">
+      <picker mode="date" value="{{dateFrom}}" end="{{maxDate}}" bindchange="onFromChange">
+        <view class="range-box">{{dateFrom || '开始日期'}}</view>
+      </picker>
+      <text class="range-sep">至</text>
+      <picker mode="date" value="{{dateTo}}" end="{{maxDate}}" bindchange="onToChange">
+        <view class="range-box">{{dateTo || '结束日期'}}</view>
+      </picker>
+    </view>
+  </view>
+
+  <view class="summary-card">
+    <view class="summary-item">
+      <view class="summary-value">{{summary.qtyText}}</view>
+      <view class="summary-label">已加载件数</view>
+    </view>
+    <view class="summary-item">
+      <view class="summary-value">¥{{summary.amountText}}</view>
+      <view class="summary-label">计件金额（不含已退回）</view>
+    </view>
+    <view class="summary-item">
+      <view class="summary-value">{{total}}</view>
+      <view class="summary-label">区间总条数</view>
+    </view>
+  </view>
+
+  <view wx:if="{{records.length}}" class="record-list">
+    <view wx:for="{{records}}" wx:key="id" class="card record-card">
+      <view class="record-head">
+        <text class="record-date">{{item.workDate}}</text>
+        <text class="status-tag {{item.statusClass}}">{{item.statusText}}</text>
+      </view>
+      <view class="record-grid">
+        <view class="meta-item"><text>完成件数</text><strong>{{item.qtyText}}</strong></view>
+        <view class="meta-item"><text>不合格</text><strong>{{item.qtyRejectText}}</strong></view>
+        <view class="meta-item"><text>单件工价</text><strong>¥{{item.priceText}}</strong></view>
+        <view class="meta-item"><text>计件金额</text><strong>¥{{item.amountText}}</strong></view>
+      </view>
+      <view class="record-foot">
+        <text>批次 {{item.reportNo || '—'}}</text>
+        <text wx:if="{{item.remark}}" class="record-remark">{{item.remark}}</text>
+      </view>
+    </view>
+  </view>
+  <view wx:else class="empty">
+    <view>该时间段暂无报工记录</view>
+    <view class="empty-sub" bindtap="goReport">去报工 ›</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="loading-tip">加载中...</view>
+  <view wx:if="{{!hasMore && records.length}}" class="loading-tip">已经到底了</view>
+</view>

@@ -25,6 +25,7 @@ import com.chengtai.fashionmgmt.module.ct.mapper.CtPermissionMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtRoleMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffRoleMapper;
+import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import com.chengtai.fashionmgmt.module.sys.entity.SysLoginLog;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysLoginLogMapper;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
@@ -70,6 +71,7 @@ public class AuthServiceImpl implements AuthService {
     private final JwtProperties jwtProperties;
     private final AuthLogProperties authLogProperties;
     private final AuthorizationService authorizationService;
+    private final CompanyService companyService;
 
     /**
      * 校验账号、密码和员工状态，成功后生成 JWT 并记录登录日志。
@@ -233,6 +235,12 @@ public class AuthServiceImpl implements AuthService {
             CtDept dept = deptMapper.selectById(staff.getDeptId());
             deptName = dept == null ? null : dept.getDeptName();
         }
+        AuthorizationService.DataScope scope = authorizationService.dataScope(staff.getId());
+        Long homeCompanyId = scope.homeCompanyId() == null ? 0L : scope.homeCompanyId();
+        CtDept company = companyService.findValidCompany(homeCompanyId);
+        List<LoginUserInfo.CompanyInfo> companies = companyService.listCompanies().stream()
+                .map(item -> new LoginUserInfo.CompanyInfo(item.getId(), item.getDeptName()))
+                .toList();
         return LoginUserInfo.builder()
                 .id(staff.getId())
                 .staffCode(staff.getStaffCode())
@@ -244,6 +252,10 @@ public class AuthServiceImpl implements AuthService {
                 .roles(roles.stream().map(CtRole::getRoleCode).toList())
                 .roleNames(roles.stream().map(CtRole::getRoleName).toList())
                 .permissions(new ArrayList<>(authorizationService.permissions(staff.getId())))
+                .companyId(homeCompanyId)
+                .companyName(company == null ? null : company.getDeptName())
+                .crossCompany(scope.crossCompany())
+                .companies(companies)
                 .build();
     }
 

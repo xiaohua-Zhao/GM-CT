@@ -114,6 +114,7 @@
                b.opening_balance,
                b.eff_date,
                b.remark,
+               b.use_company_id,
                COALESCE(b.opening_balance, 0)
                  + COALESCE(a.income_total, 0) - COALESCE(a.expense_total, 0)
                  + COALESCE(a.transfer_in_total, 0) - COALESCE(a.transfer_out_total, 0) AS current_balance,
@@ -139,6 +140,7 @@
                b.bank_name,
                b.account_no,
                b.is_default,
+               b.use_company_id,
                COALESCE(b.opening_balance, 0)
                  + COALESCE(a.income_total, 0) - COALESCE(a.expense_total, 0)
                  + COALESCE(a.transfer_in_total, 0) - COALESCE(a.transfer_out_total, 0) AS current_balance
@@ -148,6 +150,9 @@
           AND b.owner_id = 0
           AND b.is_del = 0
           AND b.status = 1
+        <if test="companyId != null and companyId > 0">
+          AND (b.use_company_id = 0 OR b.use_company_id IS NULL OR b.use_company_id = #{companyId})
+        </if>
         ORDER BY b.is_default DESC, b.bank_id ASC
     </select>
 
@@ -155,7 +160,7 @@
     <select id="findCompanyAccount" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysBank">
         SELECT bank_id AS id, owner_type, owner_id, account_form, account_type, bank_name, branch_name,
                account_name, account_no, currency, opening_balance, is_default, manager_id, status,
-               eff_date, remark, created_at, updated_at, created_by, is_del
+               eff_date, remark, use_company_id, created_at, updated_at, created_by, is_del
         FROM ct_gm.t_sys_bank
         WHERE bank_id = #{id}
           AND owner_type = 3
@@ -167,7 +172,7 @@
     <select id="lockCompanyAccount" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysBank" flushCache="true">
         SELECT bank_id AS id, owner_type, owner_id, account_form, account_type, bank_name, branch_name,
                account_name, account_no, currency, opening_balance, is_default, manager_id, status,
-               eff_date, remark, created_at, updated_at, created_by, is_del
+               eff_date, remark, use_company_id, created_at, updated_at, created_by, is_del
         FROM ct_gm.t_sys_bank
         WHERE bank_id = #{id}
           AND owner_type = 3
@@ -178,7 +183,7 @@
 
     <!-- 用途：查询全部未删除公司内部账户的ID与名称，供调度单列表轻量回填账户名称。 -->
     <select id="listCompanyAccountNames" resultType="com.chengtai.fashionmgmt.module.sys.entity.SysBank">
-        SELECT bank_id AS id, account_name
+        SELECT bank_id AS id, account_name, use_company_id
         FROM ct_gm.t_sys_bank
         WHERE owner_type = 3
           AND owner_id = 0
@@ -243,11 +248,11 @@
         INSERT INTO ct_gm.t_sys_bank(
             owner_type, owner_id, account_form, account_type, bank_name, branch_name,
             account_name, account_no, currency, opening_balance, is_default, manager_id,
-            status, eff_date, remark, created_at, updated_at, created_by, is_del
+            status, eff_date, remark, use_company_id, created_at, updated_at, created_by, is_del
         ) VALUES (
             3, 0, #{entity.accountForm}, #{entity.accountType}, #{entity.bankName}, #{entity.branchName},
             #{entity.accountName}, #{entity.accountNo}, #{entity.currency}, #{entity.openingBalance}, #{entity.isDefault}, #{entity.managerId},
-            #{entity.status}, #{entity.effDate}, #{entity.remark}, NOW(), NOW(), #{createdBy}, 0
+            #{entity.status}, #{entity.effDate}, #{entity.remark}, #{entity.useCompanyId}, NOW(), NOW(), #{createdBy}, 0
         )
     </insert>
 
@@ -267,6 +272,7 @@
             status = #{entity.status},
             eff_date = #{entity.effDate},
             remark = #{entity.remark},
+            use_company_id = #{entity.useCompanyId},
             updated_at = NOW()
         WHERE bank_id = #{entity.id}
           AND owner_type = 3

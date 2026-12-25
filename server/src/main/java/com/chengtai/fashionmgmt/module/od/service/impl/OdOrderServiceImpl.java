@@ -46,6 +46,9 @@ public class OdOrderServiceImpl extends AbstractBaseService<OdOrderMapper, OdOrd
         if (mapper.countByOrderNo(request.getOrderNo(), null) > 0) {
             throw new BusinessValidationException("订单号已存在：" + request.getOrderNo());
         }
+        if (request.getCompanyId() == null || request.getCompanyId() <= 0) {
+            request.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
+        }
         int affected = mapper.insertBusiness(request, currentUserId());
         log.info("[OD_ORDER][CREATE][OUT] class={} method={} affected={} orderId={} orderNo={} response={}",
                 "OdOrderServiceImpl", "create", affected, request.getId(), request.getOrderNo(), logJson.toJson(request));

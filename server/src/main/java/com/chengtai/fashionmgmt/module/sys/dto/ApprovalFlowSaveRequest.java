@@ -15,5 +15,7 @@ public class ApprovalFlowSaveRequest {
     private String bizTypeCode;
     private Integer assignMode;
     private String remark;
+    /** 适用公司ID（公司根部门ID）；为空时默认当前写入公司，必填且必须为有效公司 */
+    private Long companyId;
     private List<ApprovalFlowNodeRequest> nodes = new ArrayList<>();
 }

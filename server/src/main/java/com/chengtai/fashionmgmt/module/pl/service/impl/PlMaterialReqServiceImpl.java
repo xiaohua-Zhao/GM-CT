@@ -132,6 +132,7 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
         // 2) 多出来的新行按 MAX(seq_no)+1 追加。
         for (int i = oldRows.size(); i < items.size(); i++) {
             PlMaterialReq row = new PlMaterialReq();
+            row.setCompanyId(plan.getCompanyId());
             row.setSeqNo(reqMapper.nextSeqNo(reqNo));
             fill(row, reqNo, plan, request, items.get(i), row.getSeqNo(), reqDate, applicantId);
             reqMapper.insertBusiness(row, userId);

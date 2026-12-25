@@ -27,4 +27,6 @@ public class FinCompanyAccountStat {
     private BigDecimal lastMonthExpense;
     private String effDate;
     private String remark;
+    private Long useCompanyId;
+    private String useCompanyName;
 }

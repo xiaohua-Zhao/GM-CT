@@ -34,6 +34,9 @@ public class FinInvoiceServiceImpl extends AbstractBaseService<FinInvoiceMapper,
         normalize(request);
         validate(request, true);
         if (mapper.countByInvoiceNo(request.getInvoiceNo(), null) > 0) throw new BusinessValidationException("发票号码已存在");
+        if (request.getCompanyId() == null || request.getCompanyId() <= 0) {
+            request.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
+        }
         int affected = mapper.insertBusiness(request, currentUserId());
         log.info("[FIN_INVOICE][CREATE][OUT] class={} method={} affected={} invoiceId={} invoiceNo={} response={}",
                 "FinInvoiceServiceImpl", "create", affected, request.getId(), request.getInvoiceNo(), logJson.toJson(request));

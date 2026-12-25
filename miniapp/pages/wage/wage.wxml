@@ -1,0 +1,59 @@
+<view class="container wage-page">
+  <view class="month-bar">
+    <view class="month-arrow" bindtap="prevMonth">‹</view>
+    <picker mode="date" fields="month" value="{{month}}" end="{{maxMonth}}" bindchange="onMonthChange">
+      <view class="month-label">{{month}} 计件工资 ▾</view>
+    </picker>
+    <view class="month-arrow {{canNext ? '' : 'month-arrow-disabled'}}" bindtap="nextMonth">›</view>
+  </view>
+
+  <view class="card hero-card">
+    <view class="hero-label">本月计件金额（已确认 + 待确认）</view>
+    <view class="hero-amount">¥{{summary.totalAmountText}}</view>
+    <view class="hero-sub">共 {{summary.count}} 条报工 · {{summary.qtyText}} 件</view>
+  </view>
+
+  <view class="stat-grid">
+    <view class="stat-card stat-confirmed">
+      <view class="stat-label">已确认 / 已结算</view>
+      <view class="stat-value">¥{{summary.confirmedAmountText}}</view>
+    </view>
+    <view class="stat-card stat-pending">
+      <view class="stat-label">待确认</view>
+      <view class="stat-value">¥{{summary.pendingAmountText}}</view>
+    </view>
+    <view class="stat-card stat-rejected">
+      <view class="stat-label">已退回（不计入）</view>
+      <view class="stat-value">¥{{summary.rejectedAmountText}}</view>
+    </view>
+  </view>
+
+  <view class="section-head">
+    <view class="section-title">本月明细</view>
+    <view class="section-link" bindtap="goHistory">按日期筛选 ›</view>
+  </view>
+
+  <view wx:if="{{records.length}}" class="detail-card">
+    <view wx:for="{{records}}" wx:key="id" class="detail-row">
+      <view class="detail-main">
+        <view class="detail-date">{{item.workDate}} <text class="detail-qty">{{item.qtyText}} 件</text></view>
+        <view class="detail-remark">{{item.remark || item.reportNo || '—'}}</view>
+      </view>
+      <view class="detail-right">
+        <view class="detail-amount">¥{{item.amountText}}</view>
+        <view class="status-tag {{item.statusClass}}">{{item.statusText}}</view>
+      </view>
+    </view>
+  </view>
+  <view wx:else class="empty">
+    <view>本月暂无计件工资记录</view>
+    <view class="empty-sub" bindtap="goReport">去报工 ›</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="loading-tip">加载中...</view>
+
+  <view class="foot-tip">
+    <view>说明：以上金额按已提交报工的计件金额汇总，已退回的记录不计入。</view>
+    <view>被退回的报工请重新提交；最终工资以财务工资单为准。</view>
+  </view>
+</view>

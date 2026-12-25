@@ -7,8 +7,10 @@ import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.enums.ApprovalBizTypes;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
+import com.chengtai.fashionmgmt.module.auth.context.CompanyContext;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.auth.security.AuthorizationService;
+import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.entity.CtRole;
 import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
@@ -75,17 +77,40 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
     private final CtRoleMapper roleMapper;
     private final CtStaffMapper staffMapper;
     private final CtDeptMapper deptMapper;
+    private final CompanyService companyService;
     private final SysCommonMapper commonMapper;
     private final AuthorizationService authorizationService;
     /** 各业务模块的审批流使用统计提供者（报账、公共账户等），避免 sys 反向依赖 fin */
     private final java.util.List<ApprovalBizProvider> bizProviders;
 
-    /** 分页查询审批流主信息，并回填节点、使用次数和操作标记。 */
+    /** 分页查询审批流主信息（按公司维度过滤），并回填节点、使用次数和操作标记。 */
     public IPage<SysApprovalFlow> pageFlows(long current, long size, String keyword, Integer flowType, Integer status) {
+        return pageFlows(current, size, keyword, flowType, status, null);
+    }
+
+    /**
+     * 分页查询审批流：当前处于指定公司时只查该公司；跨公司用户在「全部公司」视图可查看全部，
+     * 并支持按 companyId 可选筛选（非跨公司用户传入其他公司会被强制忽略）。
+     */
+    public IPage<SysApprovalFlow> pageFlows(long current, long size, String keyword, Integer flowType, Integer status,
+                                           Long companyId) {
         long pageNo = current < 1 ? 1 : current;
         long pageSize = size < 1 ? 10 : Math.min(size, 100);
         QueryWrapper<SysApprovalFlow> query = new QueryWrapper<SysApprovalFlow>()
                 .eq("is_del", 0);
+        Long filterCompanyId = null;
+        if (CompanyContext.available()) {
+            if (CompanyContext.isAllCompanies()) {
+                filterCompanyId = companyId;
+            } else {
+                filterCompanyId = CompanyContext.filterCompanyId();
+            }
+        } else {
+            filterCompanyId = companyId;
+        }
+        if (filterCompanyId != null && filterCompanyId > 0) {
+            query.eq("company_id", filterCompanyId);
+        }
         if (StringUtils.hasText(keyword)) {
             String value = keyword.trim();
             query.and(wrapper -> wrapper.like("flow_code", value).or().like("flow_name", value));
@@ -97,6 +122,35 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
         enrich(result.getRecords(), true);
         log.info("[APPROVAL_FLOW][PAGE][OUT] total={} records={}", result.getTotal(), result.getRecords().size());
         return result;
+    }
+
+    /** 当前写入公司已启用的某业务类型审批流（用于报账/公共账户等单据选择与校验）。 */
+    public List<SysApprovalFlow> enabledFlows(String bizTypeCode) {
+        Long companyId = CompanyContext.available() ? CompanyContext.currentWriteCompanyId() : null;
+        if (companyId == null || companyId <= 0) return List.of();
+        return flowMapper.selectList(new QueryWrapper<SysApprovalFlow>()
+                .eq("company_id", companyId)
+                .eq("biz_type_code", bizTypeCode)
+                .eq("status", BizEnums.ApprovalFlowStatus.ENABLED.getCode())
+                .eq("is_del", 0)
+                .orderByAsc("flow_id"));
+    }
+
+    /**
+     * 按业务类型与公司查询启用审批流。
+     * @param companyId 为空时取当前写入公司；不存在启用流程返回 null，不抛异常（由调用方给出业务提示）
+     */
+    public SysApprovalFlow findEnabledFlow(String bizTypeCode, Long companyId) {
+        Long targetCompanyId = companyId != null && companyId > 0
+                ? companyId : (CompanyContext.available() ? CompanyContext.currentWriteCompanyId() : null);
+        if (!StringUtils.hasText(bizTypeCode) || targetCompanyId == null || targetCompanyId <= 0) return null;
+        return flowMapper.selectOne(new QueryWrapper<SysApprovalFlow>()
+                .eq("company_id", targetCompanyId)
+                .eq("biz_type_code", bizTypeCode)
+                .eq("status", BizEnums.ApprovalFlowStatus.ENABLED.getCode())
+                .eq("is_del", 0)
+                .orderByAsc("flow_id")
+                .last("LIMIT 1"));
     }
 
     /** 查询审批流详情（含节点）。 */
@@ -111,9 +165,11 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
     public SysApprovalFlow create(ApprovalFlowSaveRequest request) {
         log.info("[APPROVAL_FLOW][CREATE][IN] request={}", request);
         validateMain(request);
+        Long companyId = resolveRequestCompanyId(request.getCompanyId());
         List<SysApprovalFlowNode> nodes = buildNodes(request);
         SysApprovalFlow entity = new SysApprovalFlow();
         applyMain(entity, request);
+        entity.setCompanyId(companyId);
         entity.setBizTypeCode(resolveBizTypeCode(request));
         // 审批流程编码自动生成：业务类型前缀 + 流程名简称 + APPROVAL
         entity.setFlowCode(generateFlowCode(request.getFlowType(), request.getFlowName()));
@@ -135,6 +191,7 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
             throw new BusinessValidationException("该审批流存在 " + running + " 张正在审批中的单据，暂不能编辑");
         }
         validateMain(request);
+        Long targetCompanyId = resolveRequestCompanyId(request.getCompanyId());
         String newBizTypeCode = resolveBizTypeCode(request);
         long used = usedCount(id);
         String oldBizTypeCode = StringUtils.hasText(existing.getBizTypeCode())
@@ -143,8 +200,15 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
                 || !Objects.equals(existing.getFlowType(), request.getFlowType()))) {
             throw new BusinessValidationException("该审批流已被 " + used + " 张单据使用，不能修改使用类型");
         }
+        if (used > 0 && !Objects.equals(existing.getCompanyId(), targetCompanyId)) {
+            throw new BusinessValidationException("该审批流已被 " + used + " 张单据使用，不能修改适用公司");
+        }
+        if (BizEnums.ApprovalFlowStatus.ENABLED.matches(existing.getStatus())) {
+            ensureNoEnabledConflict(newBizTypeCode, targetCompanyId, id);
+        }
         List<SysApprovalFlowNode> nodes = buildNodes(request);
         applyMain(existing, request);
+        existing.setCompanyId(targetCompanyId);
         existing.setBizTypeCode(newBizTypeCode);
         flowMapper.updateById(existing);
         nodeMapper.delete(new QueryWrapper<SysApprovalFlowNode>().eq("flow_id", id));
@@ -165,6 +229,9 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
         if (nodes.isEmpty()) {
             throw new BusinessValidationException("请先配置审批节点后再启动");
         }
+        String bizTypeCode = StringUtils.hasText(existing.getBizTypeCode())
+                ? existing.getBizTypeCode() : ApprovalBizTypes.fromFlowType(existing.getFlowType());
+        ensureNoEnabledConflict(bizTypeCode, existing.getCompanyId(), id);
         Set<Long> activeRoleIds = roleMapper.selectList(new QueryWrapper<CtRole>()
                         .eq("status", 1).eq("is_del", 0))
                 .stream().map(CtRole::getId).collect(Collectors.toSet());
@@ -317,6 +384,7 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
         }
         for (SysApprovalFlow flow : flows) {
             flow.setNodes(nodeMap.getOrDefault(flow.getId(), new ArrayList<>()));
+            flow.setCompanyName(flow.getCompanyId() == null ? null : companyService.companyName(flow.getCompanyId()));
             long used = usedMap.getOrDefault(flow.getId(), 0L);
             long running = runningMap.getOrDefault(flow.getId(), 0L);
             flow.setUsedCount(used);
@@ -537,7 +605,50 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
     private SysApprovalFlow requireFlow(Long id) {
         SysApprovalFlow flow = id == null ? null : flowMapper.selectById(id);
         if (flow == null) throw new BusinessValidationException("审批流不存在或已删除");
+        if (CompanyContext.available()) {
+            Long selected = CompanyContext.selectedCompanyId();
+            Long home = CompanyContext.homeCompanyId();
+            Long scopeCompanyId = selected != null && selected > 0 ? selected : (selected != null && selected == 0L ? null : home);
+            if (scopeCompanyId != null && scopeCompanyId > 0
+                    && flow.getCompanyId() != null && !Objects.equals(flow.getCompanyId(), scopeCompanyId)) {
+                throw new BusinessValidationException("该审批流不属于当前公司，请切换到对应公司后再操作");
+            }
+        }
         return flow;
+    }
+
+    /** 解析并校验审批流适用公司：未传默认当前写入公司；非跨公司用户只能选择本公司。 */
+    private Long resolveRequestCompanyId(Long requestCompanyId) {
+        Long companyId = requestCompanyId;
+        if (companyId == null || companyId <= 0) {
+            companyId = CompanyContext.available() ? CompanyContext.currentWriteCompanyId() : null;
+        }
+        if (companyId == null || companyId <= 0) {
+            throw new BusinessValidationException("请选择适用公司");
+        }
+        if (CompanyContext.available()) {
+            Long home = CompanyContext.homeCompanyId();
+            if (!CompanyContext.get().crossCompany() && !Objects.equals(companyId, home)) {
+                throw new BusinessValidationException("当前账号只能配置本公司的审批流");
+            }
+        }
+        companyService.requireCompany(companyId);
+        return companyId;
+    }
+
+    /** 同一公司、同一业务类型只允许存在一条已启用审批流。 */
+    private void ensureNoEnabledConflict(String bizTypeCode, Long companyId, Long excludeFlowId) {
+        QueryWrapper<SysApprovalFlow> query = new QueryWrapper<SysApprovalFlow>()
+                .eq("is_del", 0)
+                .eq("company_id", companyId)
+                .eq("biz_type_code", bizTypeCode)
+                .eq("status", BizEnums.ApprovalFlowStatus.ENABLED.getCode());
+        if (excludeFlowId != null) query.ne("flow_id", excludeFlowId);
+        SysApprovalFlow conflict = flowMapper.selectOne(query.last("LIMIT 1"));
+        if (conflict != null) {
+            throw new BusinessValidationException("该公司已存在启用的【" + conflict.getFlowName()
+                    + "】审批流，同一公司同一业务类型只能启用一条审批流");
+        }
     }
 
     private boolean isActive(CtStaff staff) {

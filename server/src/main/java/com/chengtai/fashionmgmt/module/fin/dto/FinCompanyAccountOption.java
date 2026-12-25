@@ -15,4 +15,6 @@ public class FinCompanyAccountOption {
     private String accountNo;
     private Integer isDefault;
     private BigDecimal currentBalance;
+    private Long useCompanyId;
+    private String useCompanyName;
 }

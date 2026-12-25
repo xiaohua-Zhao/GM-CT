@@ -7,9 +7,10 @@ Page({
     roleText: '',
     loading: false,
     modules: [
+      { key: 'report', icon: '✍️', name: '计件报工', description: '选择工序、填写件数、提交报工', enabled: true },
+      { key: 'wage', icon: '💰', name: '我的工资', description: '按月查看计件工资与报工明细', enabled: true },
       { key: 'orders', icon: '📋', name: '订单管理', description: '查询订单、交期和进度', enabled: true },
       { key: 'samples', icon: '🧵', name: '样衣管理', description: '样衣确认与附件查看', enabled: false },
-      { key: 'production', icon: '🏭', name: '生产任务', description: '领取、开工、完工和报工', enabled: false },
       { key: 'quality', icon: '🔍', name: '质检管理', description: '质检提交与返修处理', enabled: false },
       { key: 'warehouse', icon: '📦', name: '仓库管理', description: '扫码入库、出库和盘点', enabled: false }
     ]
@@ -47,6 +48,14 @@ Page({
 
   openModule(event) {
     const key = event.currentTarget.dataset.key
+    if (key === 'report') {
+      wx.switchTab({ url: '/pages/report/report' })
+      return
+    }
+    if (key === 'wage') {
+      wx.switchTab({ url: '/pages/wage/wage' })
+      return
+    }
     if (key === 'orders') {
       wx.switchTab({ url: '/pages/orders/orders' })
       return

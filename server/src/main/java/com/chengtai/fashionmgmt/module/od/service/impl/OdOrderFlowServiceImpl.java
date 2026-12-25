@@ -222,6 +222,8 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         }
         Long userId = currentUserId();
         PlProdPlan plan = new PlProdPlan();
+        // 计划归属订单所属公司，继承来源单据
+        plan.setCompanyId(order.getCompanyId());
         // 计划归属生产部；执行组在生产任务下发时按工序落到具体车间组。
         plan.setDeptId(resolveProductionDept(order.getDeptId()));
         plan.setProdPlanNo(codeGeneratorService.generate("PROD_PLAN").getPreviewCode());
@@ -293,6 +295,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         if (existing == null) {
             // 新建时订单号一律后台生成、忽略客户端传入值；状态/评审/可做标记全部复位，
             // 保证再脏的请求也进不了生产流程。
+            order.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.currentWriteCompanyId());
             order.setOrderNo(codeGeneratorService.generate("ORDER").getPreviewCode());
             order.setStatus(BizEnums.OrderStatus.INITIAL.getCode());
             order.setReviewResult(0);

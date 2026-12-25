@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 裁剪报工提交请求：一次可录多行规格，每行生成一条报工与一个裁片包。
+ * 裁剪报工提交请求：一次可录多行规格，每行生成一条报工。
  */
 @Data
 public class CutReportRequest {
@@ -26,18 +26,6 @@ public class CutReportRequest {
 
     /** 报工日期 yyyy-MM-dd，为空取当天。 */
     private String workDate;
-
-    /** 部位，为空时按订单明细推断。 */
-    private String partName;
-
-    /** 床号，为空时按当天顺序自动编号。 */
-    private String bedNo;
-
-    /** 颜色，为空时按订单明细取。 */
-    private String color;
-
-    /** 面料。 */
-    private String fabric;
 
     /** 备注。 */
     private String remark;

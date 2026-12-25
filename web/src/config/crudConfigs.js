@@ -10,6 +10,13 @@ const SALARY_TYPE_OPTIONS = [
   { value: 1, label: '底薪+绩效' },
   { value: 2, label: '计件工' }
 ]
+// 部门类型：集团总部只能存在一个且由系统初始化，页面新建可选公司根部门/部门/班组
+const DEPT_TYPE_OPTIONS = [
+  { value: 1, label: '集团总部' },
+  { value: 2, label: '公司根部门' },
+  { value: 3, label: '部门' },
+  { value: 4, label: '班组' }
+]
 // 默认日期（yyyy-MM-dd），用于入职日期等默认当天字段
 function todayText() {
   const d = new Date()
@@ -25,13 +32,17 @@ export const crudConfigs = [
     ],
     columns: [
       { prop: 'deptCode', label: '部门编码', width: 110 }, { prop: 'deptName', label: '部门名称', width: 160 },
-      { prop: 'shortName', label: '简称', width: 100 }, { prop: 'parentId', label: '上级ID', width: 90 },
+      { prop: 'shortName', label: '简称', width: 100 },
+      { prop: 'deptType', label: '部门类型', width: 110, type: 'option', options: DEPT_TYPE_OPTIONS },
+      { prop: 'companyId', label: '所属公司ID', width: 100 },
+      { prop: 'parentId', label: '上级ID', width: 90 },
       { prop: 'leaderStaffId', label: '负责人ID', width: 100 }, { prop: 'sortNo', label: '排序', width: 80 }, ...commonColumns
     ],
     fields: [
       { prop: 'deptCode', label: '部门编码', type: 'input', required: true },
       { prop: 'deptName', label: '部门名称', type: 'input', required: true },
       { prop: 'shortName', label: '简称', type: 'input' },
+      { prop: 'deptType', label: '部门类型', type: 'select', options: DEPT_TYPE_OPTIONS, default: 3 },
       { prop: 'parentId', label: '上级部门ID', type: 'number' },
       { prop: 'deptPath', label: '部门路径', type: 'input', default: '/' },
       { prop: 'deptLevel', label: '层级', type: 'number', default: 1 },
@@ -78,18 +89,18 @@ export const crudConfigs = [
     ]
   },
   {    key: 'roles', path: '/ct/roles', title: '角色管理', group: '组织权限',
-    api: '/ct/roles', keywordField: 'roleName', description: '操作 t_ct_role，维护角色和数据范围',
+    api: '/ct/roles', keywordField: 'roleName', description: '操作 t_ct_role，维护角色和授权范围',
     rowActions: [{ key: 'permission', text: '权限', btn: 'warning' }], operationWidth: 190,
     columns: [
       { prop: 'roleCode', label: '角色编码', width: 140 }, { prop: 'roleName', label: '角色名称', width: 140 },
-      { prop: 'roleType', label: '类型', width: 80 }, { prop: 'dataScope', label: '数据范围', width: 110, type: 'option', options: 'DICT:DATA_SCOPE' },
+      { prop: 'roleType', label: '类型', width: 80 }, { prop: 'authScope', label: '授权范围', width: 130, type: 'option', options: AUTH_SCOPE_OPTIONS },
       { prop: 'inheritDept', label: '部门继承', width: 90, type: 'yesNo' }, { prop: 'sortNo', label: '排序', width: 80 }, ...commonColumns
     ],
     fields: [
       { prop: 'roleCode', label: '角色编码', type: 'input', required: true },
       { prop: 'roleName', label: '角色名称', type: 'input', required: true },
       { prop: 'roleType', label: '角色类型', type: 'number', default: 2 },
-      { prop: 'dataScope', label: '数据范围', type: 'select', options: 'DICT:DATA_SCOPE', default: 2 },
+      { prop: 'authScope', label: '授权范围', type: 'select', options: AUTH_SCOPE_OPTIONS, default: AUTH_SCOPE.DEPT_SUB, required: true },
       { prop: 'inheritDept', label: '是否部门继承', type: 'select', options: 'DICT:YES_NO', default: 1 },
       { prop: 'status', label: '状态', type: 'select', options: 'ENUM:ENABLE_STATUS', default: 1 },
       { prop: 'sortNo', label: '排序', type: 'number', default: 0 },
@@ -433,4 +444,4 @@ export const menuGroups = [
   { label: '组织权限', items: crudConfigs.filter(item => item.group === '组织权限') },
   { label: '基础资料', items: crudConfigs.filter(item => item.group === '基础资料') }
 ]
-import { PERMISSION_ACTION } from '../constants/business'
+import { AUTH_SCOPE, AUTH_SCOPE_OPTIONS, PERMISSION_ACTION } from '../constants/business'

@@ -3,6 +3,7 @@ package com.chengtai.fashionmgmt.module.auth.security;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.Constants;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
+import com.chengtai.fashionmgmt.module.auth.context.CompanyContext;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDeptRole;
 import com.chengtai.fashionmgmt.module.ct.entity.CtPage;
@@ -230,23 +231,44 @@ public class AuthorizationService {
                 || granted.contains(WILDCARD + Constants.Wildcard.COLON + action);
     }
 
-    /** 计算员工可访问的部门范围。 */
+    /** 计算员工可访问的部门范围与公司属性。 */
     public DataScope dataScope(Long staffId) {
         CtStaff staff = staffMapper.selectById(staffId);
-        if (staff == null) return new DataScope(false, Collections.emptySet(), staffId, true);
+        if (staff == null) return new DataScope(false, Collections.emptySet(), staffId, true, false, 0L);
         List<CtRole> roles = effectiveRoles(staffId);
+        boolean crossCompany = roles.stream().anyMatch(role -> Objects.equals(role.getCrossCompany(), 1));
+        Long homeCompanyId = resolveStaffCompany(staff);
+        // 跨公司授权固定为「全公司」范围（授权校验保证 cross_company=1 只能搭配 data_scope=1）
+        if (crossCompany) {
+            return new DataScope(true, Collections.emptySet(), staffId, false, true, homeCompanyId);
+        }
         if (roles.stream().anyMatch(role -> Objects.equals(role.getDataScope(), 1))) {
-            return new DataScope(true, Collections.emptySet(), staffId, false);
+            return new DataScope(true, Collections.emptySet(), staffId, false, false, homeCompanyId);
         }
         if (roles.stream().anyMatch(role -> Objects.equals(role.getDataScope(), 2))) {
-            return new DataScope(false, departmentSubtree(staff.getDeptId()), staffId, false);
+            return new DataScope(false, departmentSubtree(staff.getDeptId()), staffId, false, false, homeCompanyId);
         }
         if (roles.stream().anyMatch(role -> Objects.equals(role.getDataScope(), 3))) {
             Set<Long> ownDept = staff.getDeptId() == null ? Collections.emptySet() : Set.of(staff.getDeptId());
-            return new DataScope(false, ownDept, staffId, true);
+            return new DataScope(false, ownDept, staffId, true, false, homeCompanyId);
         }
         Set<Long> ownDept = staff.getDeptId() == null ? Collections.emptySet() : Set.of(staff.getDeptId());
-        return new DataScope(false, ownDept, staffId, true);
+        return new DataScope(false, ownDept, staffId, true, false, homeCompanyId);
+    }
+
+    /** 解析员工所属公司根部门ID（集团总部人员为 0）。 */
+    public Long resolveStaffCompany(CtStaff staff) {
+        if (staff == null || staff.getDeptId() == null) return 0L;
+        Long current = staff.getDeptId();
+        int guard = 0;
+        while (current != null && current > 0 && guard++ < 30) {
+            CtDept dept = deptMapper.selectById(current);
+            if (dept == null) return 0L;
+            if (Objects.equals(dept.getDeptType(), 2)) return dept.getId();
+            if (dept.getCompanyId() != null && dept.getCompanyId() > 0) return dept.getCompanyId();
+            current = dept.getParentId();
+        }
+        return 0L;
     }
 
     /** 判断员工是否可访问指定部门的数据。 */
@@ -255,10 +277,20 @@ public class AuthorizationService {
         return scope.all() || deptId == null || scope.deptIds().contains(deptId);
     }
 
-    /** 基于实体中的 deptId 字段进行详情和修改操作的兜底数据范围校验。 */
+    /** 基于实体中的 companyId / deptId 字段进行详情和修改操作的兜底数据范围校验。 */
     public boolean canAccessEntity(Long staffId, Object entity) {
         if (entity == null) return false;
         DataScope scope = dataScope(staffId);
+        // 公司归属校验：优先使用当前请求公司上下文（已处理跨公司切换）
+        if (entity instanceof com.chengtai.fashionmgmt.common.CompanyOwned owned) {
+            Long filterCompanyId = CompanyContext.get() != null
+                    ? CompanyContext.filterCompanyId()
+                    : (scope.crossCompany() ? null : (scope.homeCompanyId() == null ? 0L : scope.homeCompanyId()));
+            if (filterCompanyId != null) {
+                Long entityCompanyId = owned.getCompanyId();
+                if (entityCompanyId == null || !entityCompanyId.equals(filterCompanyId)) return false;
+            }
+        }
         if (scope.all()) return true;
         Long deptId = readLongProperty(entity, "getDeptId");
         if (deptId != null && !scope.deptIds().contains(deptId)) return false;
@@ -356,8 +388,9 @@ public class AuthorizationService {
 
     private record PermissionDecision(int priority, boolean granted) {}
 
-    /** 数据范围快照。 */
-    public record DataScope(boolean all, Set<Long> deptIds, Long staffId, boolean ownOnly) {
+    /** 数据范围快照：all=全公司授权范围（含跨公司）；crossCompany=跨公司权限；homeCompanyId=所属公司ID。 */
+    public record DataScope(boolean all, Set<Long> deptIds, Long staffId, boolean ownOnly,
+                            boolean crossCompany, Long homeCompanyId) {
         public DataScope {
             deptIds = deptIds == null ? Collections.emptySet() : Collections.unmodifiableSet(new HashSet<>(deptIds));
         }

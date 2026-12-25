@@ -1,5 +1,6 @@
 package com.chengtai.fashionmgmt.module.sys.mapper;
 
+import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.chengtai.fashionmgmt.module.fin.dto.FinCompanyAccountOption;
 import com.chengtai.fashionmgmt.module.fin.dto.FinCompanyAccountStat;
@@ -26,11 +27,13 @@ public interface SysBankMapper extends BaseMapper<SysBank> {
     /** 逻辑删除指定单位或供应商名下的银行账户。 */
     int deleteBusiness(@Param("id") Long id, @Param("ownerType") Integer ownerType, @Param("ownerId") Long ownerId);
 
-    /** 查询公司内部账户列表（含实时余额与当月/上月收支统计）。 */
+    /** 查询公司内部账户列表（含实时余额与当月/上月收支统计），公共账户聚合统计不受数据权限过滤。 */
+    @InterceptorIgnore(dataPermission = "true")
     List<FinCompanyAccountStat> listCompanyAccountStats();
 
-    /** 查询启用的公司内部账户下拉选项（含当前余额）。 */
-    List<FinCompanyAccountOption> listCompanyAccountOptions();
+    /** 查询启用的公司内部账户下拉选项（含当前余额）；companyId>0 时只返回通用账户或该公司专属账户。 */
+    @InterceptorIgnore(dataPermission = "true")
+    List<FinCompanyAccountOption> listCompanyAccountOptions(@Param("companyId") Long companyId);
 
     /** 按主键查询未删除的公司内部账户。 */
     SysBank findCompanyAccount(@Param("id") Long id);
@@ -42,6 +45,7 @@ public interface SysBankMapper extends BaseMapper<SysBank> {
     List<SysBank> listCompanyAccountNames();
 
     /** 查询单个公司内部账户的实时余额（期初余额 + 已审核流水），供调度余额校验。 */
+    @InterceptorIgnore(dataPermission = "true")
     java.math.BigDecimal findCompanyAccountBalance(@Param("id") Long id);
 
     /** 统计同一公司内部账户中账号重复数量。 */

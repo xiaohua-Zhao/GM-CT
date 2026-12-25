@@ -62,10 +62,10 @@
 
     <!-- 用途：新增生产计划（一条计划一道工序），prod_plan_no 由后台编码生成。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
-        INSERT INTO ct_gm.t_pl_prod_plan(dept_id, prod_plan_no, order_id, prod_qty, prod_process, start_date, end_date,
+        INSERT INTO ct_gm.t_pl_prod_plan(company_id, dept_id, prod_plan_no, order_id, prod_qty, prod_process, start_date, end_date,
                                          status, planner_id, release_by, release_time, remark,
                                          created_at, updated_at, created_by, is_del)
-        VALUES (#{entity.deptId}, #{entity.prodPlanNo}, #{entity.orderId}, #{entity.prodQty}, #{entity.prodProcess},
+        VALUES (#{entity.companyId}, #{entity.deptId}, #{entity.prodPlanNo}, #{entity.orderId}, #{entity.prodQty}, #{entity.prodProcess},
                 #{entity.startDate}, #{entity.endDate}, #{entity.status}, #{entity.plannerId},
                 #{entity.releaseBy}, #{entity.releaseTime}, #{entity.remark}, NOW(), NOW(), #{createdBy}, 0)
     </insert>

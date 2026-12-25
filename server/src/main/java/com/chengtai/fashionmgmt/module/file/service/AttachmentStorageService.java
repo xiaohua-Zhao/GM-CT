@@ -60,6 +60,13 @@ public class AttachmentStorageService {
         if (dot >= 0) {
             extension = originalName.substring(dot).toLowerCase();
         }
+        // 扩展名白名单：附件目录是同源静态资源，放行 html/svg/js 之类的文件
+        // 等于允许在本站域下执行脚本，因此只接受常用图片、文档与压缩包。
+        String bareExtension = extension.startsWith(".") ? extension.substring(1) : extension;
+        if (bareExtension.isEmpty() || !properties.getAllowedExtensions().contains(bareExtension)) {
+            throw new AttachmentException("不支持的文件类型：" + (bareExtension.isEmpty() ? "无扩展名" : extension)
+                    + "，请上传图片、PDF、Office 文档或压缩包");
+        }
 
         String datePath = LocalDate.now().format(DATE_DIR);
         String storedName = UUID.randomUUID().toString().replace("-", "") + extension;

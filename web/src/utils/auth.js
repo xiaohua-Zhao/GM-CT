@@ -57,13 +57,14 @@ export function updateAuthUser(user) {
   storage.setItem(PERMISSIONS_KEY, JSON.stringify(user?.permissions || []))
 }
 
-// 清理登录令牌和用户缓存，退出当前会话。
+// 清理登录令牌和用户缓存，退出当前会话；同时清空顶栏选中的公司，避免下个账号沿用。
 export function clearAuth() {
   for (const storage of [window.localStorage, window.sessionStorage]) {
     storage.removeItem(TOKEN_KEY)
     storage.removeItem(USER_KEY)
     storage.removeItem(PERMISSIONS_KEY)
   }
+  window.sessionStorage.removeItem('ct_current_company')
 }
 
 // 判断当前浏览器是否已保存有效登录状态。

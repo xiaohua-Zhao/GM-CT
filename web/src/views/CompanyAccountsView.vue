@@ -60,6 +60,7 @@
               <div class="account-bank">{{ accountSub(acc) }}</div>
               <div class="account-no">{{ accountNoLine(acc) }}</div>
               <div class="account-bank manager-line">账户管理人员：{{ acc.managerName || '未指定' }}</div>
+              <div class="account-bank manager-line">适用公司：{{ Number(acc.useCompanyId || 0) > 0 ? (acc.useCompanyName || '指定公司') : '通用' }}</div>
             </div>
             <div class="tags">
               <span v-if="Number(acc.isDefault) === 1" class="tag blue">默认</span>
@@ -203,9 +204,17 @@
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :span="24">
+          <el-col :span="12">
             <el-form-item label="账户名称" required>
               <el-input v-model="accountForm.accountName" maxlength="80" placeholder="如：成泰服装厂基本户 / 成泰微信收款账户" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="适用公司">
+              <el-select v-model="accountForm.useCompanyId" style="width:100%">
+                <el-option v-for="item in accountCompanyOptions" :key="item.value" :label="item.label" :value="item.value" />
+              </el-select>
+              <div class="form-hint code-hint">通用=所有公司可用；指定公司=仅该公司可用</div>
             </el-form-item>
           </el-col>
           <template v-if="isBankForm">
@@ -565,6 +574,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getStoredUser } from '../utils/auth'
+import { getSelectableCompanies } from '../utils/company'
 import LookupPickerDialog from '../components/LookupPickerDialog.vue'
 import {
   getCompanyAccounts, createCompanyAccount, updateCompanyAccount, deleteCompanyAccount,
@@ -692,9 +702,15 @@ async function loadStaffOptions() {
 // ===== 新增 / 编辑账户 =====
 const accountDialogVisible = ref(false)
 const editingId = ref(null)
+// 公共账户适用公司选项：0=通用（所有公司可用），其余为具体公司（非跨公司账号只能选本公司）
+const accountCompanyOptions = computed(() => [
+  { value: 0, label: '通用（所有公司可用）' },
+  ...getSelectableCompanies(storedUser).map(item => ({ value: Number(item.id), label: item.name }))
+])
 const accountForm = reactive({
   accountForm: 1, accountType: 1, accountName: '', bankName: '', branchName: '', accountNo: '',
-  managerId: null, managerName: '', openingBalance: 0, status: 1, isDefault: 0, effDate: '', remark: ''
+  managerId: null, managerName: '', openingBalance: 0, status: 1, isDefault: 0, effDate: '', remark: '',
+  useCompanyId: 0
 })
 const isBankForm = computed(() => Number(accountForm.accountForm) === 1)
 const typeOptions = computed(() => isBankForm.value ? bankTypeOptions : virtualTypeOptions)
@@ -724,7 +740,8 @@ async function openAccountDialog(acc = null) {
     status: acc ? Number(acc.status) : 1,
     isDefault: acc ? Number(acc.isDefault) : 0,
     effDate: acc?.effDate || `${currentMonth}-01`,
-    remark: acc?.remark || ''
+    remark: acc?.remark || '',
+    useCompanyId: Number(acc?.useCompanyId || 0)
   })
   accountDialogVisible.value = true
 }
@@ -756,7 +773,8 @@ async function saveAccount() {
       status: Number(accountForm.status),
       isDefault: Number(accountForm.isDefault),
       effDate: accountForm.effDate || null,
-      remark: accountForm.remark || ''
+      remark: accountForm.remark || '',
+      useCompanyId: Number(accountForm.useCompanyId || 0)
     }
     const response = editingId.value
       ? await updateCompanyAccount(editingId.value, payload)
