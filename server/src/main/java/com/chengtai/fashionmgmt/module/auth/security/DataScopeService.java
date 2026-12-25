@@ -16,11 +16,14 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class DataScopeService {
     private final AuthorizationService authorizationService;
+    private final CompanyChildScope companyChildScope;
 
     /** 给业务查询追加当前员工的数据范围条件。 */
     public <T> void apply(QueryWrapper<T> query, Class<T> entityClass) {
         LoginUserContext.LoginUser user = LoginUserContext.get();
         if (user == null || query == null || entityClass == null) return;
+        // 无 company_id 的子表通过父单 company_id 做公司隔离（先于范围判断，scope.all 也不能跳过）
+        companyChildScope.applyCompanyFilter(query, entityClass);
         AuthorizationService.DataScope scope = authorizationService.dataScope(user.id());
         if (scope.all()) return;
         Set<String> columns = columns(entityClass);

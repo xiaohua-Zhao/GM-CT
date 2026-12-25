@@ -13,6 +13,7 @@ import com.chengtai.fashionmgmt.module.wg.mapper.WgBillMapper;
 import com.chengtai.fashionmgmt.module.wg.mapper.WgPaymentBatchMapper;
 import com.chengtai.fashionmgmt.module.wg.mapper.WgPaymentItemMapper;
 import com.chengtai.fashionmgmt.module.wg.support.WageCycle;
+import com.chengtai.fashionmgmt.module.auth.context.CompanyContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -47,7 +48,7 @@ public class WgFinanceWageService {
     private static final String MGMT_BIZ_KEY_PREFIX = "C|";
 
     /** 工人计件工资单公共查询（列表与明细共用），WHERE 由调用方拼接。 */
-    private static final String WORKER_BASE_SQL = "SELECT b.bill_id AS billId, b.bill_no AS billNo,"
+    private static final String WORKER_BASE_SQL = "SELECT b.bill_id AS billId, b.bill_no AS billNo, b.company_id AS companyId,"
             + " b.bill_type AS billType, b.staff_id AS staffId,"
             + " s.staff_code AS staffCode, s.staff_name AS staffName, b.dept_id AS deptId, d.dept_name AS deptName,"
             + " b.order_id AS orderId, o.order_no AS orderNo, b.period AS period, b.period_end AS periodEnd,"
@@ -83,7 +84,8 @@ public class WgFinanceWageService {
      */
     public Map<String, Object> overview(String cycleStart) {
         WageCycle cycle = WageCycle.fromStart(cycleStart);
-        log.info("[FIN_WAGE][OVERVIEW][IN] cycleStart={} cycle={}~{}", cycleStart, cycle.getStart(), cycle.getEnd());
+        Long companyId = CompanyContext.available() ? CompanyContext.filterCompanyId() : null;
+        log.info("[FIN_WAGE][OVERVIEW][IN] cycleStart={} cycle={}~{} companyId={}", cycleStart, cycle.getStart(), cycle.getEnd(), companyId);
 
         // 管理人员：在职且工资构成为「底薪+绩效」，左连本周期工资单
         String mgmtSql = "SELECT s.staff_id AS staffId, s.staff_code AS staffCode, s.staff_name AS staffName,"
@@ -97,8 +99,11 @@ public class WgFinanceWageService {
                 + " LEFT JOIN ct_gm.t_wg_bill b ON b.is_del = 0 AND b.staff_id = s.staff_id"
                 + " AND b.biz_key = CONCAT('C|', ?, '~', ?, '|', s.staff_id)"
                 + " WHERE s.is_del = 0 AND s.status IN (1, 2) AND s.salary_type = 1"
+                + (companyId == null ? "" : " AND s.dept_id IN (SELECT dept_id FROM ct_gm.t_ct_dept WHERE company_id = ? AND is_del = 0)")
                 + " ORDER BY s.dept_id, s.staff_id";
-        List<Map<String, Object>> mgmtRaw = jdbcTemplate.queryForList(mgmtSql, cycle.getStart(), cycle.getEnd());
+        List<Map<String, Object>> mgmtRaw = companyId == null
+                ? jdbcTemplate.queryForList(mgmtSql, cycle.getStart(), cycle.getEnd())
+                : jdbcTemplate.queryForList(mgmtSql, cycle.getStart(), cycle.getEnd(), companyId);
         List<Map<String, Object>> management = new ArrayList<>();
         BigDecimal mgmtBaseTotal = BigDecimal.ZERO;
         BigDecimal mgmtPerformanceTotal = BigDecimal.ZERO;
@@ -154,9 +159,11 @@ public class WgFinanceWageService {
                 + " AND (b.biz_key IS NULL OR b.biz_key NOT LIKE 'C|%')"
                 + " AND ((b.period = ? AND b.period_end = ?) OR (b.period_end IS NULL AND b.period IN (?, ?)))"
                 + " AND b.status IN (4, 5, 6, 7, 8)"
+                + (companyId == null ? "" : " AND b.company_id = ?")
                 + " ORDER BY b.bill_id DESC";
-        List<Map<String, Object>> workerRaw = jdbcTemplate.queryForList(workerSql,
-                cycle.getStart(), cycle.getEnd(), cycle.getStart(), cycle.getEnd());
+        List<Map<String, Object>> workerRaw = companyId == null
+                ? jdbcTemplate.queryForList(workerSql, cycle.getStart(), cycle.getEnd(), cycle.getStart(), cycle.getEnd())
+                : jdbcTemplate.queryForList(workerSql, cycle.getStart(), cycle.getEnd(), cycle.getStart(), cycle.getEnd(), companyId);
         List<Map<String, Object>> workers = new ArrayList<>();
         BigDecimal workerQtyTotal = BigDecimal.ZERO;
         BigDecimal workerPayableTotal = BigDecimal.ZERO;
@@ -246,13 +253,23 @@ public class WgFinanceWageService {
                 continue;
             }
             List<Map<String, Object>> staffRows = jdbcTemplate.queryForList(
-                    "SELECT staff_id AS staffId, staff_name AS staffName, dept_id AS deptId, salary,"
-                            + " salary_type AS salaryType, status FROM ct_gm.t_ct_staff WHERE staff_id = ? AND is_del = 0",
+                    "SELECT s.staff_id AS staffId, s.staff_name AS staffName, s.dept_id AS deptId, s.salary,"
+                            + " s.salary_type AS salaryType, s.status,"
+                            + " (SELECT d.company_id FROM ct_gm.t_ct_dept d WHERE d.dept_id = s.dept_id AND d.is_del = 0 LIMIT 1) AS companyId"
+                            + " FROM ct_gm.t_ct_staff s WHERE s.staff_id = ? AND s.is_del = 0",
                     item.getStaffId());
             if (staffRows.isEmpty()) {
                 throw new BusinessValidationException("员工不存在或已删除");
             }
             Map<String, Object> staff = staffRows.get(0);
+            Long staffCompanyId = toLong(staff.get("companyId"));
+            Long filterCompanyId = CompanyContext.available() ? CompanyContext.filterCompanyId() : null;
+            if (filterCompanyId != null && !filterCompanyId.equals(staffCompanyId)) {
+                throw new BusinessValidationException("员工不属于当前所选公司，无法保存绩效");
+            }
+            if (staffCompanyId == null || staffCompanyId <= 0) {
+                throw new BusinessValidationException("员工未归属具体公司，无法生成工资单");
+            }
             String staffName = String.valueOf(staff.get("staffName"));
             Integer salaryType = toInt(staff.get("salaryType"));
             Integer staffStatus = toInt(staff.get("status"));
@@ -272,6 +289,9 @@ public class WgFinanceWageService {
             WgBill existing = billMapper.selectOne(new QueryWrapper<WgBill>()
                     .eq("biz_key", bizKey).last("LIMIT 1"));
             if (existing != null) {
+                if (existing.getCompanyId() != null && !existing.getCompanyId().equals(staffCompanyId)) {
+                    throw new BusinessValidationException("工资单「" + existing.getBillNo() + "」归属公司与员工不一致");
+                }
                 Integer status = existing.getStatus();
                 if (status == null || (status != 1 && status != 8)) {
                     throw new BusinessValidationException("工资单「" + existing.getBillNo()
@@ -289,6 +309,7 @@ public class WgFinanceWageService {
                 billMapper.updateById(existing);
             } else {
                 WgBill bill = new WgBill();
+                bill.setCompanyId(staffCompanyId);
                 bill.setBillNo(codeGeneratorService.generate("WAGE_BILL").getPreviewCode());
                 bill.setPeriod(cycle.getStart());
                 bill.setPeriodEnd(cycle.getEnd());
@@ -456,12 +477,17 @@ public class WgFinanceWageService {
             throw new BusinessValidationException("请选择要查看的工资单");
         }
         log.info("[FIN_WAGE][WORKER_DETAIL][IN] billId={}", billId);
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                WORKER_BASE_SQL + " WHERE b.is_del = 0 AND b.bill_id = ?", billId);
+        Long filterCompanyId = CompanyContext.available() ? CompanyContext.filterCompanyId() : null;
+        String detailSql = WORKER_BASE_SQL + " WHERE b.is_del = 0 AND b.bill_id = ?"
+                + (filterCompanyId == null ? "" : " AND b.company_id = ?");
+        List<Map<String, Object>> rows = filterCompanyId == null
+                ? jdbcTemplate.queryForList(detailSql, billId)
+                : jdbcTemplate.queryForList(detailSql, billId, filterCompanyId);
         if (rows.isEmpty()) {
             throw new BusinessValidationException("工资单不存在或已删除");
         }
         Map<String, Object> row = rows.get(0);
+        Long billCompanyId = toLong(row.get("companyId"));
         Long staffId = toLong(row.get("staffId"));
         Integer billType = toInt(row.get("billType"));
         Long orderId = toLong(row.get("orderId"));
@@ -511,11 +537,16 @@ public class WgFinanceWageService {
                     + " LEFT JOIN ct_gm.t_od_order o ON o.order_id = r.order_id"
                     + " LEFT JOIN ct_gm.t_ct_staff ls ON ls.staff_id = r.leader_id"
                     + " WHERE r.is_del = 0 AND r.staff_id = ? AND r.status IN (2, 3)"
+                    + (billCompanyId == null ? "" : " AND r.company_id = ?")
                     + (orderId != null ? " AND r.order_id = ?" : " AND LEFT(r.work_date, 7) = ?")
                     + " ORDER BY r.work_date, r.report_id";
             List<Map<String, Object>> reportRows = orderId != null
-                    ? jdbcTemplate.queryForList(reportSql, staffId, orderId)
-                    : jdbcTemplate.queryForList(reportSql, staffId, period);
+                    ? (billCompanyId == null
+                        ? jdbcTemplate.queryForList(reportSql, staffId, orderId)
+                        : jdbcTemplate.queryForList(reportSql, staffId, billCompanyId, orderId))
+                    : (billCompanyId == null
+                        ? jdbcTemplate.queryForList(reportSql, staffId, period)
+                        : jdbcTemplate.queryForList(reportSql, staffId, billCompanyId, period));
             for (Map<String, Object> reportRow : reportRows) {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("reportId", toLong(reportRow.get("reportId")));
@@ -587,8 +618,17 @@ public class WgFinanceWageService {
             throw new BusinessValidationException("请先勾选要处理的工资单");
         }
         List<WgBill> bills = billMapper.selectBatchIds(billIds);
-        if (bills.isEmpty()) {
-            throw new BusinessValidationException("勾选的工资单不存在或已删除");
+        if (bills.isEmpty() || bills.size() != new java.util.HashSet<>(billIds).size()) {
+            throw new BusinessValidationException("勾选的工资单不存在或无权访问");
+        }
+        Long companyId = bills.get(0).getCompanyId();
+        if (companyId == null || companyId <= 0) {
+            throw new BusinessValidationException("所选工资单未归属公司，无法处理");
+        }
+        for (WgBill bill : bills) {
+            if (!companyId.equals(bill.getCompanyId())) {
+                throw new BusinessValidationException("所选工资单必须属于同一公司，请切换公司后分别处理");
+            }
         }
         return bills;
     }
@@ -596,8 +636,12 @@ public class WgFinanceWageService {
     /** 可选周期：默认前后一年，再补上库中已生成过双月工资单的周期。 */
     private List<Map<String, Object>> cycleOptions(WageCycle current) {
         List<WageCycle> cycles = new ArrayList<>(WageCycle.options(1, 1));
-        List<Map<String, Object>> dbCycles = jdbcTemplate.queryForList(
-                "SELECT DISTINCT period FROM ct_gm.t_wg_bill WHERE is_del = 0 AND bill_type = 1 AND period_end IS NOT NULL");
+        Long filterCompanyId = CompanyContext.available() ? CompanyContext.filterCompanyId() : null;
+        String cycleSql = "SELECT DISTINCT period FROM ct_gm.t_wg_bill WHERE is_del = 0 AND bill_type = 1 AND period_end IS NOT NULL"
+                + (filterCompanyId == null ? "" : " AND company_id = ?");
+        List<Map<String, Object>> dbCycles = filterCompanyId == null
+                ? jdbcTemplate.queryForList(cycleSql)
+                : jdbcTemplate.queryForList(cycleSql, filterCompanyId);
         for (Map<String, Object> row : dbCycles) {
             Object period = row.get("period");
             if (period == null) {

@@ -298,6 +298,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
                 BigDecimal amount = qty.multiply(price).setScale(2, RoundingMode.HALF_UP);
                 // 4.1 写入出库流水（方向出库、业务类型领料、来源领料单），记账状态=待确认。
                 StFlow flow = new StFlow();
+                flow.setCompanyId(plan.getCompanyId());
                 flow.setDeptId(plan.getDeptId());
                 flow.setFlowNo(outboundNo);
                 flow.setSeqNo(seqNo++);

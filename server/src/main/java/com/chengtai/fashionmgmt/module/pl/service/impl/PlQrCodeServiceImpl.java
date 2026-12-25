@@ -114,6 +114,13 @@ public class PlQrCodeServiceImpl implements PlQrCodeService {
         if (StringUtils.hasText(dateTo)) {
             wrapper.le("created_at", dateTo.trim() + " 23:59:59");
         }
+        if (com.chengtai.fashionmgmt.module.auth.context.CompanyContext.available()) {
+            Long filterCompanyId = com.chengtai.fashionmgmt.module.auth.context.CompanyContext.filterCompanyId();
+            if (filterCompanyId != null) {
+                wrapper.inSql("order_id", "SELECT order_id FROM ct_gm.t_od_order WHERE company_id = "
+                        + filterCompanyId + " AND is_del = 0");
+            }
+        }
         wrapper.orderByDesc("qr_id");
         Page<PlQrCode> page = qrCodeMapper.selectPage(new Page<>(current, size), wrapper);
         List<PlQrCode> records = page.getRecords();
@@ -353,6 +360,7 @@ public class PlQrCodeServiceImpl implements PlQrCodeService {
         if (qr == null) {
             throw new BusinessValidationException("二维码不存在或已删除");
         }
+        assertQrCompany(qr);
         return buildDetail(qr, true);
     }
 
@@ -363,7 +371,15 @@ public class PlQrCodeServiceImpl implements PlQrCodeService {
         if (qr == null) {
             throw new BusinessValidationException("二维码 " + no + " 不存在，请确认标签是否正确");
         }
+        assertQrCompany(qr);
         return buildDetail(qr, true);
+    }
+
+    /** 校验二维码所属订单在当前所选公司范围内（二维码表本身无 company_id）。 */
+    private void assertQrCompany(PlQrCode qr) {
+        if (qr == null || qr.getOrderId() == null || orderMapper.selectById(qr.getOrderId()) == null) {
+            throw new BusinessValidationException("二维码不存在或无权访问");
+        }
     }
 
     private QrCodeDetail buildDetail(PlQrCode qr, boolean withScans) {
@@ -412,6 +428,10 @@ public class PlQrCodeServiceImpl implements PlQrCodeService {
         if (found == null) {
             throw new BusinessValidationException("二维码 " + qrNo + " 不存在");
         }
+        OdOrder qrOrder = found.getOrderId() == null ? null : orderMapper.selectById(found.getOrderId());
+        if (qrOrder == null) {
+            throw new BusinessValidationException("二维码所属订单不存在或无权访问");
+        }
         if (Objects.equals(found.getStatus(), STATUS_VOID)) {
             throw new BusinessValidationException("该二维码已作废，不能继续报工");
         }
@@ -443,6 +463,7 @@ public class PlQrCodeServiceImpl implements PlQrCodeService {
         BigDecimal amount = qty.multiply(price).setScale(2, RoundingMode.HALF_UP);
 
         PrReport report = new PrReport();
+        report.setCompanyId(qrOrder.getCompanyId());
         report.setDeptId(deptId);
         report.setReportNo(codeGeneratorService.generate("PIECE_REPORT").getPreviewCode());
         report.setSeqNo(1);
@@ -512,6 +533,8 @@ public class PlQrCodeServiceImpl implements PlQrCodeService {
         if (scan == null) {
             throw new BusinessValidationException("扫码记录不存在");
         }
+        PlQrCode scanQr = qrCodeMapper.selectById(scan.getQrId());
+        assertQrCompany(scanQr);
         if (!Objects.equals(scan.getStatus(), 1)) {
             throw new BusinessValidationException("该扫码记录已经撤销，无需重复操作");
         }
@@ -565,6 +588,7 @@ public class PlQrCodeServiceImpl implements PlQrCodeService {
         if (qr == null) {
             throw new BusinessValidationException("二维码不存在");
         }
+        assertQrCompany(qr);
         if (Objects.equals(qr.getStatus(), STATUS_VOID)) {
             throw new BusinessValidationException("该二维码已经作废");
         }
@@ -602,6 +626,9 @@ public class PlQrCodeServiceImpl implements PlQrCodeService {
             throw new BusinessValidationException("缺少要打印的二维码参数");
         }
         List<PlQrCode> list = qrCodeMapper.selectBatchIds(idList);
+        for (PlQrCode qr : list) {
+            assertQrCompany(qr);
+        }
         list.sort(Comparator.comparing(PlQrCode::getQrNo));
         return list;
     }

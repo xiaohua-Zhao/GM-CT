@@ -598,11 +598,13 @@ public class FinCompanyAccountService {
         Long userId = existing.getApplicantId();
         String outFlowNo = codeGeneratorService.generate("FIN_FLOW").getPreviewCode();
         String inFlowNo = codeGeneratorService.generate("FIN_FLOW").getPreviewCode();
+        Long outCompanyId = resolveTransferFlowCompany(source, target);
+        Long inCompanyId = resolveTransferFlowCompany(target, source);
         FinFlow outFlow = buildTransferFlow(outFlowNo, transferNo, existing.getId(), 2, existing.getSourceAccountId(),
-                target.getAccountName(), existing.getTransferDate(), existing.getAmount(), existing.getReason(), userId);
+                target.getAccountName(), existing.getTransferDate(), existing.getAmount(), existing.getReason(), userId, outCompanyId);
         flowMapper.insert(outFlow);
         FinFlow inFlow = buildTransferFlow(inFlowNo, transferNo, existing.getId(), 1, existing.getTargetAccountId(),
-                source.getAccountName(), existing.getTransferDate(), existing.getAmount(), existing.getReason(), userId);
+                source.getAccountName(), existing.getTransferDate(), existing.getAmount(), existing.getReason(), userId, inCompanyId);
         flowMapper.insert(inFlow);
         LambdaUpdateWrapper<FinAccountTransfer> update = new LambdaUpdateWrapper<>();
         update.set(FinAccountTransfer::getStatus, TRANSFER_DONE)
@@ -794,11 +796,24 @@ public class FinCompanyAccountService {
         }
     }
 
+    /** 调度流水归属公司：优先账户指定适用公司，通用账户取对方账户适用公司，再退化为当前所选公司。 */
+    private Long resolveTransferFlowCompany(SysBank account, SysBank other) {
+        if (account != null && account.getUseCompanyId() != null && account.getUseCompanyId() > 0) {
+            return account.getUseCompanyId();
+        }
+        if (other != null && other.getUseCompanyId() != null && other.getUseCompanyId() > 0) {
+            return other.getUseCompanyId();
+        }
+        Long current = com.chengtai.fashionmgmt.module.auth.context.CompanyContext.currentWriteCompanyId();
+        return current == null || current <= 0 ? 0L : current;
+    }
+
     /** 构造一条账户调度流水。 */
     private FinFlow buildTransferFlow(String flowNo, String transferNo, Long transferId, int transferDir,
                                       Long accountId, String partnerName, String date, BigDecimal amount,
-                                      String reason, Long userId) {
+                                      String reason, Long userId, Long companyId) {
         FinFlow flow = new FinFlow();
+        flow.setCompanyId(companyId);
         flow.setFlowNo(flowNo);
         flow.setBusinessKey("TRANSFER:" + transferNo + ":" + transferDir);
         flow.setFlowType(BizEnums.FinFlowType.TRANSFER.getCode());

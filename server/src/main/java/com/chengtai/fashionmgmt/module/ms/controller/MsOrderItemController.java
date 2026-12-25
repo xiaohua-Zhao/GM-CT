@@ -2,8 +2,10 @@ package com.chengtai.fashionmgmt.module.ms.controller;
 
 import com.chengtai.fashionmgmt.common.BaseCrudController;
 import com.chengtai.fashionmgmt.common.BaseService;
+import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.Result;
 import com.chengtai.fashionmgmt.module.ms.entity.MsOrderItem;
+import com.chengtai.fashionmgmt.module.ms.mapper.MsOrderMapper;
 import com.chengtai.fashionmgmt.module.ms.service.MsOrderItemService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -22,6 +24,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class MsOrderItemController extends BaseCrudController<MsOrderItem> {
     private final MsOrderItemService service;
+    private final MsOrderMapper orderMapper;
 
     /**
      * 返回其他订单明细模块的业务 Service。
@@ -53,6 +56,9 @@ public class MsOrderItemController extends BaseCrudController<MsOrderItem> {
     @Operation(summary = "按其他订单查询明细")
     @GetMapping("/by-ms-order/{msOrderId}")
     public Result<List<MsOrderItem>> byMsOrder(@PathVariable Long msOrderId) {
+        if (orderMapper.selectById(msOrderId) == null) {
+            throw new BusinessValidationException("其他订单不存在或无权访问");
+        }
         return Result.success(service.listByMsOrderId(msOrderId));
     }
 }

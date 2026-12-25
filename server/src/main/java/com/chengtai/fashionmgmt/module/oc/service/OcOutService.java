@@ -237,6 +237,7 @@ public class OcOutService {
         String flowNo = codeGeneratorService.generate("STOCK_FLOW").getPreviewCode();
 
         StFlow flow = new StFlow();
+        flow.setCompanyId(order.getCompanyId());
         flow.setDeptId(order.getDeptId());
         flow.setFlowNo(flowNo);
         flow.setSeqNo(1);

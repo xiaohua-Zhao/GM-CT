@@ -220,6 +220,7 @@ public class PlCutReportServiceImpl implements PlCutReportService {
             BigDecimal amount = qty.subtract(reject).multiply(price).setScale(2, RoundingMode.HALF_UP);
 
             PrReport report = new PrReport();
+            report.setCompanyId(plan.getCompanyId());
             report.setDeptId(plan.getDeptId());
             report.setReportNo(reportNo);
             report.setSeqNo(seqNo++);

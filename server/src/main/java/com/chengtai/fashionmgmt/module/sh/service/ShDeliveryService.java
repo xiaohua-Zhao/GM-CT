@@ -67,6 +67,7 @@ public class ShDeliveryService extends AbstractBaseService<ShDeliveryMapper, ShD
         if (request.getItems() == null || request.getItems().isEmpty()) throw new BusinessValidationException("请选择发货明细");
 
         ShDelivery delivery = new ShDelivery();
+        delivery.setCompanyId(order.getCompanyId());
         delivery.setDeptId(order.getDeptId());
         delivery.setDeliveryNo(codeGeneratorService.generate("DELIVERY").getPreviewCode());
         delivery.setOrderId(order.getId());
@@ -127,6 +128,7 @@ public class ShDeliveryService extends AbstractBaseService<ShDeliveryMapper, ShD
             OdOrderItem orderItem = orderItemMapper.selectById(item.getOrderItemId());
             if (orderItem == null) throw new BusinessValidationException("订单明细不存在");
             StFlow flow = new StFlow();
+            flow.setCompanyId(delivery.getCompanyId());
             flow.setDeptId(delivery.getDeptId());
             flow.setFlowNo(flowNo);
             flow.setSeqNo(seq++);

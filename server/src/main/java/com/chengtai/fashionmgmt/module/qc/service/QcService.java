@@ -98,6 +98,7 @@ public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
         OdOrderItem firstItem = items.isEmpty() ? null : items.get(0);
 
         QcRecord record = new QcRecord();
+        record.setCompanyId(order.getCompanyId());
         record.setDeptId(task.getDeptId());
         record.setQcNo(codeGeneratorService.generate("QC_RECORD").getPreviewCode());
         record.setSeqNo(1);
@@ -138,6 +139,7 @@ public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
 
         if (!BizEnums.QcInspectionResult.PASSED.matches(result) && reject.signum() > 0) {
             QcRepair repair = new QcRepair();
+            repair.setCompanyId(order.getCompanyId());
             repair.setDeptId(task.getDeptId());
             repair.setRepairNo(codeGeneratorService.generate("QC_REPAIR").getPreviewCode());
             repair.setQcRecordId(record.getId());
@@ -196,6 +198,7 @@ public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
         }
         String flowNo = codeGeneratorService.generate("STOCK_FLOW").getPreviewCode();
         StFlow flow = new StFlow();
+        flow.setCompanyId(record.getCompanyId());
         flow.setDeptId(record.getDeptId());
         flow.setFlowNo(flowNo);
         flow.setSeqNo(1);

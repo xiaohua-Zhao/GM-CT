@@ -359,6 +359,7 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
                         .setScale(2, RoundingMode.HALF_UP);
 
                 PrReport report = new PrReport();
+                report.setCompanyId(allocation.slot.plan.getCompanyId());
                 report.setDeptId(allocation.slot.plan.getDeptId());
                 report.setReportNo(reportNo);
                 report.setSeqNo(seqNo++);
@@ -538,6 +539,7 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
         BigDecimal amount = qty.subtract(reject).multiply(price).setScale(2, RoundingMode.HALF_UP);
 
         PrReport report = new PrReport();
+        report.setCompanyId(plan.getCompanyId());
         report.setDeptId(plan.getDeptId());
         report.setReportNo(codeGeneratorService.generate("PIECE_REPORT").getPreviewCode());
         report.setSeqNo(1);

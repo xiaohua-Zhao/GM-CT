@@ -2,6 +2,7 @@ package com.chengtai.fashionmgmt.module.wg.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
+import com.chengtai.fashionmgmt.module.auth.context.CompanyContext;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.auth.security.AuthorizationService;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
@@ -114,9 +115,23 @@ public class ReportScopeService {
     /** 生产部部门ID：先查字典配置的部门编码，再退化为名称匹配。 */
     public Long prodDeptId() {
         String code = configValue(CONFIG_PROD_DEPT, DEFAULT_PROD_DEPT_CODE);
-        CtDept dept = findDeptByCode(code);
+        Long companyId = CompanyContext.available() ? CompanyContext.filterCompanyId() : null;
+        CtDept dept = null;
+        if (companyId != null && companyId > 0) {
+            // 多公司：先按当前所选公司内查找配置编码的生产部，再按「生产部」名称兜底
+            dept = findDeptByCode(code, companyId);
+            if (dept == null) {
+                dept = findDeptByName(FALLBACK_PROD_DEPT_NAME, companyId);
+            }
+            if (dept == null) {
+                throw new BusinessValidationException("当前公司未找到生产部，请先在部门管理中配置（编码 "
+                        + code + " 或名称「" + FALLBACK_PROD_DEPT_NAME + "」）");
+            }
+            return dept.getId();
+        }
+        dept = findDeptByCode(code, null);
         if (dept == null) {
-            dept = findDeptByName(FALLBACK_PROD_DEPT_NAME);
+            dept = findDeptByName(FALLBACK_PROD_DEPT_NAME, null);
         }
         if (dept == null) {
             throw new BusinessValidationException("未找到生产部，请检查部门配置（字典 SYS_CONFIG / WAGE_PROD_DEPT）");
@@ -204,20 +219,26 @@ public class ReportScopeService {
         return dept == null ? null : dept.getLeaderStaffId();
     }
 
-    private CtDept findDeptByCode(String code) {
+    private CtDept findDeptByCode(String code, Long companyId) {
         if (!StringUtils.hasText(code)) {
             return null;
         }
-        return deptMapper.selectOne(new QueryWrapper<CtDept>()
+        QueryWrapper<CtDept> query = new QueryWrapper<CtDept>()
                 .eq("dept_code", code.trim())
-                .eq("is_del", 0)
-                .last("LIMIT 1"));
+                .eq("is_del", 0);
+        if (companyId != null) {
+            query.eq("company_id", companyId);
+        }
+        return deptMapper.selectOne(query.last("LIMIT 1"));
     }
 
-    private CtDept findDeptByName(String name) {
-        return deptMapper.selectOne(new QueryWrapper<CtDept>()
+    private CtDept findDeptByName(String name, Long companyId) {
+        QueryWrapper<CtDept> query = new QueryWrapper<CtDept>()
                 .eq("dept_name", name)
-                .eq("is_del", 0)
-                .last("LIMIT 1"));
+                .eq("is_del", 0);
+        if (companyId != null) {
+            query.eq("company_id", companyId);
+        }
+        return deptMapper.selectOne(query.last("LIMIT 1"));
     }
 }

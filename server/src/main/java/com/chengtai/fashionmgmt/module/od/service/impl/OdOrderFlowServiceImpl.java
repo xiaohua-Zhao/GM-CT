@@ -173,6 +173,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         }
         for (OdOrderItem item : selected) {
             SmSample sample = new SmSample();
+            sample.setCompanyId(order.getCompanyId());
             sample.setDeptId(order.getDeptId());
             sample.setSampleNo(codeGeneratorService.generate("SAMPLE").getPreviewCode());
             sample.setOrderId(orderId);
@@ -295,7 +296,7 @@ public class OdOrderFlowServiceImpl implements OdOrderFlowService {
         if (existing == null) {
             // 新建时订单号一律后台生成、忽略客户端传入值；状态/评审/可做标记全部复位，
             // 保证再脏的请求也进不了生产流程。
-            order.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.currentWriteCompanyId());
+            order.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
             order.setOrderNo(codeGeneratorService.generate("ORDER").getPreviewCode());
             order.setStatus(BizEnums.OrderStatus.INITIAL.getCode());
             order.setReviewResult(0);

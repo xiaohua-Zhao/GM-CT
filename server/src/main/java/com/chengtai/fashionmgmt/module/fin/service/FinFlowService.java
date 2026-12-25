@@ -875,6 +875,18 @@ public class FinFlowService extends AbstractBaseService<FinFlowMapper, FinFlow> 
             }
         }
         flow.setRemark(truncate(remark, 200));
+        if (firstTarget != null) {
+            Long targetCompanyId = firstTarget.getCompanyId();
+            if (targetCompanyId == null || targetCompanyId <= 0) {
+                throw new BusinessValidationException("被核销的单据未归属公司，无法登记收付款");
+            }
+            for (QuickAllocation plan : allocationPlans) {
+                if (!Objects.equals(targetCompanyId, plan.target().getCompanyId())) {
+                    throw new BusinessValidationException("所选核销单据必须属于同一公司，请切换公司后分别处理");
+                }
+            }
+            flow.setCompanyId(targetCompanyId);
+        }
         if (flow.getCompanyId() == null || flow.getCompanyId() <= 0) {
             flow.setCompanyId(com.chengtai.fashionmgmt.module.auth.context.CompanyContext.requireWriteCompanyId());
         }

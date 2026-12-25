@@ -345,6 +345,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
     private FinFlow buildPaymentFlow(FinReimburse r, String bizDate, int payMethod, Long accountId,
                                      String remark, CurrentUser ctx) {
         FinFlow flow = new FinFlow();
+        flow.setCompanyId(r.getCompanyId());
         flow.setDeptId(r.getDeptId());
         flow.setFlowNo(codeGeneratorService.generate("FIN_FLOW").getPreviewCode());
         flow.setBusinessKey("REIMBURSE:PAY:" + r.getId());

@@ -128,7 +128,7 @@ public class CtDeptServiceImpl extends AbstractBaseService<CtDeptMapper, CtDept>
             entity.setCompanyId(existing.getId());
             entity.setDeptLevel((group.getDeptLevel() == null ? 1 : group.getDeptLevel()) + 1);
             entity.setDeptPath(joinPath(group.getDeptPath(), code));
-            return updateById(entity);
+            return updateWithSubtree(entity, existing);
         }
         Long parentId = entity.getParentId() == null ? existing.getParentId() : entity.getParentId();
         CtDept parent = requireParent(parentId);
@@ -138,11 +138,61 @@ public class CtDeptServiceImpl extends AbstractBaseService<CtDeptMapper, CtDept>
         if (Objects.equals(parent.getId(), existing.getId())) {
             throw new BusinessValidationException("上级部门不能是自己");
         }
+        // 防止把部门挂到自己的子孙节点形成环
+        if (StringUtils.hasText(existing.getDeptPath()) && !"/".equals(existing.getDeptPath())
+                && StringUtils.hasText(parent.getDeptPath())) {
+            String parentPath = parent.getDeptPath();
+            if (Objects.equals(parentPath, existing.getDeptPath())
+                    || parentPath.startsWith(existing.getDeptPath() + "/")) {
+                throw new BusinessValidationException("上级部门不能是自己的下级部门");
+            }
+        }
         entity.setParentId(parent.getId());
         entity.setCompanyId(resolveParentCompany(parent));
         entity.setDeptLevel((parent.getDeptLevel() == null ? 1 : parent.getDeptLevel()) + 1);
         entity.setDeptPath(joinPath(parent.getDeptPath(), code));
-        return updateById(entity);
+        return updateWithSubtree(entity, existing);
+    }
+
+    /**
+     * 保存部门并级联同步子孙部门：部门编码/上级变化会改变 dept_path，
+     * 跨公司移动会改变整棵子树的 company_id 与层级，必须一并更新，否则子部门仍挂旧公司导致数据归属错乱。
+     */
+    private boolean updateWithSubtree(CtDept entity, CtDept existing) {
+        String oldPath = existing.getDeptPath();
+        Integer oldLevel = existing.getDeptLevel();
+        Long oldCompany = existing.getCompanyId();
+        boolean ok = updateById(entity);
+        if (!ok) return false;
+        String newPath = entity.getDeptPath();
+        Long newCompany = entity.getCompanyId();
+        Integer newLevel = entity.getDeptLevel();
+        boolean pathChanged = StringUtils.hasText(oldPath) && !"/".equals(oldPath)
+                && StringUtils.hasText(newPath) && !Objects.equals(oldPath, newPath);
+        boolean companyChanged = newCompany != null && !Objects.equals(oldCompany, newCompany);
+        if (!pathChanged && !companyChanged) return true;
+        QueryWrapper<CtDept> query = new QueryWrapper<CtDept>().eq("is_del", 0);
+        if (pathChanged) {
+            query.likeRight("dept_path", oldPath + "/");
+        } else {
+            query.eq("company_id", oldCompany);
+        }
+        java.util.List<CtDept> descendants = getBaseMapper().selectList(query);
+        int levelDelta = (newLevel == null ? 0 : newLevel) - (oldLevel == null ? 0 : oldLevel);
+        for (CtDept child : descendants) {
+            if (Objects.equals(child.getId(), existing.getId())) continue;
+            CtDept update = new CtDept();
+            update.setId(child.getId());
+            if (pathChanged && StringUtils.hasText(child.getDeptPath())) {
+                update.setDeptPath(newPath + child.getDeptPath().substring(oldPath.length()));
+            }
+            if (newCompany != null) update.setCompanyId(newCompany);
+            if (child.getDeptLevel() != null && levelDelta != 0) {
+                update.setDeptLevel(child.getDeptLevel() + levelDelta);
+            }
+            getBaseMapper().updateById(update);
+        }
+        return true;
     }
 
     private CtDept findGroup() {

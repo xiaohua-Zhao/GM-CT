@@ -52,6 +52,7 @@ public class AuthorizationService {
     private final CtDeptRoleMapper deptRoleMapper;
     private final CtPermissionMapper permissionMapper;
     private final CtPageMapper pageMapper;
+    private final CompanyChildScope companyChildScope;
 
     /** 读取员工直接角色和沿部门树继承的角色，按角色ID去重。 */
     public List<CtRole> effectiveRoles(Long staffId) {
@@ -290,6 +291,13 @@ public class AuthorizationService {
                 Long entityCompanyId = owned.getCompanyId();
                 if (entityCompanyId == null || !entityCompanyId.equals(filterCompanyId)) return false;
             }
+        }
+        // 无 company_id 的子表：按外键对应父单的公司归属校验
+        if (companyChildScope.def(entity.getClass()) != null) {
+            Long filterCompanyId = CompanyContext.get() != null
+                    ? CompanyContext.filterCompanyId()
+                    : (scope.crossCompany() ? null : (scope.homeCompanyId() == null ? 0L : scope.homeCompanyId()));
+            if (!companyChildScope.parentInCompany(entity, filterCompanyId)) return false;
         }
         if (scope.all()) return true;
         Long deptId = readLongProperty(entity, "getDeptId");

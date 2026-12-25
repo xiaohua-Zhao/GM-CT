@@ -171,6 +171,7 @@ public class StFlowService extends AbstractBaseService<StFlowMapper, StFlow> {
                     row.getWarehouseId(), row.getItemType(), row.getItemId(), row.getColor());
             if (stock == null) {
                 StStock created = new StStock();
+                created.setCompanyId(row.getCompanyId());
                 created.setDeptId(row.getDeptId());
                 created.setWarehouseId(row.getWarehouseId());
                 created.setItemType(row.getItemType());

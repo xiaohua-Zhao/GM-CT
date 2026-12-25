@@ -135,6 +135,7 @@ public class PuReceiptService extends AbstractBaseService<PuReceiptMapper, PuRec
         }
 
         PuReceipt receipt = new PuReceipt();
+        receipt.setCompanyId(po.getCompanyId());
         receipt.setDeptId(po.getDeptId());
         receipt.setReceiptNo(codeGeneratorService.generate("PU_RECEIPT").getPreviewCode());
         receipt.setPoId(po.getId());
@@ -329,6 +330,7 @@ public class PuReceiptService extends AbstractBaseService<PuReceiptMapper, PuRec
             if (value(item.getQtyPass()).signum() <= 0) continue;
             SysMaterial material = materialMapper.selectById(item.getMaterialId());
             StFlow flow = new StFlow();
+            flow.setCompanyId(receipt.getCompanyId());
             flow.setDeptId(receipt.getDeptId());
             flow.setFlowNo(stockFlowNo);
             flow.setSeqNo(seq++);

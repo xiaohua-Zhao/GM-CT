@@ -61,6 +61,9 @@ public class FinPlanFlowRelationServiceImpl implements FinPlanFlowRelationServic
         FinPlan plan = requirePlan(planId);
         Integer flowType = claimFlowType(plan.getDirection());
         List<FinFlow> result = mapper.listEligibleFlows(flowType, trim(keyword));
+        Long planCompanyId = plan.getCompanyId();
+        result = result.stream().filter(f -> planCompanyId != null && planCompanyId > 0
+                && Objects.equals(f.getCompanyId(), planCompanyId)).toList();
         log.info("[FIN_PLAN_FLOW][OPTIONS_FOR_PLAN][OUT] planId={} flowType={} count={}", planId, flowType, result.size());
         return result;
     }
@@ -71,6 +74,9 @@ public class FinPlanFlowRelationServiceImpl implements FinPlanFlowRelationServic
         FinFlow flow = requireClaimFlow(flowId);
         Integer direction = Objects.equals(flow.getFlowType(), 1) ? 1 : 2;
         List<FinPlan> result = mapper.listEligiblePlans(direction, trim(keyword));
+        Long flowCompanyId = flow.getCompanyId();
+        result = result.stream().filter(p -> flowCompanyId != null && flowCompanyId > 0
+                && Objects.equals(p.getCompanyId(), flowCompanyId)).toList();
         log.info("[FIN_PLAN_FLOW][OPTIONS_FOR_FLOW][OUT] flowId={} direction={} count={}", flowId, direction, result.size());
         return result;
     }
@@ -143,6 +149,10 @@ public class FinPlanFlowRelationServiceImpl implements FinPlanFlowRelationServic
     private void validatePair(FinPlan plan, FinFlow flow, Integer expectedFlowType) {
         if (plan == null) throw new BusinessValidationException("收付款计划不存在");
         if (flow == null) throw new BusinessValidationException("应收/应付流水不存在");
+        if (plan.getCompanyId() == null || plan.getCompanyId() <= 0
+                || !Objects.equals(plan.getCompanyId(), flow.getCompanyId())) {
+            throw new BusinessValidationException("收付款计划与应收/应付必须属于同一公司");
+        }
         if (!Objects.equals(flow.getFlowType(), expectedFlowType)) {
             throw new BusinessValidationException("计划的收付方向与所选流水类型不一致");
         }

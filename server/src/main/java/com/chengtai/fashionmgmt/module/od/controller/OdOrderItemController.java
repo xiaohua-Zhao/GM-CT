@@ -4,7 +4,9 @@ import com.chengtai.fashionmgmt.common.BaseCrudController;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.Result;
 import com.chengtai.fashionmgmt.common.BaseService;
+import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrderItem;
+import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
 import com.chengtai.fashionmgmt.module.od.service.OdOrderItemService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class OdOrderItemController extends BaseCrudController<OdOrderItem> {
     private final OdOrderItemService service;
+    private final OdOrderMapper orderMapper;
     private final BusinessLogJson logJson;
 
     /**
@@ -48,6 +51,9 @@ public class OdOrderItemController extends BaseCrudController<OdOrderItem> {
     /** 按订单查询明细，并记录订单ID和返回结果。 */
     @GetMapping("/by-order/{orderId}")
     public Result<java.util.List<OdOrderItem>> byOrder(@PathVariable Long orderId) {
+        if (orderMapper.selectById(orderId) == null) {
+            throw new BusinessValidationException("订单不存在或无权访问");
+        }
         log.info("[CONTROLLER][订单明细][BY_ORDER][IN] class={} method={} orderId={}", getClass().getSimpleName(), "byOrder", orderId);
         java.util.List<OdOrderItem> result = service.listByOrderId(orderId);
         log.info("[CONTROLLER][订单明细][BY_ORDER][OUT] class={} method={} orderId={} count={} result={}", getClass().getSimpleName(), "byOrder", orderId, result.size(), logJson.toJson(result));

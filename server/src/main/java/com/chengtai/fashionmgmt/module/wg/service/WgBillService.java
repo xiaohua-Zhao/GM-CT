@@ -5,6 +5,7 @@ import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
+import com.chengtai.fashionmgmt.module.auth.context.CompanyContext;
 import com.chengtai.fashionmgmt.module.sys.service.CodeGeneratorService;
 import com.chengtai.fashionmgmt.module.wg.entity.WgBill;
 import com.chengtai.fashionmgmt.module.wg.entity.WgPaymentBatch;
@@ -24,9 +25,12 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 /** 工资单业务服务。 */
 @Slf4j
@@ -58,15 +62,16 @@ public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
             throw new BusinessValidationException("工资月份格式应为 yyyy-MM");
         }
         // 用途：按月份汇总已审核(status=2)的计件报工，按员工归集数量与金额，作为工资单生成来源
+        Long companyId = CompanyContext.requireWriteCompanyId();
         String sql = "SELECT staff_id, MAX(dept_id) AS dept_id, SUM(qty) AS qty_total, SUM(amount) AS amount_piece"
                 + " /* 数据源：计件报工明细表 */ FROM ct_gm.t_pr_report"
                 + " /* 只统计未删除且已审核的报工，月份取 work_date 前 7 位(yyyy-MM) */"
-                + " WHERE is_del = 0 AND status = 2 AND LEFT(work_date, 7) = ?"
+                + " WHERE is_del = 0 AND status = 2 AND company_id = ? AND LEFT(work_date, 7) = ?"
                 + (deptId == null ? "" : " /* 指定部门时再按部门过滤 */ AND dept_id = ?")
                 + " /* 按员工汇总，一名员工一行 */ GROUP BY staff_id";
         List<Map<String, Object>> rows = deptId == null
-                ? jdbcTemplate.queryForList(sql, period)
-                : jdbcTemplate.queryForList(sql, period, deptId);
+                ? jdbcTemplate.queryForList(sql, companyId, period)
+                : jdbcTemplate.queryForList(sql, companyId, period, deptId);
         int affected = 0;
         for (Map<String, Object> row : rows) {
             Long staffId = toLong(row.get("staff_id"));
@@ -82,6 +87,7 @@ public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
             }
             if (bill == null) {
                 bill = new WgBill();
+                bill.setCompanyId(companyId);
                 bill.setBillNo(codeGeneratorService.generate("WAGE_BILL").getPreviewCode());
                 bill.setPeriod(period);
                 bill.setBillType(1);
@@ -167,6 +173,7 @@ public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
             BigDecimal qty = toDecimal(row.get("qty_total"));
             BigDecimal piece = toDecimal(row.get("amount_piece")).setScale(2, RoundingMode.HALF_UP);
             WgBill bill = new WgBill();
+            bill.setCompanyId(order.getCompanyId());
             bill.setBillNo(codeGeneratorService.generate("WAGE_BILL").getPreviewCode());
             bill.setPeriod(cycle.getStart());
             bill.setPeriodEnd(cycle.getEnd());
@@ -219,11 +226,21 @@ public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
             throw new BusinessValidationException("请先勾选要提交财务的工资单");
         }
         List<WgBill> bills = billMapper.selectBatchIds(billIds);
-        if (bills.isEmpty()) {
-            throw new BusinessValidationException("勾选的工资单不存在或已删除");
+        Set<Long> requestedIds = new HashSet<>(billIds);
+        if (bills.isEmpty() || bills.size() != requestedIds.size()) {
+            throw new BusinessValidationException("勾选的工资单不存在或无权访问");
         }
+        Long batchCompanyId = null;
         BigDecimal total = BigDecimal.ZERO;
         for (WgBill bill : bills) {
+            if (bill.getCompanyId() == null || bill.getCompanyId() <= 0) {
+                throw new BusinessValidationException("工资单「" + bill.getBillNo() + "」未归属公司，无法提交财务");
+            }
+            if (batchCompanyId == null) {
+                batchCompanyId = bill.getCompanyId();
+            } else if (!Objects.equals(batchCompanyId, bill.getCompanyId())) {
+                throw new BusinessValidationException("所选工资单必须属于同一公司，请切换公司后分别提交");
+            }
             if (!BizEnums.WageBillStatus.DRAFT.matches(bill.getStatus())) {
                 throw new BusinessValidationException("工资单「" + bill.getBillNo() + "」不是草稿状态，不能重复提交");
             }
@@ -234,6 +251,7 @@ public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
         }
         String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
         WgPaymentBatch batch = new WgPaymentBatch();
+        batch.setCompanyId(batchCompanyId);
         batch.setBatchNo(codeGeneratorService.generate("WAGE_BATCH").getPreviewCode());
         batch.setPeriod(bills.get(0).getPeriod());
         batch.setDeptId(bills.get(0).getDeptId());
