@@ -6,13 +6,14 @@
         <p>{{ config.description }}</p>
       </div>
       <div class="panel-heading-actions">
-        <el-button
-          v-for="btn in config.toolbarActions || []"
-          :key="btn.key"
-          :type="btn.btn || 'primary'"
-          :plain="btn.plain === true"
-          @click="toolbarHandlers[btn.key] && toolbarHandlers[btn.key]()"
-        >{{ btn.text }}</el-button>
+        <template v-for="btn in config.toolbarActions || []" :key="btn.key">
+          <el-button
+            v-if="canToolbarAction(btn)"
+            :type="btn.btn || 'primary'"
+            :plain="btn.plain === true"
+            @click="toolbarHandlers[btn.key] && toolbarHandlers[btn.key]()"
+          >{{ btn.text }}</el-button>
+        </template>
         <el-button v-if="!config.hideAdd && canAction(PERMISSION_ACTION.ADD)" type="primary" @click="openCreate">
           <el-icon><Plus /></el-icon>
           {{ createButtonLabel }}
@@ -603,6 +604,8 @@ const router = useRouter()
 const route = useRoute()
 const currentResource = computed(() => permissionResource(route.path, route.query))
 const canAction = action => hasPermission(currentResource.value, action)
+// 顶部批量按钮同样按配置的动作权限控制，未配置 permission 的按钮保持默认展示。
+const canToolbarAction = btn => !btn.permission || canAction(btn.permission)
 // 仅系统管理员角色可以授权员工角色；前端隐藏无权限字段，后端仍会二次校验。
 const isAdminUser = () => {
   const roles = getStoredUser()?.roles || []

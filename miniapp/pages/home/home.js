@@ -30,8 +30,10 @@ Page({
   data: {
     user: null,
     roleText: '',
+    avatarText: '员',
     loading: false,
     visibleSections: [],
+    moduleCount: 0,
     hasModules: false
   },
 
@@ -47,7 +49,12 @@ Page({
 
   applyUser(user) {
     const roleNames = user?.roleNames || user?.roles || []
-    this.setData({ user, roleText: roleNames.join('、') || '员工' })
+    const staffName = user?.staffName || '员工'
+    this.setData({
+      user,
+      roleText: roleNames.join('、') || '员工',
+      avatarText: staffName.slice(0, 1)
+    })
     getApp().globalData.user = user
     this.applyModules()
   },
@@ -61,6 +68,7 @@ Page({
     })).filter(section => section.modules.length)
     this.setData({
       visibleSections,
+      moduleCount: visibleSections.reduce((sum, section) => sum + section.modules.length, 0),
       hasModules: visibleSections.length > 0
     })
   },

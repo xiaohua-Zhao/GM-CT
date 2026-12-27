@@ -52,7 +52,7 @@
     <view class="card">
       <view class="section-title">附件（{{attachments.length}}）</view>
       <view wx:if="{{attachments.length}}">
-        <view wx:for="{{attachments}}" wx:key="id" class="attach-row" data-index="{{index}}" bindtap="openAttachment">
+        <view wx:for="{{attachments}}" wx:key="id" class="attach-row" hover-class="chip-hover" data-index="{{index}}" bindtap="openAttachment">
           <view class="attach-name">{{item.fileName || '未命名附件'}}</view>
           <view class="attach-meta">{{item.category || '附件'}} · {{item.sizeText}} · 点击打开</view>
         </view>

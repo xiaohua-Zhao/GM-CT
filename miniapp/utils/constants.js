@@ -20,6 +20,23 @@ const ORDER_REVIEW_TEXT = {
   2: '不可做'
 }
 
+/** 订单状态对应的标签配色 */
+const ORDER_STATUS_CLASS = {
+  10: 'tag-muted',
+  15: 'tag-warn',
+  20: 'tag-done',
+  30: 'tag-pending',
+  40: 'tag-pending',
+  50: 'tag-pending',
+  60: 'tag-active',
+  70: 'tag-done',
+  80: 'tag-muted',
+  85: 'tag-warn',
+  90: 'tag-pending',
+  95: 'tag-active',
+  96: 'tag-rejected'
+}
+
 /** 报工流水状态（BizEnums.PieceReportStatus） */
 const PIECE_REPORT_STATUS_TEXT = {
   1: '待确认',
@@ -167,6 +184,7 @@ const APPROVAL_NODE_STATUS_CLASS = {
 module.exports = {
   ORDER_STATUS_TEXT,
   ORDER_REVIEW_TEXT,
+  ORDER_STATUS_CLASS,
   PIECE_REPORT_STATUS_TEXT,
   REPORT_ROLE_TEXT,
   PLAN_STATUS_TEXT,

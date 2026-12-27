@@ -43,6 +43,10 @@ http.interceptors.response.use(
       const redirect = window.location.pathname + window.location.search
       window.location.replace('/login?redirect=' + encodeURIComponent(redirect))
     }
+    // 403 可能是后台刚调整了权限：通知应用刷新一次权限，菜单/页签/按钮随后自动更新。
+    if (error.response?.status === 403) {
+      window.dispatchEvent(new Event('ct-permission-changed'))
+    }
     return Promise.reject(error)
   }
 )

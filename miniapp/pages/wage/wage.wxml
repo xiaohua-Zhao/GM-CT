@@ -2,11 +2,11 @@
 <template is="denied" wx:if="{{denied}}" data="{{message: deniedMessage}}" />
 <view wx:if="{{!denied}}" class="container wage-page">
   <view class="month-bar">
-    <view class="month-arrow" bindtap="prevMonth">‹</view>
+    <view class="month-arrow" hover-class="chip-hover" bindtap="prevMonth">‹</view>
     <picker mode="date" fields="month" value="{{month}}" end="{{maxMonth}}" bindchange="onMonthChange">
       <view class="month-label">{{month}} 计件工资 ▾</view>
     </picker>
-    <view class="month-arrow {{canNext ? '' : 'month-arrow-disabled'}}" bindtap="nextMonth">›</view>
+    <view class="month-arrow {{canNext ? '' : 'month-arrow-disabled'}}" hover-class="{{canNext ? 'chip-hover' : ''}}" bindtap="nextMonth">›</view>
   </view>
 
   <view class="card hero-card">
@@ -48,6 +48,7 @@
     </view>
   </view>
   <view wx:else class="empty">
+    <view class="empty-icon">💰</view>
     <view>本月暂无计件工资记录</view>
     <view class="empty-sub" bindtap="goReport">去报工 ›</view>
   </view>

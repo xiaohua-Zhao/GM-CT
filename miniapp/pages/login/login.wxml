@@ -5,13 +5,14 @@
     <view class="brand-subtitle">移动端工作台</view>
   </view>
   <view class="card login-card">
-    <button class="primary-button login-button" loading="{{wxLoading}}" bindtap="handleWechatLogin">微信登录</button>
-    <view class="hint">微信登录需后端完成 OpenID 绑定接口后启用</view>
-    <view class="divider"><text>过渡账号登录</text></view>
-    <input class="login-input" value="{{loginName}}" placeholder="登录名，例如 chenzhiyuan" bindinput="onLoginNameInput" />
-    <input class="login-input" value="{{password}}" password placeholder="登录密码" bindinput="onPasswordInput" />
-    <button class="ghost-button login-button" loading="{{accountLoading}}" bindtap="handleAccountLogin">账号密码登录</button>
+    <view class="login-section-title">账号登录</view>
+    <input class="login-input" value="{{loginName}}" placeholder="请输入登录名" placeholder-class="login-placeholder" bindinput="onLoginNameInput" />
+    <input class="login-input" value="{{password}}" password placeholder="请输入登录密码" placeholder-class="login-placeholder" bindinput="onPasswordInput" />
     <view wx:if="{{errorMessage}}" class="error-message">{{errorMessage}}</view>
+    <button class="primary-button login-button" loading="{{accountLoading}}" bindtap="handleAccountLogin">登录</button>
+    <view class="divider"><text>其他登录方式</text></view>
+    <button class="ghost-button login-button" loading="{{wxLoading}}" bindtap="handleWechatLogin">微信登录</button>
+    <view class="hint">微信登录需先由管理员完成账号绑定</view>
   </view>
-  <view class="login-footer">正式上线后，员工需先完成微信与员工账号绑定</view>
+  <view class="login-footer">成泰服装 · 内部管理系统</view>
 </view>

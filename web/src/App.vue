@@ -78,13 +78,14 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Collection, Connection, CreditCard, Document, Goods, House, OfficeBuilding, SetUp, Tickets, UserFilled } from '@element-plus/icons-vue'
 import logoIcon from './assets/chengtai-logo-icon.png'
-import { changePassword, getCurrentUser, logout as logoutApi } from './api/auth'
-import { clearAuth, getStoredUser, updateAuthUser } from './utils/auth'
+import { changePassword, logout as logoutApi } from './api/auth'
+import { clearAuth, getStoredUser } from './utils/auth'
+import { syncCurrentUserPermissions } from './utils/authSync'
 import { buildCompanyTopbarOptions, getSelectedCompanyId, isCrossCompanyUser, setSelectedCompanyId } from './utils/company'
 import { canAccessMenuPath } from './utils/permissions'
 import { loadOptions } from './utils/options'
@@ -110,19 +111,26 @@ function handleCompanyChange(value) {
 const isPublicPage = computed(() => route.meta.public === true)
 const activeTabKey = computed(() => route.path)
 const activeViewKey = computed(() => route.path)
+// 重新拉取当前用户和权限：权限变更后菜单、页签、按钮会立即重新计算，不用重新登录。
+async function refreshCurrentUser() {
+  if (isPublicPage.value) return
+  const user = await syncCurrentUserPermissions()
+  if (user) currentUser.value = user
+}
+function handlePermissionRefresh() {
+  refreshCurrentUser()
+}
 // 已登录时（含刷新页面）加载一次枚举与字典选项。
 onMounted(async () => {
   if (isPublicPage.value) return
-  try {
-    const response = await getCurrentUser()
-    if (response.data?.code === 0) {
-      updateAuthUser(response.data.data)
-      currentUser.value = response.data.data
-    }
-  } catch {
-    // JWT 过期时由 http 拦截器统一跳转登录页。
-  }
+  await refreshCurrentUser()
   await loadOptions()
+  window.addEventListener('focus', handlePermissionRefresh)
+  window.addEventListener('ct-permission-changed', handlePermissionRefresh)
+})
+onUnmounted(() => {
+  window.removeEventListener('focus', handlePermissionRefresh)
+  window.removeEventListener('ct-permission-changed', handlePermissionRefresh)
 })
 const userDisplay = computed(() => {
   const user = currentUser.value
@@ -166,7 +174,7 @@ const allMenuGroups = [
     items: [
       { label: '财务管理', path: '/finance', icon: Tickets },
       { label: '公共账户', path: '/public-accounts', icon: CreditCard },
-      { label: '报账管理', path: '/finance-reimbursements', icon: Tickets },
+      { label: '报账单管理', path: '/finance-reimbursements', icon: Tickets },
       { label: '计件工资', path: '/wage', icon: Tickets },
       { label: '仓库管理', path: '/warehouse', icon: Goods },
       { label: '设备管理', path: '/equipment', icon: SetUp }

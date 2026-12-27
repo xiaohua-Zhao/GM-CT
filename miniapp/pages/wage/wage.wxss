@@ -26,10 +26,5 @@
 .detail-remark{margin-top:6rpx;font-size:21rpx;color:#98a2b3;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .detail-right{display:flex;flex-direction:column;align-items:flex-end;gap:8rpx}
 .detail-amount{font-size:27rpx;font-weight:700;color:#1f3a5f}
-.status-tag{padding:4rpx 12rpx;border-radius:999rpx;font-size:20rpx;white-space:nowrap}
-.tag-pending{background:#fff4e5;color:#d98600}
-.tag-done{background:#e8f4ff;color:#2b6cb0}
-.tag-rejected{background:#fdecec;color:#d64545}
 .empty-sub{margin-top:10rpx;font-size:23rpx;color:#2b6cb0}
-.loading-tip{padding:24rpx;text-align:center;color:#98a2b3;font-size:22rpx}
 .foot-tip{margin-top:24rpx;padding:22rpx;border-radius:14rpx;background:#eef4fb;color:#52657c;font-size:21rpx;line-height:1.7}

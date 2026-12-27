@@ -1,5 +1,5 @@
 .reimburse-page {
-  padding-bottom: 40rpx;
+  padding-bottom: calc(40rpx + env(safe-area-inset-bottom));
 }
 
 .reimburse-page .amount-strong {

@@ -138,7 +138,10 @@ public final class ApiPermissionRules {
         add(rules, "/api/ms/**", "/misc?tab=misc-orders");
         add(rules, "/api/oc/**", "/outsourcing");
         // 财务
-        add(rules, "/api/fin/reimbursements/**", "/finance?tab=finance-reimbursements");
+        // 报账单管理：左侧独立菜单「报账单管理」与财务工作区「报账管理」是两个可独立授权的页面，接口任一个有权限即可访问。
+        rules.add(ApiRule.anyMethod("/api/fin/reimbursements/**",
+                new ApiPermissionSpec.StaticAccess("/finance?tab=finance-reimbursements",
+                        List.of("/finance-reimbursements"))));
         add(rules, "/api/fin/receivables/**", "/finance?tab=finance-receivables");
         add(rules, "/api/fin/payables/**", "/finance?tab=finance-payables");
         add(rules, "/api/fin/settles/**", "/finance?tab=finance-settles");

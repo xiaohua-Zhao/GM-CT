@@ -1,7 +1,7 @@
 const { request } = require('../../utils/request')
 const { getToken } = require('../../utils/auth')
 const { RESOURCE, guardPage, goHome } = require('../../utils/permissions')
-const { ORDER_STATUS_TEXT, ORDER_REVIEW_TEXT } = require('../../utils/constants')
+const { ORDER_STATUS_TEXT, ORDER_REVIEW_TEXT, ORDER_STATUS_CLASS } = require('../../utils/constants')
 
 Page({
   data: {
@@ -43,6 +43,7 @@ Page({
       const records = (page.records || []).map(item => ({
         ...item,
         statusText: ORDER_STATUS_TEXT[item.status] || '未知',
+        statusClass: ORDER_STATUS_CLASS[item.status] || 'tag-muted',
         reviewText: ORDER_REVIEW_TEXT[item.reviewResult] || '未评审',
         deliveryText: item.deliveryDatePlan || '未设置',
         amountText: Number(item.amountTotal || 0).toFixed(2)

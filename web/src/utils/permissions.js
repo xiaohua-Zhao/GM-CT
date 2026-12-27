@@ -37,7 +37,7 @@ export function permissionResource(path, query = {}) {
   if (path.startsWith('/quality')) return '/quality'
   if (path.startsWith('/shipping')) return '/shipping'
   if (path === '/basic/commons') return '/basic?tab=commons'
-  if (path === '/finance-reimbursements') return '/finance?tab=finance-reimbursements'
+  if (path === '/finance-reimbursements') return '/finance-reimbursements'
   if (path.startsWith('/styles/')) return '/basic?tab=styles'
   if (path === '/production/qr-codes') return '/production/qr-codes'
   if (path === '/production/tasks') return '/production/tasks'
@@ -58,7 +58,19 @@ export function permissionResource(path, query = {}) {
 export function canAccessRoute(path, query = {}, action = PERMISSION_ACTION.VIEW) {
   const resource = permissionResource(path, query)
   if (resource === '/') return true
-  return hasPermission(resource, action)
+  if (hasPermission(resource, action)) return true
+  // 工作区入口未指定页签时，只要拥有任一页签的查看权限即可进入，由路由自动补齐第一个可访问页签。
+  if (action === PERMISSION_ACTION.VIEW && !query.tab && WORKSPACE_TABS[path]) {
+    return !!defaultWorkspaceTab(path)
+  }
+  return false
+}
+
+// 工作区入口默认页签：进入不带 tab 的地址时，自动选第一个有查看权限的页签。
+export function defaultWorkspaceTab(path) {
+  const tabs = WORKSPACE_TABS[path]
+  if (!tabs) return ''
+  return tabs.find(tab => hasPermission(`${path}?tab=${tab}`, PERMISSION_ACTION.VIEW)) || ''
 }
 
 // 工作区菜单只要拥有任意一个页签权限即可显示。

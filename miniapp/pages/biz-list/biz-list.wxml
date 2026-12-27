@@ -10,13 +10,13 @@
   </view>
 
   <scroll-view wx:if="{{chips.length}}" class="chip-scroll" scroll-x enhanced show-scrollbar="{{false}}">
-    <view wx:for="{{chips}}" wx:key="label" class="chip {{item.active ? 'chip-active' : ''}}" data-value="{{item.value}}" bindtap="onChipTap">{{item.label}}</view>
+    <view wx:for="{{chips}}" wx:key="label" class="chip {{item.active ? 'chip-active' : ''}}" hover-class="chip-hover" data-value="{{item.value}}" bindtap="onChipTap">{{item.label}}</view>
   </scroll-view>
 
   <view class="result-meta">共 {{total}} 条{{moduleName}}</view>
 
   <view wx:if="{{records.length}}">
-    <view wx:for="{{records}}" wx:key="id" class="card item-card" data-index="{{index}}" bindtap="openDetail">
+    <view wx:for="{{records}}" wx:key="id" class="card item-card" hover-class="card-hover" data-index="{{index}}" bindtap="openDetail">
       <view class="item-head">
         <view class="item-head-main">
           <view class="item-title">{{item.title}}</view>
@@ -36,8 +36,12 @@
       </view>
     </view>
   </view>
-  <view wx:else class="empty">暂无{{moduleName}}数据</view>
+  <view wx:else class="empty">
+    <view class="empty-icon">📄</view>
+    <view>{{keyword ? '没有找到相关' + moduleName : '暂无' + moduleName + '数据'}}</view>
+    <view class="empty-sub">可尝试调整关键词或重置筛选条件</view>
+  </view>
 
   <view wx:if="{{loading}}" class="loading-tip">加载中...</view>
-  <view wx:if="{{!hasMore && records.length}}" class="loading-tip">已经到底了</view>
+  <view wx:if="{{!hasMore && records.length}}" class="loading-tip loading-tip-end">已经到底了</view>
 </view>

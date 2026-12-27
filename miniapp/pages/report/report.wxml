@@ -37,7 +37,7 @@
     <view class="card">
       <view class="section-label">选择工序</view>
       <view wx:if="{{plan}}" class="process-list">
-        <view wx:for="{{plan.processes}}" wx:key="planProcessId" class="process-chip {{item.disabled ? 'process-chip-disabled' : ''}} {{processIndex === index ? 'process-chip-active' : ''}}" data-index="{{index}}" bindtap="selectProcess">
+        <view wx:for="{{plan.processes}}" wx:key="planProcessId" class="process-chip {{item.disabled ? 'process-chip-disabled' : ''}} {{processIndex === index ? 'process-chip-active' : ''}}" hover-class="{{item.disabled ? '' : 'chip-hover'}}" data-index="{{index}}" bindtap="selectProcess">
           <view class="process-name">{{item.processName}}</view>
           <view class="process-remain">可报 {{item.remainText}}</view>
         </view>
@@ -86,6 +86,7 @@
   </block>
 
   <view wx:elif="{{ready}}" class="empty">
+    <view class="empty-icon">🗓️</view>
     <view>本组暂无「已下达 / 生产中」的生产计划</view>
     <view class="empty-sub">请联系组长确认计划是否已下发</view>
   </view>

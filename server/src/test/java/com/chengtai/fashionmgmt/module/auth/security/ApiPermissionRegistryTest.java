@@ -122,6 +122,17 @@ class ApiPermissionRegistryTest {
         assertEquals("edit", resolve("POST", "/api/wg/bills/generate").action());
         assertEquals("edit", resolve("PUT", "/api/wg/bills/1").action());
         assertEquals("delete", resolve("DELETE", "/api/wg/bills/1").action());
+        assertEquals("approve", resolve("POST", "/api/st/flows/batch-confirm").action());
+        assertEquals("approve", resolve("POST", "/api/st/flows/IO202612270001/confirm").action());
+        assertEquals("/warehouse?tab=stock-flows", resolve("GET", "/api/st/flows/page").resource());
+    }
+
+    @Test
+    void financeReimbursementAllowsStandaloneAndWorkspacePages() {
+        RequiredPermission permission = resolve("GET", "/api/fin/reimbursements/page");
+        assertEquals("/finance?tab=finance-reimbursements", permission.resource());
+        assertTrue(permission.candidateResources().contains("/finance-reimbursements"));
+        assertTrue(permission.candidateResources().contains("/finance?tab=finance-reimbursements"));
     }
 
     @Test

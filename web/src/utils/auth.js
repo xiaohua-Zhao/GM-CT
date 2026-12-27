@@ -1,6 +1,14 @@
+import { ref } from 'vue'
+
 const TOKEN_KEY = 'ct_access_token'
 const USER_KEY = 'ct_login_user'
 const PERMISSIONS_KEY = 'ct_permissions'
+// 权限变更版本：保存/刷新/清空登录信息后自增，让依赖 hasPermission 的菜单、页签和按钮立即重新计算。
+export const authVersion = ref(0)
+
+function bumpAuthVersion() {
+  authVersion.value += 1
+}
 
 // 保存登录令牌和用户信息，并按“记住登录”选择存储位置。
 export function saveAuth(loginData, remember = true) {
@@ -9,6 +17,7 @@ export function saveAuth(loginData, remember = true) {
   storage.setItem(TOKEN_KEY, loginData.accessToken)
   storage.setItem(USER_KEY, JSON.stringify(loginData.user || {}))
   storage.setItem(PERMISSIONS_KEY, JSON.stringify(loginData.permissions || loginData.user?.permissions || []))
+  bumpAuthVersion()
 }
 
 // 读取当前浏览器中保存的 JWT 令牌。
@@ -41,6 +50,8 @@ export function getPermissions() {
 
 // 判断是否拥有指定页面动作权限；管理员使用 *:* 通配。
 export function hasPermission(resource, action = PERMISSION_ACTION.VIEW) {
+  // 读取版本号建立响应式依赖：权限刷新后菜单、页签、按钮无需刷新页面即可重算。
+  void authVersion.value
   const list = getPermissions()
   if (list.includes(`${PERMISSION_ACTION.ALL}:${PERMISSION_ACTION.ALL}`)) return true
   const normalized = resource.startsWith('/') ? resource : '/' + resource
@@ -55,6 +66,7 @@ export function updateAuthUser(user) {
   if (!storage.getItem(TOKEN_KEY)) return
   storage.setItem(USER_KEY, JSON.stringify(user || {}))
   storage.setItem(PERMISSIONS_KEY, JSON.stringify(user?.permissions || []))
+  bumpAuthVersion()
 }
 
 // 清理登录令牌和用户缓存，退出当前会话；同时清空顶栏选中的公司，避免下个账号沿用。
@@ -65,6 +77,7 @@ export function clearAuth() {
     storage.removeItem(PERMISSIONS_KEY)
   }
   window.sessionStorage.removeItem('ct_current_company')
+  bumpAuthVersion()
 }
 
 // 判断当前浏览器是否已保存有效登录状态。

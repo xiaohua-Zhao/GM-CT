@@ -5,7 +5,7 @@
 <view wx:if="{{!denied}}" class="container history-page">
   <view class="filter-card">
     <view class="preset-row">
-      <view wx:for="{{presets}}" wx:key="key" class="preset-chip {{preset === item.key ? 'preset-active' : ''}}" data-key="{{item.key}}" bindtap="choosePreset">{{item.label}}</view>
+      <view wx:for="{{presets}}" wx:key="key" class="preset-chip {{preset === item.key ? 'preset-active' : ''}}" hover-class="chip-hover" data-key="{{item.key}}" bindtap="choosePreset">{{item.label}}</view>
     </view>
     <view class="range-row">
       <picker mode="date" value="{{dateFrom}}" end="{{maxDate}}" bindchange="onFromChange">
@@ -52,10 +52,11 @@
     </view>
   </view>
   <view wx:else class="empty">
+    <view class="empty-icon">🧾</view>
     <view>该时间段暂无报工记录</view>
     <view class="empty-sub" bindtap="goReport">去报工 ›</view>
   </view>
 
   <view wx:if="{{loading}}" class="loading-tip">加载中...</view>
-  <view wx:if="{{!hasMore && records.length}}" class="loading-tip">已经到底了</view>
+  <view wx:if="{{!hasMore && records.length}}" class="loading-tip loading-tip-end">已经到底了</view>
 </view>

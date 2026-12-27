@@ -1506,9 +1506,10 @@ export const operationsConfigs = [
     "codeBizType": "STOCK_FLOW",
     "description": "维护材料与成品出入库、批次和来源信息",
     "selectable": true,
+    "rowActionPermission": "approve",
     "toolbarActions": [
-      { "key": "batchConfirmStockFlows", "text": "批量确认出入库", "btn": "success", "plain": true },
-      { "key": "batchDeleteStockFlows", "text": "批量删除", "btn": "danger", "plain": true }
+      { "key": "batchConfirmStockFlows", "text": "批量确认出入库", "btn": "success", "plain": true, "permission": "approve" },
+      { "key": "batchDeleteStockFlows", "text": "批量删除", "btn": "danger", "plain": true, "permission": "delete" }
     ],
     "columns": [
       {

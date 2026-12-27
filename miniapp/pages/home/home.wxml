@@ -1,33 +1,45 @@
-<view class="container">
+<view class="container home-page">
   <view class="welcome-card">
-    <view class="welcome-copy">
-      <view class="welcome-title">你好，{{user.staffName || '员工'}}</view>
-      <view class="welcome-subtitle">{{user.deptName || '成泰服装'}} · {{roleText}}</view>
-      <view class="welcome-code">工号 {{user.staffCode || '—'}}</view>
-    </view>
     <view class="welcome-badge">移动工作台</view>
+    <view class="welcome-main">
+      <view class="welcome-avatar">{{avatarText}}</view>
+      <view class="welcome-copy">
+        <view class="welcome-title">你好，{{user.staffName || '员工'}}</view>
+        <view class="welcome-subtitle">{{user.deptName || '成泰服装'}} · {{roleText}}</view>
+        <view class="welcome-meta">
+          <text class="welcome-chip">工号 {{user.staffCode || '—'}}</text>
+          <text class="welcome-chip">已开通 {{moduleCount}} 个模块</text>
+        </view>
+      </view>
+    </view>
   </view>
 
   <block wx:if="{{hasModules}}">
     <block wx:for="{{visibleSections}}" wx:key="key" wx:for-item="section">
-      <view class="section-title">{{section.name}}</view>
+      <view class="section-head">
+        <view class="section-title">{{section.name}}</view>
+        <view class="section-count">{{section.modules.length}} 个模块</view>
+      </view>
       <view class="module-grid">
-        <view wx:for="{{section.modules}}" wx:key="key" class="module-card" data-key="{{item.key}}" bindtap="openModule">
-          <view class="module-icon">{{item.icon}}</view>
+        <view wx:for="{{section.modules}}" wx:key="key" class="module-card" hover-class="module-card-hover" data-key="{{item.key}}" bindtap="openModule">
+          <view class="module-top">
+            <view class="module-icon">{{item.icon}}</view>
+            <view class="module-arrow">›</view>
+          </view>
           <view class="module-name">{{item.name}}</view>
           <view class="module-description">{{item.description}}</view>
-          <view class="module-state">进入</view>
         </view>
       </view>
     </block>
   </block>
   <view wx:else class="card empty">
+    <view class="empty-icon">🔒</view>
     <view>当前账号暂未开通业务模块权限</view>
-    <view class="empty-sub">请联系管理员在角色权限中开通对应页面</view>
+    <view class="empty-sub">请联系管理员在后台「角色权限」中开通对应页面</view>
   </view>
 
   <view class="tip-card">
-    <view class="tip-title">当前阶段</view>
-    <view class="tip-text">工作台覆盖生产计划、订单、采购、到货、样衣、质检、发货、委外、其他订单、仓库、财务及设备、计件报工、我的工资，均与 Web 后台共用同一套 /api 接口与权限。只展示当前角色已授权的模块，未授权模块不会显示，也无法通过链接进入。</view>
+    <view class="tip-title">使用提示</view>
+    <view class="tip-text">工作台只显示当前角色已授权的模块，未授权模块不会出现也无法通过路径进入；需要调整权限时，请联系管理员在后台「角色权限 → 小程序授权」中配置。</view>
   </view>
 </view>

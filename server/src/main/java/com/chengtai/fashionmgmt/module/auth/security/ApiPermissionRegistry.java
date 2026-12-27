@@ -52,7 +52,7 @@ public class ApiPermissionRegistry {
         // 角色授权批量保存沿用原逐条授权新增的权限口径，避免角色管理员因缺少权限页“修改”动作而无法保存
         if (uri.endsWith("/role-batch-save")) return Constants.PermissionAction.ADD;
         for (String suffix : APPROVE_SUFFIXES) {
-            if (uri.endsWith("/" + suffix)) return Constants.PermissionAction.APPROVE;
+            if (uri.endsWith("/" + suffix) || uri.endsWith("-" + suffix)) return Constants.PermissionAction.APPROVE;
         }
         if (HttpMethod.POST.matches(method)) {
             String[] segments = request.getRequestURI().split("/");

@@ -1,5 +1,5 @@
 .biz-detail-page {
-  padding-bottom: 48rpx;
+  padding-bottom: calc(48rpx + env(safe-area-inset-bottom));
 }
 
 .item-head-main {

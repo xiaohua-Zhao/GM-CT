@@ -10,13 +10,13 @@
   </view>
 
   <scroll-view class="chip-scroll" scroll-x>
-    <view wx:for="{{statusChips}}" wx:key="label" class="chip {{status === item.value ? 'chip-active' : ''}}" data-status="{{item.value}}" bindtap="selectStatus">{{item.label}}</view>
+    <view wx:for="{{statusChips}}" wx:key="label" class="chip {{status === item.value ? 'chip-active' : ''}}" hover-class="chip-hover" data-status="{{item.value}}" bindtap="selectStatus">{{item.label}}</view>
   </scroll-view>
 
   <view class="result-meta">共 {{total}} 张报账单</view>
 
   <view wx:if="{{records.length}}" class="list">
-    <view wx:for="{{records}}" wx:key="id" class="card item-card" data-id="{{item.id}}" bindtap="openDetail">
+    <view wx:for="{{records}}" wx:key="id" class="card item-card" hover-class="card-hover" data-id="{{item.id}}" bindtap="openDetail">
       <view class="item-head">
         <view>
           <view class="item-title">{{item.reimburseNo || '报账 #' + item.id}}</view>
@@ -36,7 +36,11 @@
       </view>
     </view>
   </view>
-  <view wx:else class="empty">暂无报账单</view>
+  <view wx:else class="empty">
+    <view class="empty-icon">🧾</view>
+    <view>{{keyword || status ? '没有符合条件的报账单' : '暂无报账单'}}</view>
+    <view class="empty-sub">{{keyword || status ? '换个关键词或切换状态试试' : '提交报账后会显示在这里'}}</view>
+  </view>
   <view wx:if="{{loading}}" class="loading-tip">加载中...</view>
-  <view wx:if="{{!hasMore && records.length}}" class="loading-tip">已经到底了</view>
+  <view wx:if="{{!hasMore && records.length}}" class="loading-tip loading-tip-end">已经到底了</view>
 </view>

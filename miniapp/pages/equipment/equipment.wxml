@@ -4,8 +4,8 @@
 <template is="back-bar" />
 <view wx:if="{{!denied}}" class="container equipment-page">
   <view wx:if="{{canDevices && canLogs}}" class="segment-bar">
-    <view class="segment-item {{tab === 'devices' ? 'segment-active' : ''}}" data-tab="devices" bindtap="switchTab">设备台账</view>
-    <view class="segment-item {{tab === 'logs' ? 'segment-active' : ''}}" data-tab="logs" bindtap="switchTab">保养维修</view>
+    <view class="segment-item {{tab === 'devices' ? 'segment-active' : ''}}" hover-class="chip-hover" data-tab="devices" bindtap="switchTab">设备台账</view>
+    <view class="segment-item {{tab === 'logs' ? 'segment-active' : ''}}" hover-class="chip-hover" data-tab="logs" bindtap="switchTab">保养维修</view>
   </view>
 
   <view class="search-card">
@@ -18,7 +18,7 @@
 
   <block wx:if="{{tab === 'devices'}}">
     <view wx:if="{{records.length}}" class="list">
-      <view wx:for="{{records}}" wx:key="id" class="card item-card" data-id="{{item.id}}" bindtap="openDevice">
+      <view wx:for="{{records}}" wx:key="id" class="card item-card" hover-class="card-hover" data-id="{{item.id}}" bindtap="openDevice">
         <view class="item-head">
           <view>
             <view class="item-title">{{item.deviceName || '未命名设备'}}</view>
@@ -38,12 +38,16 @@
         </view>
       </view>
     </view>
-    <view wx:else class="empty">暂无设备台账</view>
+    <view wx:else class="empty">
+      <view class="empty-icon">⚙️</view>
+      <view>{{keyword ? '没有找到相关设备' : '暂无设备台账'}}</view>
+      <view class="empty-sub">{{keyword ? '换个设备编号试试' : '录入设备后会显示在这里'}}</view>
+    </view>
   </block>
 
   <block wx:else>
     <view wx:if="{{logs.length}}" class="list">
-      <view wx:for="{{logs}}" wx:key="id" class="card item-card" data-id="{{item.deviceId}}" bindtap="openDevice">
+      <view wx:for="{{logs}}" wx:key="id" class="card item-card" hover-class="card-hover" data-id="{{item.deviceId}}" bindtap="openDevice">
         <view class="item-head">
           <view>
             <view class="item-title">{{item.typeText}} · {{item.logDate || '未填日期'}}</view>
@@ -63,9 +67,13 @@
         </view>
       </view>
     </view>
-    <view wx:else class="empty">暂无保养维修记录</view>
+    <view wx:else class="empty">
+      <view class="empty-icon">🔧</view>
+      <view>{{keyword ? '没有找到相关记录' : '暂无保养维修记录'}}</view>
+      <view class="empty-sub">{{keyword ? '换个记录单号试试' : '登记保养维修后会显示在这里'}}</view>
+    </view>
   </block>
 
   <view wx:if="{{loading}}" class="loading-tip">加载中...</view>
-  <view wx:if="{{!hasMore && (tab === 'devices' ? records.length : logs.length)}}" class="loading-tip">已经到底了</view>
+  <view wx:if="{{!hasMore && (tab === 'devices' ? records.length : logs.length)}}" class="loading-tip loading-tip-end">已经到底了</view>
 </view>

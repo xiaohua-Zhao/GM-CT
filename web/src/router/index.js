@@ -20,8 +20,9 @@ import OutsourcingView from '../views/OutsourcingView.vue'
 import OcDetailView from '../views/OcDetailView.vue'
 import { crudConfigs } from '../config/crudConfigs'
 import { workspacePathForKey } from '../config/workspaceConfigs'
-import { isAuthenticated } from '../utils/auth'
-import { canAccessRoute } from '../utils/permissions'
+import { isAuthenticated, getToken } from '../utils/auth'
+import { syncCurrentUserPermissions } from '../utils/authSync'
+import { canAccessRoute, defaultWorkspaceTab } from '../utils/permissions'
 
 const legacyRoutes = crudConfigs.map(config => ({
   path: config.path,
@@ -59,7 +60,7 @@ const routes = [
   { path: '/production/tasks', name: 'production-tasks', component: ModuleView, props: { workspace: 'production', configKey: 'prod-tasks' }, meta: { title: '全部工序任务' } },
   { path: '/misc', name: 'misc', component: WorkspaceView, props: { workspace: 'misc' }, meta: { title: '其他订单管理' } },
   { path: '/finance', name: 'finance', component: WorkspaceView, props: { workspace: 'finance' }, meta: { title: '财务管理' } },
-  { path: '/finance-reimbursements', name: 'finance-reimbursements', component: ReimbursementView, meta: { title: '报账管理' } },
+  { path: '/finance-reimbursements', name: 'finance-reimbursements', component: ReimbursementView, meta: { title: '报账单管理' } },
   { path: '/public-accounts', name: 'public-accounts', component: CompanyAccountsView, meta: { title: '公共账户' } },
   { path: '/wage', name: 'wage', component: WorkspaceView, props: { workspace: 'wage' }, meta: { title: '计件工资' } },
   { path: '/warehouse', name: 'warehouse', component: WorkspaceView, props: { workspace: 'warehouse' }, meta: { title: '仓库管理' } },
@@ -82,7 +83,10 @@ const router = createRouter({
   routes
 })
 
-router.beforeEach(to => {
+// 每次页面加载或切换账号后，先同步一次后端最新权限，避免授权变化后仍按旧缓存拦截路由。
+let syncedToken = ''
+
+router.beforeEach(async to => {
   // 公共账户已从财务管理页签移至左侧菜单独立页面，兼容旧地址跳转。
   if (to.path === '/finance' && to.query.tab === 'finance-accounts') return { path: '/public-accounts' }
   const authenticated = isAuthenticated()
@@ -93,7 +97,22 @@ router.beforeEach(to => {
   if (!authenticated) {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
-  if (!canAccessRoute(to.path, to.query)) return '/'
+  const token = getToken()
+  if (token && token !== syncedToken) {
+    await syncCurrentUserPermissions()
+    syncedToken = token
+  }
+  const fallbackTab = defaultWorkspaceTab(to.path)
+  if (fallbackTab && !to.query.tab) {
+    return { path: to.path, query: { ...to.query, tab: fallbackTab } }
+  }
+  if (!canAccessRoute(to.path, to.query)) {
+    // 地址里的页签无权限时，跳到该工作区第一个有权限的页签。
+    if (fallbackTab) {
+      return { path: to.path, query: { ...to.query, tab: fallbackTab } }
+    }
+    return '/'
+  }
   return true
 })
 
