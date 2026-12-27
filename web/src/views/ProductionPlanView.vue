@@ -8,13 +8,68 @@
       <el-button type="primary" @click="openCreate">新增生产计划</el-button>
     </div>
 
-    <section class="content-panel filter-panel">
-      <el-input v-model="filters.keyword" clearable placeholder="生产计划单号" style="width:220px" @keyup.enter="search" />
-      <el-select v-model="filters.stage" clearable placeholder="生产工序" style="width:150px">
-        <el-option v-for="item in processStageOptions" :key="item.value" :label="item.label" :value="item.value" />
-      </el-select>
-      <el-button type="primary" plain @click="search">查询</el-button>
-      <el-button @click="resetFilters">重置</el-button>
+    <section class="content-panel filter-panel plan-filter-panel">
+      <div class="filter-grid">
+        <div class="filter-item">
+          <span class="filter-label">计划单号</span>
+          <el-input v-model="filters.keyword" clearable placeholder="生产计划单号" @keyup.enter="search" />
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">生产工序</span>
+          <el-select v-model="filters.stage" clearable placeholder="请选择">
+            <el-option v-for="item in processStageOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">订单号</span>
+          <el-input v-model="filters.orderNo" clearable placeholder="订单号模糊查询" @keyup.enter="search" />
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">客户</span>
+          <el-input :model-value="filters.unitName" readonly clearable placeholder="请选择客户"
+                    @clear="clearCustomer" @click="onCustomerInputClick">
+            <template #append><el-button @click.stop="openCustomerPicker">选择</el-button></template>
+          </el-input>
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">归属部门</span>
+          <el-select v-model="filters.deptId" clearable filterable placeholder="请选择归属部门">
+            <el-option v-for="item in deptOptions" :key="item.id" :label="item.deptName" :value="item.id" />
+          </el-select>
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">计划开工</span>
+          <el-date-picker v-model="filters.startDateRange" type="daterange" value-format="YYYY-MM-DD"
+                          start-placeholder="开始" end-placeholder="结束" />
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">计划完工</span>
+          <el-date-picker v-model="filters.endDateRange" type="daterange" value-format="YYYY-MM-DD"
+                          start-placeholder="开始" end-placeholder="结束" />
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">状态</span>
+          <el-select v-model="filters.status" clearable placeholder="请选择状态">
+            <el-option v-for="item in planStatusOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">下发人</span>
+          <el-select v-model="filters.releaseBy" clearable filterable placeholder="请选择下发人">
+            <el-option v-for="item in staffOptions" :key="item.id"
+                       :label="item.staffName + (item.staffCode ? '（' + item.staffCode + '）' : '')" :value="item.id" />
+          </el-select>
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">下发时间</span>
+          <el-date-picker v-model="filters.releaseTimeRange" type="daterange" value-format="YYYY-MM-DD"
+                          start-placeholder="开始" end-placeholder="结束" />
+        </div>
+      </div>
+      <div class="filter-actions">
+        <el-button type="primary" plain @click="search">查询</el-button>
+        <el-button @click="resetFilters">重置</el-button>
+      </div>
     </section>
 
     <section class="content-panel table-panel">
@@ -325,6 +380,29 @@
       </template>
     </el-dialog>
 
+    <!-- 选择客户 -->
+    <el-dialog v-model="customerPickerVisible" title="选择客户" width="760px" append-to-body destroy-on-close>
+      <div class="picker-filters">
+        <el-input v-model="customerKeyword" clearable placeholder="客户名称模糊查询" style="width:260px" @keyup.enter="searchCustomers" />
+        <el-button type="primary" plain @click="searchCustomers">查询</el-button>
+        <el-button @click="resetCustomerSearch">重置</el-button>
+      </div>
+      <el-table :data="filteredCustomerRows" height="360" border highlight-current-row row-key="id"
+                empty-text="没有匹配的客户" @current-change="onCustomerRowPick">
+        <el-table-column width="48" align="center">
+          <template #default="{ row }">
+            <el-radio :model-value="customerPicked?.id" :value="row.id" @change="customerPicked = row">&nbsp;</el-radio>
+          </template>
+        </el-table-column>
+        <el-table-column prop="unitCode" label="客户编码" width="150" />
+        <el-table-column prop="unitName" label="客户名称" min-width="260" />
+      </el-table>
+      <template #footer>
+        <el-button @click="customerPickerVisible = false">取消</el-button>
+        <el-button type="primary" :disabled="!customerPicked" @click="confirmCustomer">确定选择</el-button>
+      </template>
+    </el-dialog>
+
     <LookupPickerDialog v-model="deptDialog" title="选择归属部门" :rows="deptPickerRows" :columns="deptColumns" :filters="deptFilters" :selected-key="form.deptId" @confirm="confirmDept" />
   </section>
 </template>
@@ -414,7 +492,43 @@ const plannerLabel = computed(() => {
   if (!staff) return '#' + id
   return staff.staffCode ? `${staff.staffName}（${staff.staffCode}）` : staff.staffName
 })
-const filters = reactive({ keyword: '', stage: null })
+const filters = reactive({
+  keyword: '', stage: null, orderNo: '', unitId: null, unitName: '', deptId: null,
+  startDateRange: null, endDateRange: null, status: null, releaseBy: null, releaseTimeRange: null
+})
+// 客户弹框筛选：按客户名称模糊匹配。
+const customerPickerVisible = ref(false)
+const customerKeyword = ref('')
+const customerPicked = ref(null)
+function onCustomerInputClick(event) {
+  if (event?.target?.closest?.('.el-input__clear')) return
+  openCustomerPicker()
+}
+const filteredCustomerRows = computed(() => {
+  const keyword = customerKeyword.value.trim().toLowerCase()
+  if (!keyword) return unitOptions.value
+  return unitOptions.value.filter(unit => String(unit.unitName || '').toLowerCase().includes(keyword))
+})
+function openCustomerPicker() {
+  customerKeyword.value = ''
+  customerPicked.value = filters.unitId
+    ? (unitOptions.value.find(unit => Number(unit.id) === Number(filters.unitId)) || null)
+    : null
+  customerPickerVisible.value = true
+}
+function searchCustomers() { /* 由 computed 实时按客户名称过滤 */ }
+function resetCustomerSearch() { customerKeyword.value = '' }
+function onCustomerRowPick(row) { if (row) customerPicked.value = row }
+function confirmCustomer() {
+  if (!customerPicked.value) return
+  filters.unitId = customerPicked.value.id
+  filters.unitName = customerPicked.value.unitName || ''
+  customerPickerVisible.value = false
+}
+function clearCustomer() {
+  filters.unitId = null
+  filters.unitName = ''
+}
 const orderFilters = reactive({ keyword: '', unitId: null, orderDateStart: '', orderDateEnd: '', deliveryDateStart: '', deliveryDateEnd: '' })
 // 下拉选项统一来自业务枚举与公共信息管理字典。
 const planStatusOptions = computed(() => enumOptions('PROD_PLAN_STATUS'))
@@ -481,10 +595,36 @@ const filteredMaterials = computed(() => {
     || String(m.matName || '').toLowerCase().includes(key))
 })
 
+// 组装生产计划列表查询参数：区间日期拆成起止字段。
+function planQueryParams() {
+  const params = {
+    keyword: String(filters.keyword || '').trim() || undefined,
+    stage: filters.stage || undefined,
+    orderNo: String(filters.orderNo || '').trim() || undefined,
+    unitId: filters.unitId || undefined,
+    deptId: filters.deptId || undefined,
+    status: filters.status || undefined,
+    releaseBy: filters.releaseBy || undefined
+  }
+  if (Array.isArray(filters.startDateRange) && filters.startDateRange.length === 2) {
+    params.startDateStart = filters.startDateRange[0]
+    params.startDateEnd = filters.startDateRange[1]
+  }
+  if (Array.isArray(filters.endDateRange) && filters.endDateRange.length === 2) {
+    params.endDateStart = filters.endDateRange[0]
+    params.endDateEnd = filters.endDateRange[1]
+  }
+  if (Array.isArray(filters.releaseTimeRange) && filters.releaseTimeRange.length === 2) {
+    params.releaseTimeStart = filters.releaseTimeRange[0]
+    params.releaseTimeEnd = filters.releaseTimeRange[1]
+  }
+  return params
+}
+
 async function load() {
   loading.value = true
   try {
-    const response = await getPlanPage({ current: current.value, size: size.value, ...filters })
+    const response = await getPlanPage({ current: current.value, size: size.value, ...planQueryParams() })
     if (response.data?.code !== 0) throw new Error(response.data?.message || '查询失败')
     rows.value = response.data.data?.records || []
     total.value = response.data.data?.total || 0
@@ -516,7 +656,20 @@ async function loadOrderLabels(list) {
   }
 }
 function search() { current.value = 1; load() }
-function resetFilters() { filters.keyword = ''; filters.stage = null; search() }
+function resetFilters() {
+  filters.keyword = ''
+  filters.stage = null
+  filters.orderNo = ''
+  filters.unitId = null
+  filters.unitName = ''
+  filters.deptId = null
+  filters.startDateRange = null
+  filters.endDateRange = null
+  filters.status = null
+  filters.releaseBy = null
+  filters.releaseTimeRange = null
+  search()
+}
 async function loadOptions() {
   const [units, staffs, depts, warehouses, materials] = await Promise.all([
     loadLookupData('units'), loadLookupData('staffs'), loadLookupData('depts'),
@@ -1214,6 +1367,7 @@ onMounted(async () => {
 
 <style scoped>
 .order-breadcrumb{margin:0 0 7px;color:#2b6cb0;font-size:12px}.filter-panel,.picker-filters{display:flex;flex-wrap:wrap;gap:10px}.filter-panel{margin-bottom:14px}.picker-filters{margin-bottom:14px}.table-panel{padding:0}.pager{margin:16px}.plan-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}.plan-wide{grid-column:1/-1}@media(max-width:800px){.plan-form-grid{grid-template-columns:1fr}.plan-wide{grid-column:auto}}
+.plan-filter-panel{padding:16px 18px}.filter-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px 20px;align-items:center;width:100%}.filter-item{display:flex;align-items:center;gap:8px;min-width:0}.filter-label{flex:0 0 64px;font-size:13px;color:#606266;white-space:nowrap;text-align:right}.filter-item :deep(.el-input),.filter-item :deep(.el-select),.filter-item :deep(.el-date-editor){flex:1;width:100%!important;min-width:0}.filter-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid #eef1f5}@media(max-width:1400px){.filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .req-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
 .req-query{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
 .req-search-hint{font-size:12px;color:#909399}.req-meta{display:flex;align-items:center;margin-bottom:10px}.req-tip{margin-top:8px;color:#909399;font-size:12px}

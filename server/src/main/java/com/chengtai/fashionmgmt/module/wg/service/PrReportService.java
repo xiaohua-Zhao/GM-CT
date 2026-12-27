@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
+import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.wg.entity.PrReport;
 import com.chengtai.fashionmgmt.module.wg.mapper.PrReportMapper;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +29,7 @@ import java.util.Map;
 public class PrReportService extends AbstractBaseService<PrReportMapper, PrReport> {
 
     private final ReportScopeService reportScopeService;
+    private final CtDeptMapper deptMapper;
 
     /** 带数据范围与业务条件的报工流水分页。 */
     public IPage<PrReport> pageScoped(long current, long size, String keyword, Integer stage,
@@ -54,12 +58,15 @@ public class PrReportService extends AbstractBaseService<PrReportMapper, PrRepor
         result.put("count", rows.size());
         result.put("qty", qty);
         result.put("amount", amount);
-        Map<String, Object> deptSummary = new LinkedHashMap<>();
+        List<Map<String, Object>> deptSummary = new ArrayList<>();
         for (Map.Entry<Long, BigDecimal> entry : qtyByDept.entrySet()) {
             Map<String, Object> item = new LinkedHashMap<>();
+            item.put("deptId", entry.getKey());
+            CtDept dept = deptMapper.selectById(entry.getKey());
+            item.put("deptName", dept == null ? "部门" + entry.getKey() : dept.getDeptName());
             item.put("qty", entry.getValue());
             item.put("amount", amountByDept.getOrDefault(entry.getKey(), BigDecimal.ZERO));
-            deptSummary.put(String.valueOf(entry.getKey()), item);
+            deptSummary.add(item);
         }
         result.put("depts", deptSummary);
         return result;

@@ -101,12 +101,23 @@ public interface PlProdPlanMapper extends BaseMapper<PlProdPlan> {
     /** 订单详情页：取该订单全部生产计划，按创建时间倒序。 */
     java.util.List<PlProdPlan> listByOrderIdDesc(@Param("orderId") Long orderId);
 
-    /** 生产计划分页列表，可按生产工序过滤。 */
+    /** 生产计划分页列表，可按生产工序及列表筛选条件过滤。 */
     com.baomidou.mybatisplus.core.metadata.IPage<PlProdPlan> pagePlans(
             com.baomidou.mybatisplus.core.metadata.IPage<PlProdPlan> page,
             @Param("keyword") String keyword,
             @Param("keywordColumn") String keywordColumn,
-            @Param("prodProcess") Integer prodProcess);
+            @Param("prodProcess") Integer prodProcess,
+            @Param("orderNo") String orderNo,
+            @Param("unitId") Long unitId,
+            @Param("deptId") Long deptId,
+            @Param("startDateStart") String startDateStart,
+            @Param("startDateEnd") String startDateEnd,
+            @Param("endDateStart") String endDateStart,
+            @Param("endDateEnd") String endDateEnd,
+            @Param("status") Integer status,
+            @Param("releaseBy") Long releaseBy,
+            @Param("releaseTimeStart") String releaseTimeStart,
+            @Param("releaseTimeEnd") String releaseTimeEnd);
 
     /** 按主键取一条未删除生产计划。 */
     PlProdPlan findByIdForBusiness(@Param("prodPlanId") Long prodPlanId);

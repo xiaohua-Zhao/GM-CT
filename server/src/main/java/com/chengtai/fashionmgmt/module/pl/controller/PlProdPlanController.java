@@ -59,6 +59,13 @@ public class PlProdPlanController extends BaseCrudController<PlProdPlan> {
         return service.page(current, size, keyword, keywordField(), stage);
     }
 
+    /** 生产计划列表：除关键字和生产工序外，支持订单号、客户、归属部门、日期区间、状态、下达人/下达时间筛选。 */
+    @Override
+    protected IPage<PlProdPlan> pageData(long current, long size, String keyword, Integer stage,
+                                         java.util.Map<String, Object> filters) {
+        return service.page(current, size, keyword, keywordField(), stage, filters);
+    }
+
     @Operation(summary = "查询可排产订单")
     @GetMapping("/eligible-orders")
     public Result<IPage<OdOrder>> eligibleOrders(@RequestParam(defaultValue = "1") long current,

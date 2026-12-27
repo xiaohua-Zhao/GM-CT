@@ -23,7 +23,7 @@ const taskFields = [
   { prop: 'taskNo', label: '工序任务号', type: 'input' },
   { prop: 'prodPlanId', label: '生产计划', type: 'number', required: true },
   { prop: 'seqNo', label: '拆分序号', type: 'number', default: 1 },
-  { prop: 'processStage', label: '工序阶段', type: 'select', options: 'ENUM:PROCESS_STAGE', default: 1 },
+  { prop: 'processStage', label: '阶段工序', type: 'select', options: 'ENUM:PROCESS_STAGE', default: 1 },
   { prop: 'deptId', label: '执行组', type: 'number' },
   { prop: 'leaderId', label: '组长', type: 'number' },
   { prop: 'status', label: '任务状态', type: 'select', options: 'ENUM:PROD_TASK_STATUS', default: 1 },
@@ -356,6 +356,7 @@ const columnOverrides = {
     { prop: 'deptName', label: '部门名称', minWidth: 150 },
     { prop: 'shortName', label: '简称', width: 100 },
     { prop: 'parentId', label: '上级部门', width: 130, type: 'lookup', lookup: 'depts' },
+    { prop: 'processStage', label: '阶段工序', width: 110, type: 'option', options: 'ENUM:PROCESS_STAGE' },
     { prop: 'leaderStaffId', label: '负责人', width: 130, type: 'lookup', lookup: 'staffs' },
     { prop: 'memberCount', label: '成员数', width: 85, type: 'compute', compute: 'deptMemberCount' },
     statusColumn,
@@ -560,7 +561,7 @@ const titleOverrides = {
 }
 
 const descriptionOverrides = {
-  depts: '维护组织架构、上级部门和部门负责人',
+  depts: '维护组织架构、上级部门、部门负责人和阶段工序',
   staffs: '维护员工档案、所属部门和岗位信息',
   roles: '维护角色、数据范围及相关员工授权',
   pages: '维护系统页面名称、访问路径和菜单状态',

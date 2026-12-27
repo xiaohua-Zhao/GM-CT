@@ -478,9 +478,52 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
     @Override
     public IPage<PlProdPlan> page(long current, long size, String keyword, String keywordColumn,
                                   Integer prodProcess) {
+        return page(current, size, keyword, keywordColumn, prodProcess, null);
+    }
+
+    /** 按列表筛选条件分页查询生产计划。 */
+    @Override
+    public IPage<PlProdPlan> page(long current, long size, String keyword, String keywordColumn,
+                                  Integer prodProcess, Map<String, Object> filters) {
         return mapper.pagePlans(new Page<>(current, size),
                 StringUtils.hasText(keyword) ? keyword.trim() : null,
-                ColumnNames.check(keywordColumn), prodProcess);
+                ColumnNames.check(keywordColumn), prodProcess,
+                filterText(filters, "orderNo"),
+                filterLong(filters, "unitId"),
+                filterLong(filters, "deptId"),
+                filterText(filters, "startDateStart"),
+                filterText(filters, "startDateEnd"),
+                filterText(filters, "endDateStart"),
+                filterText(filters, "endDateEnd"),
+                filterInt(filters, "status"),
+                filterLong(filters, "releaseBy"),
+                filterText(filters, "releaseTimeStart"),
+                filterText(filters, "releaseTimeEnd"));
+    }
+
+    private String filterText(Map<String, Object> filters, String key) {
+        if (filters == null || filters.get(key) == null) {
+            return null;
+        }
+        String value = String.valueOf(filters.get(key)).trim();
+        return value.isEmpty() ? null : value;
+    }
+
+    private Long filterLong(Map<String, Object> filters, String key) {
+        String text = filterText(filters, key);
+        if (text == null) {
+            return null;
+        }
+        try {
+            return Long.valueOf(text);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private Integer filterInt(Map<String, Object> filters, String key) {
+        Long value = filterLong(filters, key);
+        return value == null ? null : value.intValue();
     }
 
     /** 按主键查询未删除的生产计划。 */

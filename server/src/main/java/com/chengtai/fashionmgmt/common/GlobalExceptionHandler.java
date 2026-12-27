@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @Slf4j
 @RestControllerAdvice
@@ -83,6 +84,16 @@ public class GlobalExceptionHandler {
     public Result<Void> handleUploadSize(MaxUploadSizeExceededException ex) {
         log.warn("上传文件超过大小限制", ex);
         return Result.fail(413, "上传文件超过大小限制");
+    }
+
+    /**
+     * 静态资源/附件文件不存在时返回 404 与可读提示，避免客户端把 500 错误体当成文件内容。
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public Result<Void> handleNoResource(NoResourceFoundException ex) {
+        log.warn("资源不存在: {}", ex.getResourcePath());
+        return Result.fail(404, "文件不存在或已被删除");
     }
 
     /**

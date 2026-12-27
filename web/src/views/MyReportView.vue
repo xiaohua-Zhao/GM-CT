@@ -18,6 +18,7 @@
       <div class="me-row">
         <div class="me-item"><span class="me-lbl">报工人</span><b>{{ ctx.staffName || '—' }}</b></div>
         <div class="me-item"><span class="me-lbl">组别</span><b>{{ ctx.deptName || '—' }}</b></div>
+        <div class="me-item"><span class="me-lbl">阶段工序</span><b>{{ ctx.stageName || '未配置' }}</b></div>
         <div class="me-item"><span class="me-lbl">角色</span><b>{{ roleText }}</b></div>
         <div class="me-item"><span class="me-lbl">本阶段工序</span><b>{{ processOptions.length }}</b> 道</div>
       </div>
@@ -40,17 +41,17 @@
             <el-date-picker v-model="form.workDate" type="date" value-format="YYYY-MM-DD"
                             :disabled-date="disableFuture" style="width: 100%" />
           </el-form-item>
-          <el-form-item label="流程工序">
-            <el-select v-if="canSwitchStage" v-model="stageFilter" placeholder="选择流程工序"
+          <el-form-item label="阶段工序">
+            <el-select v-if="canSwitchStage" v-model="stageFilter" placeholder="选择阶段工序"
                        style="width: 100%" @change="onStageChange">
               <el-option v-for="stage in stageOptions" :key="stage.value"
                          :label="stageOptionLabel(stage)" :value="stage.value" />
             </el-select>
-            <div v-else class="locked-box">{{ stageText(stageFilter) || '—' }}</div>
+            <div v-else class="locked-box">{{ stageText(stageFilter) || ctx.stageName || '—' }}</div>
           </el-form-item>
           <el-form-item label="生产订单">
             <el-select v-if="canSwitchStage || planOptions.length > 1" v-model="form.prodPlanId" filterable
-                       placeholder="只显示该流程工序下的在产计划" style="width: 100%" @change="onPlanChange">
+                       placeholder="只显示该阶段工序下的在产计划" style="width: 100%" @change="onPlanChange">
               <el-option v-for="plan in planOptions" :key="plan.prodPlanId"
                          :label="planLabel(plan)" :value="plan.prodPlanId" />
             </el-select>
@@ -88,8 +89,13 @@
           </el-form-item>
         </div>
 
-        <el-alert v-if="stageFilter && !processOptions.length" type="warning" :closable="false" show-icon class="stage-empty"
-                  :title="`本组当前没有「${stageText(stageFilter)}」阶段的在产工序，请先在生产计划里补充，或换一个流程工序`" />
+        <el-alert v-if="!ctx.stageConfigured && !ctx.canAudit" type="warning" :closable="false" show-icon class="stage-empty"
+                title="当前部门尚未配置阶段工序，无法手动报工，请联系管理员在「员工与组织 → 部门管理」中设置阶段工序" />
+
+      <el-alert v-if="stageFilter && !processOptions.length" type="warning" :closable="false" show-icon class="stage-empty"
+                  :title="allowedStage
+                    ? `本组当前没有「${stageText(allowedStage)}」阶段工序的在产工序，请先在生产计划里下达该阶段工序的工序`
+                    : `本组当前没有「${stageText(stageFilter)}」阶段的在产工序，请先在生产计划里补充，或换一个阶段工序`" />
 
         <!-- 组长可决定手动报工是否同步扣减二维码进度 -->
         <div v-if="ctx.canAudit" class="deduct-box">
@@ -176,12 +182,12 @@ import { getMyReportContext, getMyReportHistory, submitMyReport } from '../api/w
 const loading = ref(false)
 const saving = ref(false)
 const historyLoading = ref(false)
-const ctx = reactive({ staffId: null, staffName: '', staffCode: '', deptId: null, deptName: '', role: '', canAudit: false, rejectedCount: 0, plans: [] })
+const ctx = reactive({ staffId: null, staffName: '', staffCode: '', deptId: null, deptName: '', role: '', canAudit: false, stageConfigured: false, processStage: null, stageName: '', rejectedCount: 0, plans: [] })
 const form = reactive({ workDate: today(), prodPlanId: null, planProcessId: null, qty: 0, qtyReject: 0, remark: '', deductQr: false })
 const history = reactive({ records: [], total: 0, current: 1, size: 10 })
 const historyDate = ref(null)
 
-const STAGE_LABEL = { 1: '裁剪', 2: '车缝', 3: '锁钉', 4: '整烫', 5: '包装', 6: '质检' }
+const STAGE_LABEL = { 1: '裁剪', 2: '缝制', 3: '剪线', 4: '整烫', 5: '包装', 6: '质检' }
 const STATUS_LABEL = { 1: '待确认', 2: '已确认', 3: '已结算', 4: '已退回' }
 
 const roleText = computed(() => ({ PROD: '生产部负责人', LEADER: '组长', WORKER: '组员' }[ctx.role] || '组员'))
@@ -203,7 +209,9 @@ const stageOptions = [
   { value: 6, label: '质检' }
 ]
 const stageFilter = ref(null)
-const canSwitchStage = computed(() => ctx.canAudit === true || ctx.role === 'PROD')
+const allowedStage = computed(() => Number(ctx.processStage) || null)
+// 部门配置了对应大工序后固定只能报该大工序，只有未配置大工序的管理角色可切换查看。
+const canSwitchStage = computed(() => !allowedStage.value && (ctx.canAudit === true || ctx.role === 'PROD'))
 const allProcessOptions = computed(() => currentPlan.value?.processes || [])
 const processOptions = computed(() => {
   const stage = Number(stageFilter.value)
@@ -268,6 +276,11 @@ function stageOptionLabel(stage) {
 // 手动换订单：如果该订单没有当前流程工序，就把流程工序切到该订单自己的阶段。
 function onPlanChange() {
   const plan = currentPlan.value
+  if (allowedStage.value) {
+    stageFilter.value = allowedStage.value
+    selectFirstProcess()
+    return
+  }
   const stages = [...new Set((plan?.processes || []).map(process => Number(process.processStage)))]
   if (!stages.includes(Number(stageFilter.value))) {
     stageFilter.value = plan?.prodProcess && stages.includes(Number(plan.prodProcess))
@@ -279,6 +292,9 @@ function onPlanChange() {
 
 // 换流程工序：订单一并收窄到该阶段有工序的计划，并自动选第一个订单。
 function onStageChange() {
+  if (allowedStage.value) {
+    stageFilter.value = allowedStage.value
+  }
   if (!planOptions.value.some(plan => plan.prodPlanId === form.prodPlanId)) {
     form.prodPlanId = planOptions.value[0]?.prodPlanId || null
   }
@@ -313,18 +329,28 @@ async function loadContext() {
       deptName: data.deptName,
       role: data.role,
       canAudit: data.canAudit,
+      stageConfigured: data.stageConfigured === true,
+      processStage: data.processStage || null,
+      stageName: data.stageName || '',
       rejectedCount: data.rejectedCount || 0,
       plans: data.plans || []
     })
+    if (data.processStage) {
+      stageFilter.value = Number(data.processStage)
+    }
     // 默认订单：优先选还有余量的计划；流程工序取该计划自己的阶段，多数情况就只剩一个订单。
     if (!currentPlan.value) {
       const plan = ctx.plans.find(x => (x.processes || []).some(p => Number(p.remainQty || 0) > 0)) || ctx.plans[0]
       if (plan) {
         form.prodPlanId = plan.prodPlanId
-        const stages = [...new Set((plan.processes || []).map(p => Number(p.processStage)))]
-        stageFilter.value = plan.prodProcess && stages.includes(Number(plan.prodProcess))
-          ? Number(plan.prodProcess)
-          : (stages[0] || 1)
+        if (allowedStage.value) {
+          stageFilter.value = allowedStage.value
+        } else {
+          const stages = [...new Set((plan.processes || []).map(p => Number(p.processStage)))]
+          stageFilter.value = plan.prodProcess && stages.includes(Number(plan.prodProcess))
+            ? Number(plan.prodProcess)
+            : (stages[0] || 1)
+        }
       }
     }
     if (currentPlan.value && !form.planProcessId) {

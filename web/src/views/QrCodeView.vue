@@ -85,11 +85,9 @@
     <el-dialog v-model="generateVisible" title="生成扫码计件二维码" width="640px" :close-on-click-modal="false">
       <el-form label-width="96px" v-loading="optionsLoading">
         <el-form-item label="生产订单" required>
-          <el-select v-model="gen.orderId" filterable placeholder="选择订单" style="width: 100%" @change="onOrderChange">
-            <el-option v-for="order in options.orders" :key="order.orderId" :value="order.orderId"
-                       :label="`${order.orderNo} · ${order.statusName}${order.ready ? '' : '（不可生成）'}`"
-                       :disabled="!order.ready" />
-          </el-select>
+          <el-input :model-value="selectedOrderLabel" readonly placeholder="请通过弹框选择生产订单">
+            <template #append><el-button @click="openOrderPicker">选择订单</el-button></template>
+          </el-input>
           <div v-if="currentOrder && !currentOrder.ready" class="field-hint danger">{{ currentOrder.reason }}</div>
         </el-form-item>
         <el-form-item label="款式" required>
@@ -123,6 +121,62 @@
       <template #footer>
         <el-button @click="generateVisible = false">取消</el-button>
         <el-button type="primary" :loading="generating" :disabled="!canGenerate" @click="doGenerate">生成二维码</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 选择生产订单 -->
+    <el-dialog v-model="orderPickerVisible" title="选择生产订单" width="1080px" destroy-on-close append-to-body>
+      <div class="picker-filters">
+        <el-input v-model="orderQuery.keyword" clearable placeholder="订单编码模糊查询" style="width: 190px"
+                  @keyup.enter="searchOrders" />
+        <el-select v-model="orderQuery.status" clearable placeholder="状态" style="width: 130px">
+          <el-option v-for="opt in qrOrderStatusOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+        </el-select>
+        <el-select v-model="orderQuery.unitId" clearable filterable placeholder="客户单位" style="width: 180px">
+          <el-option v-for="unit in unitOptions" :key="unit.id" :label="unit.unitName" :value="unit.id" />
+        </el-select>
+        <el-date-picker v-model="orderQuery.orderDateRange" type="daterange" value-format="YYYY-MM-DD"
+                        start-placeholder="下单开始" end-placeholder="下单结束" style="width: 235px" />
+        <el-date-picker v-model="orderQuery.deliveryRange" type="daterange" value-format="YYYY-MM-DD"
+                        start-placeholder="交期开始" end-placeholder="交期结束" style="width: 235px" />
+        <el-button type="primary" plain @click="searchOrders">查询</el-button>
+        <el-button @click="resetOrderQuery">重置</el-button>
+      </div>
+      <el-table v-loading="orderLoading" :data="orderRows" border stripe highlight-current-row row-key="orderId"
+                height="360px" @current-change="onPickOrderRow">
+        <el-table-column width="48">
+          <template #default="{ row }">
+            <el-radio :model-value="pickedOrder?.orderId" :value="row.orderId" :disabled="!row.ready"
+                      @change="pickedOrder = row">&nbsp;</el-radio>
+          </template>
+        </el-table-column>
+        <el-table-column prop="orderNo" label="订单编码" width="150" />
+        <el-table-column prop="unitName" label="客户单位" min-width="160" />
+        <el-table-column prop="orderDate" label="下单日期" width="108" />
+        <el-table-column prop="deliveryDatePlan" label="预计交期" width="108" />
+        <el-table-column label="数量" width="90" align="right">
+          <template #default="{ row }">{{ num(row.qtyTotal) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="110" align="center">
+          <template #default="{ row }">
+            <el-tag :type="row.ready ? 'success' : 'info'" effect="plain" size="small">{{ row.statusName || '—' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="是否可生成" min-width="190">
+          <template #default="{ row }">
+            <span v-if="row.ready" class="ready-text">可生成</span>
+            <span v-else class="warn-text">{{ row.reason || '暂不可生成' }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div class="pager">
+        <el-pagination background layout="total, sizes, prev, pager, next" :total="orderPage.total"
+                       :page-sizes="[10, 20, 50]" :page-size="orderPage.size" :current-page="orderPage.current"
+                       @size-change="onOrderSizeChange" @current-change="loadOrderPage" />
+      </div>
+      <template #footer>
+        <el-button @click="orderPickerVisible = false">取消</el-button>
+        <el-button type="primary" :disabled="!pickedOrder" @click="confirmPickedOrder">确定选择</el-button>
       </template>
     </el-dialog>
 
@@ -170,7 +224,7 @@
         <el-table :data="detail.processes" border size="small" :row-class-name="processRowClass">
           <el-table-column prop="seqNo" label="序" width="46" align="center" />
           <el-table-column prop="processName" label="工序" min-width="90" />
-          <el-table-column prop="stageName" label="大工序" width="70" />
+          <el-table-column prop="stageName" label="阶段工序" width="90" />
           <el-table-column label="单价" width="78" align="right">
             <template #default="{ row }">{{ money(row.piecePrice) }}</template>
           </el-table-column>
@@ -240,12 +294,14 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import QRCode from 'qrcode'
 import {
   getQrCodePage,
-  getQrCodeOptions,
+  getQrEligibleOrders,
   generateQrCode,
   getQrCodeDetail,
   revokeQrScan,
   voidQrCode
 } from '../api/qrCodes'
+import { loadLookupData } from '../api/lookups'
+import { enumOptions } from '../utils/options'
 
 const STATUS_OPTIONS = [
   { value: 1, label: '未开始' },
@@ -265,6 +321,23 @@ const optionsLoading = ref(false)
 const generateVisible = ref(false)
 const generating = ref(false)
 const gen = reactive({ orderId: null, styleId: null, packQty: 50, remark: '' })
+
+// 生产订单弹框选择
+const orderPickerVisible = ref(false)
+const orderLoading = ref(false)
+const orderRows = ref([])
+const pickedOrder = ref(null)
+const unitOptions = ref([])
+const orderPage = reactive({ current: 1, size: 10, total: 0 })
+const orderQuery = reactive({ keyword: '', status: null, unitId: null, orderDateRange: null, deliveryRange: null })
+// 生成二维码只允许样衣已完成/待生产/生产中的订单。
+const qrOrderStatusOptions = computed(() => enumOptions('ORDER_STATUS')
+  .filter(item => [40, 50, 60].includes(Number(item.value))))
+const selectedOrderLabel = computed(() => {
+  const order = currentOrder.value
+  if (!order) return ''
+  return `${order.orderNo}${order.statusName ? ' · ' + order.statusName : ''}`
+})
 
 const qrVisible = ref(false)
 const qrView = reactive({ qrId: null, qrNo: '', orderNo: '', styleCode: '', styleName: '', totalQty: 0, packQty: 0, packTotal: 0, lastPackQty: 0, qrUrl: '', image: '' })
@@ -342,22 +415,94 @@ function onSelectionChange(list) {
   selectedIds.value = (list || []).map(row => row.qrId)
 }
 
-async function openGenerate() {
+function openGenerate() {
   generateVisible.value = true
-  optionsLoading.value = true
+  optionsLoading.value = false
+  options.orders = []
   gen.orderId = null
   gen.styleId = null
   gen.packQty = 50
   gen.remark = ''
-  try {
-    const response = await getQrCodeOptions()
-    if (response.data?.code !== 0) throw new Error(response.data?.message || '加载可生成选项失败')
-    options.orders = response.data?.data?.orders || []
-  } catch (error) {
-    ElMessage.error(error?.response?.data?.message || error.message || '加载可生成选项失败')
-  } finally {
-    optionsLoading.value = false
+}
+
+async function openOrderPicker() {
+  orderQuery.keyword = ''
+  orderQuery.status = null
+  orderQuery.unitId = null
+  orderQuery.orderDateRange = null
+  orderQuery.deliveryRange = null
+  orderPage.current = 1
+  pickedOrder.value = currentOrder.value && currentOrder.value.ready ? { ...currentOrder.value } : null
+  orderPickerVisible.value = true
+  if (!unitOptions.value.length) {
+    try { unitOptions.value = await loadLookupData('units') } catch { unitOptions.value = [] }
   }
+  await loadOrderPage(1)
+}
+
+async function loadOrderPage(pageNo) {
+  if (pageNo) orderPage.current = pageNo
+  orderLoading.value = true
+  try {
+    const params = { current: orderPage.current, size: orderPage.size }
+    if (orderQuery.keyword && orderQuery.keyword.trim()) params.keyword = orderQuery.keyword.trim()
+    if (orderQuery.status) params.status = orderQuery.status
+    if (orderQuery.unitId) params.unitId = orderQuery.unitId
+    if (Array.isArray(orderQuery.orderDateRange) && orderQuery.orderDateRange.length === 2) {
+      params.orderDateStart = orderQuery.orderDateRange[0]
+      params.orderDateEnd = orderQuery.orderDateRange[1]
+    }
+    if (Array.isArray(orderQuery.deliveryRange) && orderQuery.deliveryRange.length === 2) {
+      params.deliveryDateStart = orderQuery.deliveryRange[0]
+      params.deliveryDateEnd = orderQuery.deliveryRange[1]
+    }
+    const response = await getQrEligibleOrders(params)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '查询生产订单失败')
+    const data = response.data?.data || {}
+    orderRows.value = data.records || []
+    orderPage.total = Number(data.total || 0)
+    orderPage.current = Number(data.current || orderPage.current)
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '查询生产订单失败')
+  } finally {
+    orderLoading.value = false
+  }
+}
+
+function searchOrders() {
+  orderPage.current = 1
+  loadOrderPage(1)
+}
+
+function resetOrderQuery() {
+  orderQuery.keyword = ''
+  orderQuery.status = null
+  orderQuery.unitId = null
+  orderQuery.orderDateRange = null
+  orderQuery.deliveryRange = null
+  orderPage.current = 1
+  loadOrderPage(1)
+}
+
+function onOrderSizeChange(size) {
+  orderPage.size = size
+  loadOrderPage(1)
+}
+
+function onPickOrderRow(row) {
+  if (row && row.ready) pickedOrder.value = row
+}
+
+function confirmPickedOrder() {
+  const order = pickedOrder.value
+  if (!order) return
+  const index = options.orders.findIndex(item => item.orderId === order.orderId)
+  if (index >= 0) options.orders.splice(index, 1, order)
+  else options.orders.push(order)
+  gen.orderId = order.orderId
+  gen.styleId = null
+  orderPickerVisible.value = false
+  onOrderChange()
 }
 
 function onOrderChange() {
@@ -532,6 +677,8 @@ onMounted(() => loadPage(1))
 .field-hint { margin-top: 6px; font-size: 12px; color: #64748b; line-height: 1.5; }
 .field-hint.danger { color: #dc2626; }
 .field-unit { margin-left: 8px; font-size: 13px; color: #64748b; }
+.picker-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+.ready-text { color: #16a34a; font-size: 12px; font-weight: 600; }
 .preview-box { padding: 8px 12px; border-radius: 8px; background: #f6f9fc; font-size: 13px; color: #334155; line-height: 1.7; width: 100%; }
 .preview-box b { color: #b45309; }
 .qr-result { display: flex; gap: 20px; align-items: flex-start; }

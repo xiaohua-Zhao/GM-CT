@@ -49,6 +49,21 @@ public class PlQrCodeController {
         return Result.success(service.options());
     }
 
+    @Operation(summary = "生产订单弹框分页查询")
+    @GetMapping("/eligible-orders")
+    public Result<IPage<QrCodeOptions.OrderOption>> eligibleOrders(@RequestParam(defaultValue = "1") long current,
+                                                                   @RequestParam(defaultValue = "10") long size,
+                                                                   @RequestParam(required = false) String keyword,
+                                                                   @RequestParam(required = false) Integer status,
+                                                                   @RequestParam(required = false) Long unitId,
+                                                                   @RequestParam(required = false) String orderDateStart,
+                                                                   @RequestParam(required = false) String orderDateEnd,
+                                                                   @RequestParam(required = false) String deliveryDateStart,
+                                                                   @RequestParam(required = false) String deliveryDateEnd) {
+        return Result.success(service.orderPage(current, size, keyword, status, unitId,
+                orderDateStart, orderDateEnd, deliveryDateStart, deliveryDateEnd));
+    }
+
     @Operation(summary = "生成二维码")
     @PostMapping("/generate")
     public Result<QrCodeDetail> generate(@RequestBody QrCodeGenerateRequest request) {

@@ -1,6 +1,8 @@
 package com.chengtai.fashionmgmt.module.ct.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.chengtai.fashionmgmt.common.BaseEntity;
@@ -31,4 +33,7 @@ public class CtDept extends BaseEntity {
     private Integer isDel = 0; // 逻辑删除：0否 1是
     private Integer deptType = 3; // 部门类型：1集团总部 2公司根 3部门 4班组
     private Long companyId = 0L; // 所属公司根部门ID，集团总部为0
+    /** 对应大工序：1裁剪 2缝制 3剪线 4整烫 5包装 6质检；为空表示不限制（管理员/未配置部门）。允许编辑时清空。 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Integer processStage;
 }

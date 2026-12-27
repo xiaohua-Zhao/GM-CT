@@ -21,6 +21,11 @@ public interface PlQrCodeService {
     /** 可生成二维码的订单与款式选项。 */
     QrCodeOptions options();
 
+    /** 弹框选择生产订单：订单编码模糊、状态、客户单位、下单日期/预计交期分页查询。 */
+    IPage<QrCodeOptions.OrderOption> orderPage(long current, long size, String keyword, Integer status,
+                                               Long unitId, String orderDateStart, String orderDateEnd,
+                                               String deliveryDateStart, String deliveryDateEnd);
+
     /** 生成二维码（一订单一款式唯一）。 */
     QrCodeDetail generate(QrCodeGenerateRequest request);
 

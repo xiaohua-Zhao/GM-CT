@@ -16,6 +16,11 @@ public class QrCodeOptions {
     public static class OrderOption {
         private Long orderId;
         private String orderNo;
+        private Long unitId;
+        private String unitName;
+        private String orderDate;
+        private String deliveryDatePlan;
+        private BigDecimal qtyTotal;
         private Integer status;
         private String statusName;
         /** 订单层面是否满足（状态 + 样衣客户确认）。 */

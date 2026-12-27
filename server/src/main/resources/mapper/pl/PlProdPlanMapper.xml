@@ -191,6 +191,45 @@
         <if test="prodProcess != null">
             AND p.prod_process = #{prodProcess}
         </if>
+        <if test="orderNo != null and orderNo != ''">
+            AND p.order_id IN (
+                SELECT o.order_id FROM ct_gm.t_od_order o
+                WHERE o.is_del = 0 AND o.order_no LIKE CONCAT('%', #{orderNo}, '%')
+            )
+        </if>
+        <if test="unitId != null">
+            AND p.order_id IN (
+                SELECT o.order_id FROM ct_gm.t_od_order o
+                WHERE o.is_del = 0 AND o.unit_id = #{unitId}
+            )
+        </if>
+        <if test="deptId != null">
+            AND p.dept_id = #{deptId}
+        </if>
+        <if test="startDateStart != null and startDateStart != ''">
+            AND p.start_date &gt;= #{startDateStart}
+        </if>
+        <if test="startDateEnd != null and startDateEnd != ''">
+            AND p.start_date &lt;= #{startDateEnd}
+        </if>
+        <if test="endDateStart != null and endDateStart != ''">
+            AND p.end_date &gt;= #{endDateStart}
+        </if>
+        <if test="endDateEnd != null and endDateEnd != ''">
+            AND p.end_date &lt;= #{endDateEnd}
+        </if>
+        <if test="status != null">
+            AND p.status = #{status}
+        </if>
+        <if test="releaseBy != null">
+            AND p.release_by = #{releaseBy}
+        </if>
+        <if test="releaseTimeStart != null and releaseTimeStart != ''">
+            AND p.release_time &gt;= CONCAT(#{releaseTimeStart}, ' 00:00:00')
+        </if>
+        <if test="releaseTimeEnd != null and releaseTimeEnd != ''">
+            AND p.release_time &lt;= CONCAT(#{releaseTimeEnd}, ' 23:59:59')
+        </if>
         ORDER BY p.created_at DESC
     </select>
 

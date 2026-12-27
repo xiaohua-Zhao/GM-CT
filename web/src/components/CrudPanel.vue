@@ -112,8 +112,8 @@
         <strong>{{ formatMoney(wageSummary.amount) }}</strong>
       </div>
       <div class="ledger-summary-item ledger-summary-overdue">
-        <span>涉及小组 {{ (wageSummary.depts || []).length }} 个</span>
-        <strong>{{ (wageSummary.depts || []).map(d => d.deptName + ' ' + formatMoney(d.amount)).join(' · ') || '—' }}</strong>
+        <span>涉及小组 {{ wageDeptSummary.length }} 个</span>
+        <strong>{{ wageDeptSummary.map(d => d.deptName + ' ' + formatMoney(d.amount)).join(' · ') || '—' }}</strong>
       </div>
     </div>
 
@@ -677,6 +677,18 @@ const isWageBillPanel = computed(() => props.config.key === 'wage-bills')
 const selectedRows = ref([])
 const wageSummary = reactive({ count: 0, qty: 0, amount: 0, depts: [] })
 const wageSummaryLoading = ref(false)
+// 兼容后端 depts 返回对象/数组两种形态，避免 .map 报错导致页面一直 loading。
+const wageDeptSummary = computed(() => {
+  const depts = wageSummary.depts
+  if (Array.isArray(depts)) return depts
+  if (depts && typeof depts === 'object') {
+    return Object.entries(depts).map(([id, item]) => ({
+      deptName: item?.deptName || `部门${id}`,
+      amount: item?.amount
+    }))
+  }
+  return []
+})
 const orderBillVisible = ref(false)
 const orderBillLoading = ref(false)
 const finishedOrders = ref([])
@@ -1531,18 +1543,23 @@ async function loadSummary() {
 // 按当前分页、关键字和筛选条件加载模块列表数据。
 async function load() {
   loading.value = true
+  let loaded = false
   try {
     const response = await getPage(props.config.api, queryParams(true))
     const payload = response.data
     if (payload?.code !== 0) throw new Error(payload?.message || '查询失败')
     rows.value = payload?.data?.records || []
     total.value = payload?.data?.total || 0
-    await loadSummary()
-    await loadWageSummary()
+    loaded = true
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || error.message || '查询失败')
   } finally {
     loading.value = false
+  }
+  // 汇总单独异步加载，即使汇总接口异常或较慢也不影响列表展示。
+  if (loaded) {
+    loadSummary()
+    loadWageSummary()
   }
 }
 

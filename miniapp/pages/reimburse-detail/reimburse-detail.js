@@ -1,6 +1,6 @@
 const config = require('../../config/index')
 const { request } = require('../../utils/request')
-const { getToken } = require('../../utils/auth')
+const { getToken, clearAuth } = require('../../utils/auth')
 const { ACTION, RESOURCE, hasPermission, guardPage, goHome } = require('../../utils/permissions')
 const {
   REIMBURSE_STATUS_TEXT,
@@ -18,6 +18,13 @@ const DOC_EXTS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt']
 
 function fileOrigin() {
   return String(config.apiBaseUrl || '').replace(/\/api\/?$/, '')
+}
+
+// 读取响应头里的 Content-Type（小程序下载结果的 header 键名大小写不固定）
+function contentTypeOf(res) {
+  const header = (res && res.header) || {}
+  const key = Object.keys(header).find(name => name.toLowerCase() === 'content-type')
+  return String((key && header[key]) || '').toLowerCase()
 }
 
 function formatSize(bytes) {
@@ -170,7 +177,10 @@ Page({
   openAttachment(event) {
     const index = Number(event.currentTarget.dataset.index)
     const item = this.data.attachments[index]
-    if (!item || !item.fileUrl) return
+    if (!item || !item.fileUrl) {
+      wx.showToast({ title: '附件地址无效', icon: 'none' })
+      return
+    }
     const url = /^https?:\/\//.test(item.fileUrl) ? item.fileUrl : `${fileOrigin()}${item.fileUrl}`
     const token = getToken()
     const ext = String(item.fileExt || '').toLowerCase()
@@ -180,8 +190,17 @@ Page({
       header: token ? { Authorization: `Bearer ${token}` } : {},
       success: res => {
         wx.hideLoading()
-        if (res.statusCode !== 200) {
-          wx.showToast({ title: '附件下载失败', icon: 'none' })
+        if (res.statusCode === 401) {
+          clearAuth()
+          wx.showToast({ title: '登录已失效，请重新登录', icon: 'none' })
+          setTimeout(() => wx.reLaunch({ url: '/pages/login/login' }), 800)
+          return
+        }
+        // 服务端异常（如文件缺失）时 HTTP 状态码也可能是 200，返回的是 JSON 错误体，
+        // 只看 statusCode 会把错误 JSON 当附件打开，这里必须再按 Content-Type 判断一次
+        const contentType = contentTypeOf(res)
+        if (res.statusCode !== 200 || contentType.indexOf('application/json') >= 0) {
+          wx.showToast({ title: '附件文件不存在或已被删除', icon: 'none' })
           return
         }
         if (IMAGE_EXTS.indexOf(ext) >= 0) {
@@ -192,12 +211,16 @@ Page({
           filePath: res.tempFilePath,
           fileType: DOC_EXTS.indexOf(ext) >= 0 ? ext : undefined,
           showMenu: true,
-          fail: () => wx.showToast({ title: '该类型附件无法在小程序预览', icon: 'none' })
+          fail: err => {
+            console.warn('[attachment] openDocument fail', err)
+            wx.showToast({ title: '该附件无法在小程序内预览，请在电脑端查看', icon: 'none' })
+          }
         })
       },
-      fail: () => {
+      fail: err => {
         wx.hideLoading()
-        wx.showToast({ title: '附件下载失败', icon: 'none' })
+        console.warn('[attachment] downloadFile fail', err)
+        wx.showToast({ title: '附件下载失败，请检查网络', icon: 'none' })
       }
     })
   }

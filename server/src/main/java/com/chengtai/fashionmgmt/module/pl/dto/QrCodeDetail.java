@@ -32,6 +32,13 @@ public class QrCodeDetail {
     private Long currentStaffId;
     private String currentStaffName;
     private boolean canAudit;
+    /** 当前登录人所属部门及部门配置的大工序：配置后扫码页只展示并只允许报该大工序下的小工序。 */
+    private Long currentDeptId;
+    private String currentDeptName;
+    /** 当前部门是否已配置对应大工序；普通工人未配置时不允许任选全部工序。 */
+    private boolean stageConfigured;
+    private Integer allowedProcessStage;
+    private String allowedStageName;
 
     private List<ProcessView> processes = new ArrayList<>();
     private List<ScanView> scans = new ArrayList<>();

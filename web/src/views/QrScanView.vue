@@ -14,6 +14,7 @@
       <div class="hero-card">
         <div class="hero-order">订单 {{ detail.orderNo || '—' }}</div>
         <div class="hero-style">{{ detail.styleCode || '—' }} {{ detail.styleName || '' }}</div>
+        <div class="hero-stage">当前阶段工序：{{ detail.allowedStageName || (detail.canAudit ? '全部工序（管理查看）' : '未配置') }}</div>
         <div class="hero-pack">
           <span class="hero-pack-num">{{ num(detail.packQty) }}</span>
           <span class="hero-pack-unit">件 / 包</span>
@@ -31,6 +32,8 @@
         <div class="info-row"><span>分包量</span><b>{{ num(detail.packQty) }} 件 / 包</b></div>
         <div class="info-row"><span>共</span><b>{{ detail.packTotal }} 包（末包 {{ num(detail.lastPackQty) }} 件）</b></div>
         <div class="info-row"><span>报工人</span><b>{{ detail.currentStaffName || '—' }}</b></div>
+        <div class="info-row"><span>所属部门</span><b>{{ detail.currentDeptName || '—' }}</b></div>
+        <div class="info-row"><span>可报工阶段工序</span><b>{{ detail.allowedStageName || (detail.canAudit ? '全部工序（管理查看）' : '未配置') }}</b></div>
       </div>
 
       <!-- 标红提示：后道超前道，只提示不拦截 -->
@@ -41,10 +44,10 @@
 
       <div class="action-card">
         <template v-if="canOperate">
-          <div class="action-label">选择今日工作工序</div>
+          <div class="action-label">选择今日工作工序{{ detail.allowedStageName ? `（${detail.allowedStageName}）` : '' }}</div>
           <el-select v-model="selectedId" size="large" style="width: 100%" placeholder="请选择要报工的工序">
             <el-option v-for="p in scanOptions" :key="p.id" :value="p.id"
-                       :label="`${p.processName} · 剩 ${num(p.qtyRemain)} 件 · 第 ${p.nextPackNo}/${p.packTotal} 包`" />
+                       :label="`${p.processName} · ${p.stageName || ''} · 剩 ${num(p.qtyRemain)} 件 · 第 ${p.nextPackNo}/${p.packTotal} 包`" />
           </el-select>
 
           <div v-if="selected" class="selected-box">
@@ -74,13 +77,20 @@
         <template v-else-if="Number(detail.status) === 4">
           <p class="action-done">该二维码已作废，请核对标签或联系组长。</p>
         </template>
+        <template v-else-if="detail.allowedProcessStage">
+          <p class="action-done">该款没有「{{ detail.allowedStageName }}」阶段工序下的可报工工序。</p>
+        </template>
+        <template v-else-if="!detail.stageConfigured && !detail.canAudit">
+          <p class="action-done">当前部门【{{ detail.currentDeptName || '未分配部门' }}】未配置阶段工序，请联系管理员在“员工与组织 → 部门管理”中设置“阶段工序”。</p>
+        </template>
         <template v-else>
           <p class="action-done">当前没有可报工的工序。</p>
         </template>
       </div>
 
       <div class="process-card">
-        <div class="card-title">各工序进度</div>
+        <div class="card-title">{{ detail.allowedStageName ? detail.allowedStageName + '阶段工序进度' : (detail.canAudit ? '各工序进度' : '本部门工序进度') }}</div>
+        <div v-if="!(detail.processes || []).length" class="empty-tip">{{ detail.stageConfigured ? '该款没有当前阶段工序下的工序' : '当前部门未配置阶段工序' }}</div>
         <div v-for="p in detail.processes" :key="p.id" class="process-row" :class="{ exceeded: p.exceeded }">
           <div class="process-head">
             <div class="process-name">
@@ -152,7 +162,11 @@ const errorText = ref('')
 const detail = ref({})
 const selectedId = ref(null)
 
-const scanOptions = computed(() => (detail.value.processes || []).filter(p => p.canScan))
+const scanOptions = computed(() => (detail.value.processes || []).filter(p => {
+  if (!p.canScan) return false
+  const allowed = detail.value.allowedProcessStage
+  return allowed === null || allowed === undefined || allowed === '' || Number(p.processStage) === Number(allowed)
+}))
 const selected = computed(() => scanOptions.value.find(p => p.id === selectedId.value) || null)
 const warnings = computed(() => (detail.value.processes || []).filter(p => p.exceeded).map(p => p.warnText))
 const canOperate = computed(() => {
@@ -279,6 +293,7 @@ onMounted(() => {
 .hero-card { padding: 20px 18px; border-radius: 14px; background: linear-gradient(135deg, #1f3a5f, #2f5f8f); color: #fff; text-align: center; }
 .hero-order { font-size: 13px; opacity: .85; }
 .hero-style { margin-top: 4px; font-size: 17px; font-weight: 700; }
+.hero-stage { display: inline-block; margin-top: 8px; padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,.18); font-size: 13px; font-weight: 600; }
 .hero-pack { margin-top: 12px; display: flex; align-items: baseline; justify-content: center; gap: 6px; }
 .hero-pack-num { font-size: 44px; font-weight: 800; line-height: 1; }
 .hero-pack-unit { font-size: 15px; opacity: .9; }

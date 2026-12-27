@@ -22,6 +22,11 @@ public class MyReportContext {
     private String role;
     /** 是否具备确认与退回权限。 */
     private Boolean canAudit;
+    /** 当前部门是否配置了对应大工序；配置后只能报该大工序下的小工序。 */
+    private Boolean stageConfigured;
+    /** 当前部门对应的大工序：1裁剪 2缝制 3剪线 4整烫 5包装 6质检；未配置为空。 */
+    private Integer processStage;
+    private String stageName;
     /** 本人被退回、待修改重报的条数。 */
     private Integer rejectedCount;
     private List<PlanOption> plans;

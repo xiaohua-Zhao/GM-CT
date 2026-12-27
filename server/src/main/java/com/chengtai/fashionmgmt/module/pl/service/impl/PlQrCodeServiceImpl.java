@@ -5,7 +5,9 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
+import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrderItem;
@@ -26,10 +28,13 @@ import com.chengtai.fashionmgmt.module.pl.mapper.PlQrScanMapper;
 import com.chengtai.fashionmgmt.module.pl.service.PlQrCodeService;
 import com.chengtai.fashionmgmt.module.sm.entity.SmSample;
 import com.chengtai.fashionmgmt.module.sm.mapper.SmSampleMapper;
+import com.chengtai.fashionmgmt.module.auth.context.CompanyContext;
 import com.chengtai.fashionmgmt.module.sys.entity.SysStyle;
 import com.chengtai.fashionmgmt.module.sys.entity.SysStyleProcess;
+import com.chengtai.fashionmgmt.module.sys.entity.SysUnit;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysStyleMapper;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysStyleProcessMapper;
+import com.chengtai.fashionmgmt.module.sys.mapper.SysUnitMapper;
 import com.chengtai.fashionmgmt.module.sys.service.CodeGeneratorService;
 import com.chengtai.fashionmgmt.module.wg.entity.PrReport;
 import com.chengtai.fashionmgmt.module.wg.mapper.PrReportMapper;
@@ -90,6 +95,8 @@ public class PlQrCodeServiceImpl implements PlQrCodeService {
     private final SysStyleProcessMapper styleProcessMapper;
     private final SmSampleMapper sampleMapper;
     private final CtStaffMapper staffMapper;
+    private final CtDeptMapper deptMapper;
+    private final SysUnitMapper unitMapper;
     private final PrReportMapper reportMapper;
     private final ReportScopeService reportScopeService;
     private final CodeGeneratorService codeGeneratorService;
@@ -177,81 +184,149 @@ public class PlQrCodeServiceImpl implements PlQrCodeService {
     // ===================== 选项 =====================
 
     @Override
+    public IPage<QrCodeOptions.OrderOption> orderPage(long current, long size, String keyword, Integer status,
+                                                      Long unitId, String orderDateStart, String orderDateEnd,
+                                                      String deliveryDateStart, String deliveryDateEnd) {
+        QueryWrapper<OdOrder> wrapper = new QueryWrapper<OdOrder>().eq("is_del", 0);
+        if (status != null) {
+            wrapper.eq("status", status);
+        } else {
+            wrapper.in("status", ORDER_SAMPLE_COMPLETED, ORDER_WAIT_PRODUCTION, ORDER_PRODUCING);
+        }
+        if (StringUtils.hasText(keyword)) {
+            wrapper.like("order_no", keyword.trim());
+        }
+        if (unitId != null) {
+            wrapper.eq("unit_id", unitId);
+        }
+        if (StringUtils.hasText(orderDateStart)) {
+            wrapper.ge("order_date", orderDateStart.trim());
+        }
+        if (StringUtils.hasText(orderDateEnd)) {
+            wrapper.le("order_date", orderDateEnd.trim());
+        }
+        if (StringUtils.hasText(deliveryDateStart)) {
+            wrapper.ge("delivery_date_plan", deliveryDateStart.trim());
+        }
+        if (StringUtils.hasText(deliveryDateEnd)) {
+            wrapper.le("delivery_date_plan", deliveryDateEnd.trim());
+        }
+        if (CompanyContext.available() && CompanyContext.filterCompanyId() != null) {
+            wrapper.eq("company_id", CompanyContext.filterCompanyId());
+        }
+        wrapper.orderByDesc("order_id");
+        Page<OdOrder> page = orderMapper.selectPage(new Page<>(current, size), wrapper);
+        List<OdOrder> orders = page.getRecords();
+        Map<Long, String> unitNames = new HashMap<>();
+        List<Long> unitIds = orders.stream().map(OdOrder::getUnitId)
+                .filter(Objects::nonNull).distinct().toList();
+        if (!unitIds.isEmpty()) {
+            for (SysUnit unit : unitMapper.selectBatchIds(unitIds)) {
+                unitNames.put(unit.getId(), unit.getUnitName());
+            }
+        }
+        List<QrCodeOptions.OrderOption> rows = new ArrayList<>();
+        for (OdOrder order : orders) {
+            rows.add(buildOrderOption(order, unitNames.get(order.getUnitId())));
+        }
+        Page<QrCodeOptions.OrderOption> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
+        result.setRecords(rows);
+        return result;
+    }
+
+    private QrCodeOptions.OrderOption buildOrderOption(OdOrder order, String unitName) {
+        QrCodeOptions.OrderOption option = new QrCodeOptions.OrderOption();
+        option.setOrderId(order.getId());
+        option.setOrderNo(order.getOrderNo());
+        option.setUnitId(order.getUnitId());
+        option.setUnitName(unitName);
+        option.setOrderDate(order.getOrderDate());
+        option.setDeliveryDatePlan(order.getDeliveryDatePlan());
+        option.setQtyTotal(order.getQtyTotal());
+        option.setStatus(order.getStatus());
+        option.setStatusName(orderStatusName(order.getStatus()));
+
+        boolean statusOk = order.getStatus() != null
+                && (order.getStatus() == ORDER_SAMPLE_COMPLETED
+                || order.getStatus() == ORDER_WAIT_PRODUCTION
+                || order.getStatus() == ORDER_PRODUCING);
+        long pendingSamples = countPendingSamples(order.getId());
+        String orderReason = null;
+        if (!statusOk) {
+            orderReason = "订单当前状态为「" + orderStatusName(order.getStatus()) + "」，需样衣客户确认通过后才能生成二维码";
+        } else if (pendingSamples > 0) {
+            orderReason = "订单下还有 " + pendingSamples + " 件样衣未客户确认，不能生成二维码";
+        }
+        option.setReady(orderReason == null);
+        option.setReason(orderReason);
+
+        Map<Long, List<OdOrderItem>> byStyle = new LinkedHashMap<>();
+        List<OdOrderItem> items = orderItemMapper.selectList(new QueryWrapper<OdOrderItem>()
+                .eq("order_id", order.getId()).eq("is_del", 0).orderByAsc("item_no"));
+        for (OdOrderItem item : items) {
+            if (item.getStyleId() == null) {
+                continue;
+            }
+            byStyle.computeIfAbsent(item.getStyleId(), k -> new ArrayList<>()).add(item);
+        }
+        for (Map.Entry<Long, List<OdOrderItem>> entry : byStyle.entrySet()) {
+            Long styleId = entry.getKey();
+            List<OdOrderItem> styleItems = entry.getValue();
+            QrCodeOptions.StyleOption so = new QrCodeOptions.StyleOption();
+            so.setStyleId(styleId);
+            OdOrderItem first = styleItems.get(0);
+            SysStyle style = styleMapper.selectById(styleId);
+            so.setStyleCode(style != null && StringUtils.hasText(style.getStyleCode())
+                    ? style.getStyleCode() : first.getStyleCode());
+            so.setStyleName(style != null ? style.getStyleName() : null);
+            BigDecimal totalQty = BigDecimal.ZERO;
+            for (OdOrderItem item : styleItems) {
+                totalQty = totalQty.add(nonNull(item.getQty()));
+            }
+            so.setTotalQty(totalQty);
+            List<SysStyleProcess> processes = activeStyleProcesses(styleId);
+            so.setProcessCount(processes.size());
+            List<PlQrCode> exist = qrCodeMapper.selectList(new QueryWrapper<PlQrCode>()
+                    .eq("order_id", order.getId()).eq("style_id", styleId).last("LIMIT 1"));
+            boolean hasQr = !exist.isEmpty();
+            so.setHasQr(hasQr);
+            so.setExistQrNo(hasQr ? exist.get(0).getQrNo() : null);
+
+            String reason = orderReason;
+            if (reason == null) {
+                if (totalQty.signum() <= 0) {
+                    reason = "该订单下没有这个款式的明细数量";
+                } else if (processes.isEmpty()) {
+                    reason = "该款式还没有在款式管理里维护工序";
+                } else if (hasQr) {
+                    reason = "该订单该款已生成二维码（" + exist.get(0).getQrNo() + "），不能重复生成";
+                }
+            }
+            so.setReady(reason == null);
+            so.setReason(reason);
+            option.getStyles().add(so);
+        }
+        return option;
+    }
+
+    @Override
     public QrCodeOptions options() {
         QrCodeOptions result = new QrCodeOptions();
         List<OdOrder> orders = orderMapper.selectList(new QueryWrapper<OdOrder>()
-                .in("status", 30, 40, 50, 60)
+                .in("status", ORDER_SAMPLE_COMPLETED, ORDER_WAIT_PRODUCTION, ORDER_PRODUCING)
                 .eq("is_del", 0)
                 .orderByDesc("order_id")
                 .last("LIMIT 100"));
+        Map<Long, String> unitNames = new HashMap<>();
+        List<Long> unitIds = orders.stream().map(OdOrder::getUnitId)
+                .filter(Objects::nonNull).distinct().toList();
+        if (!unitIds.isEmpty()) {
+            for (SysUnit unit : unitMapper.selectBatchIds(unitIds)) {
+                unitNames.put(unit.getId(), unit.getUnitName());
+            }
+        }
         for (OdOrder order : orders) {
-            QrCodeOptions.OrderOption option = new QrCodeOptions.OrderOption();
-            option.setOrderId(order.getId());
-            option.setOrderNo(order.getOrderNo());
-            option.setStatus(order.getStatus());
-            option.setStatusName(orderStatusName(order.getStatus()));
-
-            boolean statusOk = order.getStatus() != null
-                    && (order.getStatus() == ORDER_SAMPLE_COMPLETED
-                    || order.getStatus() == ORDER_WAIT_PRODUCTION
-                    || order.getStatus() == ORDER_PRODUCING);
-            long pendingSamples = countPendingSamples(order.getId());
-            String orderReason = null;
-            if (!statusOk) {
-                orderReason = "订单当前状态为「" + orderStatusName(order.getStatus()) + "」，需样衣客户确认通过后才能生成二维码";
-            } else if (pendingSamples > 0) {
-                orderReason = "订单下还有 " + pendingSamples + " 件样衣未客户确认，不能生成二维码";
-            }
-            option.setReady(orderReason == null);
-            option.setReason(orderReason);
-
-            Map<Long, List<OdOrderItem>> byStyle = new LinkedHashMap<>();
-            List<OdOrderItem> items = orderItemMapper.selectList(new QueryWrapper<OdOrderItem>()
-                    .eq("order_id", order.getId()).eq("is_del", 0).orderByAsc("item_no"));
-            for (OdOrderItem item : items) {
-                if (item.getStyleId() == null) {
-                    continue;
-                }
-                byStyle.computeIfAbsent(item.getStyleId(), k -> new ArrayList<>()).add(item);
-            }
-            for (Map.Entry<Long, List<OdOrderItem>> entry : byStyle.entrySet()) {
-                Long styleId = entry.getKey();
-                List<OdOrderItem> styleItems = entry.getValue();
-                QrCodeOptions.StyleOption so = new QrCodeOptions.StyleOption();
-                so.setStyleId(styleId);
-                OdOrderItem first = styleItems.get(0);
-                SysStyle style = styleMapper.selectById(styleId);
-                so.setStyleCode(style != null && StringUtils.hasText(style.getStyleCode())
-                        ? style.getStyleCode() : first.getStyleCode());
-                so.setStyleName(style != null ? style.getStyleName() : null);
-                BigDecimal totalQty = BigDecimal.ZERO;
-                for (OdOrderItem item : styleItems) {
-                    totalQty = totalQty.add(nonNull(item.getQty()));
-                }
-                so.setTotalQty(totalQty);
-                List<SysStyleProcess> processes = activeStyleProcesses(styleId);
-                so.setProcessCount(processes.size());
-                List<PlQrCode> exist = qrCodeMapper.selectList(new QueryWrapper<PlQrCode>()
-                        .eq("order_id", order.getId()).eq("style_id", styleId).last("LIMIT 1"));
-                boolean hasQr = !exist.isEmpty();
-                so.setHasQr(hasQr);
-                so.setExistQrNo(hasQr ? exist.get(0).getQrNo() : null);
-
-                String reason = orderReason;
-                if (reason == null) {
-                    if (totalQty.signum() <= 0) {
-                        reason = "该订单下没有这个款式的明细数量";
-                    } else if (processes.isEmpty()) {
-                        reason = "该款式还没有在款式管理里维护工序";
-                    } else if (hasQr) {
-                        reason = "该订单该款已生成二维码（" + exist.get(0).getQrNo() + "），不能重复生成";
-                    }
-                }
-                so.setReady(reason == null);
-                so.setReason(reason);
-                option.getStyles().add(so);
-            }
-            result.getOrders().add(option);
+            result.getOrders().add(buildOrderOption(order, unitNames.get(order.getUnitId())));
         }
         return result;
     }
@@ -406,9 +481,24 @@ public class PlQrCodeServiceImpl implements PlQrCodeService {
         detail.setCurrentStaffId(scope.staffId());
         detail.setCurrentStaffName(scope.staffName());
         detail.setCanAudit(scope.canAudit());
+        CtDept currentDept = scope.deptId() == null ? null : deptMapper.selectById(scope.deptId());
+        Integer allowedStage = currentDept == null ? null : currentDept.getProcessStage();
+        boolean stageConfigured = allowedStage != null;
+        detail.setCurrentDeptId(scope.deptId());
+        detail.setCurrentDeptName(currentDept == null ? scope.deptName() : currentDept.getDeptName());
+        detail.setStageConfigured(stageConfigured);
+        detail.setAllowedProcessStage(allowedStage);
+        detail.setAllowedStageName(allowedStage == null ? null : stageName(allowedStage));
 
         List<PlQrProcess> processes = listProcesses(qr.getId());
-        detail.setProcesses(buildProcessViews(qr, processes));
+        List<QrCodeDetail.ProcessView> views = buildProcessViews(qr, processes);
+        if (stageConfigured) {
+            views = views.stream().filter(v -> Objects.equals(v.getProcessStage(), allowedStage)).toList();
+        } else if (!scope.canAudit()) {
+            // 普通工人所属部门未配置大工序时，不允许任选全部工序；管理员/组长仍可查看全部用于管理排查。
+            views = List.of();
+        }
+        detail.setProcesses(views);
         if (withScans) {
             detail.setScans(loadScanViews(qr.getId(), processes));
         }
@@ -455,6 +545,16 @@ public class PlQrCodeServiceImpl implements PlQrCodeService {
             throw new BusinessValidationException("分包量必须大于 0，请联系管理员检查二维码");
         }
         ReportScopeService.Scope scope = reportScopeService.current();
+        CtDept currentDept = scope.deptId() == null ? null : deptMapper.selectById(scope.deptId());
+        Integer allowedStage = currentDept == null ? null : currentDept.getProcessStage();
+        if (allowedStage != null && !Objects.equals(process.getProcessStage(), allowedStage)) {
+            throw new BusinessValidationException("当前部门【" + currentDept.getDeptName() + "】只能选择「"
+                    + stageName(allowedStage) + "」阶段工序下的工序，不能操作「" + process.getProcessName() + "」");
+        }
+        if (allowedStage == null && !scope.canAudit()) {
+            String deptName = currentDept == null ? "未分配部门" : currentDept.getDeptName();
+            throw new BusinessValidationException("当前部门【" + deptName + "】未配置阶段工序，请联系管理员在部门管理中设置后再报工");
+        }
         CtStaff staff = staffMapper.selectById(scope.staffId());
         Long deptId = staff == null ? scope.deptId() : staff.getDeptId();
         int packNo = (process.getPackDone() == null ? 0 : process.getPackDone()) + 1;
@@ -1025,8 +1125,8 @@ public class PlQrCodeServiceImpl implements PlQrCodeService {
         }
         return switch (stage) {
             case 1 -> "裁剪";
-            case 2 -> "车缝";
-            case 3 -> "锁钉";
+            case 2 -> "缝制";
+            case 3 -> "剪线";
             case 4 -> "整烫";
             case 5 -> "包装";
             case 6 -> "质检";

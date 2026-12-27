@@ -24,6 +24,13 @@ public interface PlProdPlanService extends BaseService<PlProdPlan> {
     IPage<PlProdPlan> page(long current, long size, String keyword, String keywordColumn, Integer prodProcess);
 
     /**
+     * 按列表查询条件分页查询生产计划：计划单号/订单号模糊、客户、归属部门、
+     * 计划开工/完工区间、状态、回复人/下达人、下达时间区间。
+     */
+    IPage<PlProdPlan> page(long current, long size, String keyword, String keywordColumn,
+                           Integer prodProcess, java.util.Map<String, Object> filters);
+
+    /**
      * 查询生产计划的工序清单（t_pl_plan_process）。
      *
      * @param prodPlanId 生产计划 ID

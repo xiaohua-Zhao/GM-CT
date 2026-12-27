@@ -4,6 +4,8 @@ import http from './http'
 export const getQrCodePage = params => http.get('/pl/qr-codes/page', { params })
 // 可生成二维码的订单与款式选项
 export const getQrCodeOptions = () => http.get('/pl/qr-codes/options')
+// 生成二维码弹框：生产订单分页查询（订单编码模糊、状态、客户、日期）
+export const getQrEligibleOrders = params => http.get('/pl/qr-codes/eligible-orders', { params })
 // 生成二维码（一订单一款式唯一）
 export const generateQrCode = data => http.post('/pl/qr-codes/generate', data)
 // 二维码详情与工序进度

@@ -8,6 +8,8 @@ import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
+import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.pl.entity.PlPlanProcess;
 import com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan;
 import com.chengtai.fashionmgmt.module.pl.entity.PlTask;
@@ -50,6 +52,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -78,6 +81,7 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
     private final SysProcessMapper processMapper;
     private final CodeGeneratorService codeGeneratorService;
     private final PlQrCodeService qrCodeService;
+    private final CtDeptMapper deptMapper;
 
     @Override
     public WgReportEntryContext buildContext(Long deptId) {
@@ -425,9 +429,21 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
         context.setDeptName(scope.deptName());
         context.setRole(scope.role().name());
         context.setCanAudit(scope.canAudit());
+        CtDept currentDept = scope.deptId() == null ? null : deptMapper.selectById(scope.deptId());
+        Integer allowedStage = currentDept == null ? null : currentDept.getProcessStage();
+        boolean stageConfigured = allowedStage != null;
+        context.setStageConfigured(stageConfigured);
+        context.setProcessStage(allowedStage);
+        context.setStageName(allowedStage == null ? null : stageName(allowedStage));
         context.setRejectedCount(countByStatus(scope.staffId(), BizEnums.PieceReportStatus.REJECTED.getCode()));
 
         List<MyReportContext.PlanOption> options = new ArrayList<>();
+        // 普通工人所属部门未配置大工序时不允许任选全部工序；管理员/生产负责人仍可查看全部。
+        if (!stageConfigured && !scope.canAudit()) {
+            context.setPlans(options);
+            log.info("[WG_MY_CONTEXT] staffId={} role={} plans=0 stageConfigured=false", scope.staffId(), scope.role());
+            return context;
+        }
         if (!scope.deptIds().isEmpty()) {
             // 本组在产计划：已下达(2)与生产中(3) 两种状态；部门集合动态取自部门树，新增小组自动纳入。
             List<PlProdPlan> plans = planMapper.selectList(new QueryWrapper<PlProdPlan>()
@@ -437,6 +453,13 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
                     .orderByAsc("created_at", "prod_plan_id"));
             for (PlProdPlan plan : plans) {
                 List<PlPlanProcess> processes = loadProcesses(plan.getId());
+                if (stageConfigured) {
+                    processes = processes.stream()
+                            .filter(row -> Objects.equals(
+                                    row.getProcessStage() == null ? plan.getProdProcess() : row.getProcessStage(),
+                                    allowedStage))
+                            .toList();
+                }
                 if (processes.isEmpty()) {
                     continue;
                 }
@@ -535,6 +558,16 @@ public class WgReportEntryServiceImpl implements WgReportEntryService {
         int stage = process.getProcessStage() == null
                 ? (plan.getProdProcess() == null ? 2 : plan.getProdProcess())
                 : process.getProcessStage();
+        CtDept currentDept = scope.deptId() == null ? null : deptMapper.selectById(scope.deptId());
+        Integer allowedStage = currentDept == null ? null : currentDept.getProcessStage();
+        if (allowedStage != null && !Objects.equals(stage, allowedStage)) {
+            throw new BusinessValidationException("当前部门【" + currentDept.getDeptName() + "】只能选择「"
+                    + stageName(allowedStage) + "」阶段工序下的工序");
+        }
+        if (allowedStage == null && !scope.canAudit()) {
+            String deptName = currentDept == null ? "未分配部门" : currentDept.getDeptName();
+            throw new BusinessValidationException("当前部门【" + deptName + "】未配置阶段工序，请联系管理员在部门管理中设置后再报工");
+        }
         BigDecimal price = resolvePrice(plan.getOrderId(), stage, process, null);
         BigDecimal amount = qty.subtract(reject).multiply(price).setScale(2, RoundingMode.HALF_UP);
 
