@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.chengtai.fashionmgmt.common.BaseCrudController;
 import com.chengtai.fashionmgmt.common.BaseService;
 import com.chengtai.fashionmgmt.common.Result;
+import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.pl.dto.PlanProgress;
 import com.chengtai.fashionmgmt.module.pl.dto.PlMatReqTemplateItem;
@@ -70,6 +71,13 @@ public class PlProdPlanController extends BaseCrudController<PlProdPlan> {
     @GetMapping("/options")
     public Result<List<PlProdPlan>> options() {
         return Result.success(service.page(1, 1000, null, "prod_plan_no", null).getRecords());
+    }
+
+    /** 生产计划归属部门选项：只返回生产部下面的启用子部门。 */
+    @Operation(summary = "查询生产计划归属部门选项")
+    @GetMapping("/dept-options")
+    public Result<List<CtDept>> deptOptions(@RequestParam(required = false) Long companyId) {
+        return Result.success(service.listProductionDeptOptions(companyId));
     }
 
     @Operation(summary = "查询可排产订单")

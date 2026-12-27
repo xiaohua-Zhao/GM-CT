@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /** 生产工序任务接口，按工序阶段提供裁剪、缝制、剪线、整烫和包装任务 CRUD。 */
 @Tag(name = "生产工序任务")
@@ -55,6 +56,20 @@ public class PlTaskController extends BaseCrudController<PlTask> {
     @Override
     protected IPage<PlTask> pageData(long current, long size, String keyword, Integer stage) {
         return service.pageByStage(current, size, keyword, keywordField(), stage);
+    }
+
+    /** 工序任务分页：在阶段基础上支持生产计划号、订单号和计划起止日期区间筛选。 */
+    @Override
+    protected IPage<PlTask> pageData(long current, long size, String keyword, Integer stage,
+                                     Map<String, Object> filters) {
+        return service.pageByStage(current, size, keyword, keywordField(), stage, filters);
+    }
+
+    /** 工序任务编辑详情：返回任务、计划工序及小工序（含工序说明）。 */
+    @Operation(summary = "工序任务编辑详情")
+    @GetMapping("/{taskId}/detail")
+    public Result<Map<String, Object>> detail(@PathVariable Long taskId) {
+        return Result.success(service.taskDetail(taskId));
     }
 
     /**

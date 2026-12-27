@@ -6,45 +6,54 @@ import { AUTH_SCOPE_OPTIONS } from '../constants/business'
 const taskColumns = [
   { prop: 'taskNo', label: '工序任务号', width: 155 },
   { prop: 'companyName', label: '所属公司', width: 120 },
-  { prop: 'prodPlanId', label: '生产计划', width: 155, type: 'lookup', lookup: 'prodPlans' },
+  { prop: 'prodPlanNo', label: '生产计划', width: 155 },
+  { prop: 'status', label: '任务状态', width: 105, type: 'option', options: 'ENUM:PROD_TASK_STATUS', flowKey: 'TASK' },
   { prop: 'processStage', label: '工序', width: 85, type: 'option', options: 'ENUM:PROCESS_STAGE' },
   { prop: 'deptId', label: '执行组', width: 130, type: 'lookup', lookup: 'depts' },
-  { prop: 'leaderId', label: '组长', width: 120, type: 'lookup', lookup: 'staffs' },
-  { prop: 'status', label: '任务状态', width: 105, type: 'option', options: 'ENUM:PROD_TASK_STATUS' },
+  { prop: 'leaderName', label: '组长', width: 120 },
   { prop: 'qtyPlan', label: '计划数量', width: 95 },
   { prop: 'qtyDone', label: '完成数量', width: 95 },
+  { prop: 'progress', label: '进度', width: 180, type: 'progress' },
   { prop: 'startDatePlan', label: '计划开始', width: 110 },
   { prop: 'endDatePlan', label: '计划结束', width: 110 },
   { prop: 'qcStatus', label: '质检状态', width: 100, type: 'option', options: 'ENUM:QC_STATUS' },
   { prop: 'updatedAt', label: '更新时间', width: 160, type: 'datetime' }
 ]
 
+const taskFilters = [
+  { prop: 'prodPlanNo', label: '生产计划号', type: 'input', placeholder: '请输入生产计划号' },
+  { prop: 'orderNo', label: '订单号', type: 'input', placeholder: '请输入订单号' },
+  { prop: 'startDateRange', label: '计划开始', type: 'daterange', startProp: 'startDateStart', endProp: 'startDateEnd' },
+  { prop: 'endDateRange', label: '计划结束', type: 'daterange', startProp: 'endDateStart', endProp: 'endDateEnd' }
+]
+
+// 六个工序页按阶段裁剪列：隐藏工序列；质检状态只在包装（5）和质检（6）阶段显示。
+function taskStageColumns(stage) {
+  return taskColumns.filter(column =>
+    column.prop !== 'processStage' && (column.prop !== 'qcStatus' || stage >= 5))
+}
+function taskStageFields() {
+  return taskFields.filter(field => field.prop !== 'processStage')
+}
+
 const taskFields = [
-  { prop: 'taskNo', label: '工序任务号', type: 'input' },
-  { prop: 'prodPlanId', label: '生产计划', type: 'number', required: true },
+  { prop: 'taskNo', label: '工序任务号', type: 'input', disabled: true },
+  { prop: 'prodPlanId', label: '生产计划', type: 'number', lookup: 'prodPlans', required: true, disabled: true },
   { prop: 'seqNo', label: '拆分序号', type: 'number', default: 1 },
   { prop: 'processStage', label: '阶段工序', type: 'select', options: 'ENUM:PROCESS_STAGE', default: 1 },
-  { prop: 'deptId', label: '执行组', type: 'number' },
-  { prop: 'leaderId', label: '组长', type: 'number' },
-  { prop: 'status', label: '任务状态', type: 'select', options: 'ENUM:PROD_TASK_STATUS', default: 1 },
-  { prop: 'qtyPlan', label: '计划数量', type: 'number', default: 0, precision: 2 },
-  { prop: 'qtyDone', label: '完成数量', type: 'number', default: 0, precision: 2 },
-  { prop: 'startDatePlan', label: '计划开始日期', type: 'date' },
-  { prop: 'endDatePlan', label: '计划结束日期', type: 'date' },
-  { prop: 'qcNeed', label: '需要质检', type: 'select', options: 'DICT:YES_NO', default: 1 },
-  { prop: 'qcStatus', label: '质检状态', type: 'select', options: 'ENUM:QC_STATUS', default: 0 },
-  { prop: 'qcType', label: '质检类型', type: 'select', options: 'DICT:QC_TYPE', default: 2 },
-  { prop: 'qcQtyCheck', label: '累计抽检量', type: 'number', default: 0, precision: 2 },
-  { prop: 'qcQtyPass', label: '累计合格量', type: 'number', default: 0, precision: 2 },
-  { prop: 'qcQtyReject', label: '累计不合格量', type: 'number', default: 0, precision: 2 },
-  { prop: 'qcInspectorId', label: '责任质检员', type: 'number' },
-  { prop: 'qcLastDate', label: '最近检验日期', type: 'date' },
-  { prop: 'issuedBy', label: '任务下发人', type: 'number' },
-  { prop: 'issuedAt', label: '任务下发时间', type: 'datetime' },
-  { prop: 'claimedBy', label: '任务领取人', type: 'number' },
-  { prop: 'claimedAt', label: '任务领取时间', type: 'datetime' },
-  { prop: 'actualStartAt', label: '实际开始时间', type: 'datetime' },
-  { prop: 'actualFinishAt', label: '实际完成时间', type: 'datetime' },
+  { prop: 'deptId', label: '部门', type: 'number', lookup: 'depts', disabled: true },
+  { prop: 'leaderId', label: '组长', type: 'number', lookup: 'staffs', disabled: true },
+  { prop: 'status', label: '任务状态', type: 'select', options: 'ENUM:PROD_TASK_STATUS', default: 1, disabled: true },
+  { prop: 'qtyPlan', label: '计划数量', type: 'number', default: 0, precision: 2, disabled: true },
+  { prop: 'qtyDone', label: '完成数量', type: 'number', default: 0, precision: 2, disabled: true },
+  { prop: 'startDatePlan', label: '计划开始日期', type: 'date', disabled: true },
+  { prop: 'endDatePlan', label: '计划结束日期', type: 'date', disabled: true },
+  { prop: 'issuedBy', label: '下发人', type: 'number', lookup: 'staffs', disabled: true },
+  { prop: 'issuedAt', label: '任务下发时间', type: 'datetime', disabled: true },
+  { prop: 'claimedBy', label: '领取人', type: 'number', lookup: 'staffs', disabled: true },
+  { prop: 'claimedAt', label: '任务领取时间', type: 'datetime', disabled: true },
+  { prop: 'actualStartAt', label: '实际开始时间', type: 'datetime', disabled: true },
+  { prop: 'actualFinishAt', label: '实际完成时间', type: 'datetime', disabled: true },
   { prop: 'remark', label: '备注', type: 'textarea' }
 ]
 
@@ -142,6 +151,7 @@ const extraBusinessConfigs = [
       { prop: 'deptId', label: '归属部门', width: 130, type: 'lookup', lookup: 'depts' },
       { prop: 'prodQty', label: '生产数量', width: 95 },
       { prop: 'prodProcess', label: '生产工序', width: 100, type: 'option', options: 'ENUM:PROCESS_STAGE' },
+      { prop: 'quarter', label: '季度', width: 90, type: 'option', options: 'DICT:QUARTER' },
       { prop: 'startDate', label: '计划开工', width: 110 }, { prop: 'endDate', label: '计划完工', width: 110 },
       { prop: 'status', label: '计划状态', width: 100, type: 'option', options: 'ENUM:PROD_PLAN_STATUS' },
       { prop: 'plannerId', label: '计划人', width: 120, type: 'lookup', lookup: 'staffs' },
@@ -154,6 +164,7 @@ const extraBusinessConfigs = [
       { prop: 'deptId', label: '归属部门', type: 'number' },
       { prop: 'prodQty', label: '生产数量', type: 'number', default: 0, precision: 2 },
       { prop: 'prodProcess', label: '生产工序', type: 'select', options: 'ENUM:PROCESS_STAGE', required: true, default: 1 },
+      { prop: 'quarter', label: '季度', type: 'select', options: 'DICT:QUARTER' },
       { prop: 'startDate', label: '计划开工日期', type: 'date', required: true },
       { prop: 'endDate', label: '计划完工日期', type: 'date', required: true },
       { prop: 'status', label: '计划状态', type: 'select', options: 'ENUM:PROD_PLAN_STATUS', default: 1 },
@@ -167,7 +178,8 @@ const extraBusinessConfigs = [
     key: 'prod-tasks', path: '/prod-tasks', title: '全部工序任务', api: '/pl/tasks', keywordField: 'taskNo',
     autoCodeField: 'taskNo', codeBizType: 'PROD_TASK', createLabel: '新增工序任务',
     description: '维护全部生产工序任务、组长、数量、质检和状态',
-    lookupKeys: ['prodPlans', 'depts', 'staffs'], columns: taskColumns, fields: taskFields
+    lookupKeys: ['prodPlans', 'depts', 'staffs'], columns: taskColumns, fields: taskFields,
+    filters: taskFilters
   },
   ...taskStageDefinitions.map(def => ({
     key: def.key,
@@ -175,13 +187,16 @@ const extraBusinessConfigs = [
     title: def.label,
     api: '/pl/tasks',
     keywordField: 'taskNo',
+    keywordLabel: '工序任务号',
+    searchPlaceholder: '请输入工序任务号',
     autoCodeField: 'taskNo',
     codeBizType: 'PROD_TASK',
     createLabel: '新增' + def.label.replace('工序', '') + '任务',
     description: def.description,
     lookupKeys: ['prodPlans', 'depts', 'staffs'],
-    columns: taskColumns,
-    fields: taskFields.filter(field => field.prop !== 'processStage'),
+    columns: taskStageColumns(def.stage),
+    fields: taskStageFields(),
+    filters: taskFilters,
     fixedFilters: { stage: def.stage },
     fixedValues: { processStage: def.stage }
   }))

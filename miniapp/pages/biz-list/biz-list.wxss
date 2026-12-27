@@ -1,0 +1,8 @@
+.biz-page {
+  padding-bottom: 48rpx;
+}
+
+.item-head-main {
+  flex: 1;
+  min-width: 0;
+}

@@ -34,7 +34,13 @@
         <div class="filter-item">
           <span class="filter-label">归属部门</span>
           <el-select v-model="filters.deptId" clearable filterable placeholder="请选择归属部门">
-            <el-option v-for="item in deptOptions" :key="item.id" :label="item.deptName" :value="item.id" />
+            <el-option v-for="item in productionDeptOptions" :key="item.id" :label="item.deptName" :value="item.id" />
+          </el-select>
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">季度</span>
+          <el-select v-model="filters.quarter" clearable placeholder="请选择季度">
+            <el-option v-for="item in quarterOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
         </div>
         <div class="filter-item">
@@ -65,37 +71,41 @@
           <el-date-picker v-model="filters.releaseTimeRange" type="daterange" value-format="YYYY-MM-DD"
                           start-placeholder="开始" end-placeholder="结束" />
         </div>
-      </div>
-      <div class="filter-actions">
-        <el-button type="primary" plain @click="search">查询</el-button>
-        <el-button @click="resetFilters">重置</el-button>
+        <div class="filter-actions-cell">
+          <el-button type="primary" plain @click="search">查询</el-button>
+          <el-button @click="resetFilters">重置</el-button>
+        </div>
       </div>
     </section>
 
     <section class="content-panel table-panel">
-      <el-table v-loading="loading" :data="rows" border stripe row-key="id">
+      <el-table v-loading="loading" :data="rows" border stripe row-key="id" show-summary :summary-method="planSummary">
         <el-table-column prop="prodPlanNo" label="生产计划单号" width="165" />
         <el-table-column label="订单号" width="150"><template #default="{ row }">{{ orderNoMap[row.orderId] || row.orderId || '—' }}</template></el-table-column>
+        <el-table-column label="计划状态" width="110"><template #default="{ row }"><StatusTag flow="PLAN" :value="row.status" /></template></el-table-column>
         <el-table-column label="客户" min-width="160"><template #default="{ row }">{{ customerName(row.orderId) }}</template></el-table-column>
         <el-table-column label="归属部门" width="135"><template #default="{ row }">{{ deptName(row.deptId) }}</template></el-table-column>
-        <el-table-column prop="prodQty" label="生产数量" width="100" />
+        <el-table-column label="季度" width="90"><template #default="{ row }">{{ row.quarter ? optionText(quarterOptions, row.quarter) : '—' }}</template></el-table-column>
+        <el-table-column prop="prodQty" label="生产数量" width="100" align="right" />
+        <el-table-column label="已生产数量" width="110" align="right">
+          <template #default="{ row }">{{ numText(productionDoneQty(row)) }}</template>
+        </el-table-column>
         <el-table-column label="生产工序" width="105">
           <template #default="{ row }">
             <el-tag v-if="row.prodProcess" type="info">{{ optionText(processStageOptions, row.prodProcess) }}</el-tag>
             <span v-else style="color:#f56c6c">未指定</span>
           </template>
         </el-table-column>
-        <el-table-column label="生产进度" width="150">
+        <el-table-column label="生产进度" width="300">
           <template #default="{ row }">
-            <el-progress v-if="progressMap[row.id]" :percentage="Number(progressMap[row.id].rate || 0)"
-                         :stroke-width="10"
-                         :status="Number(progressMap[row.id].rate || 0) >= 100 ? 'success' : undefined" />
+            <div v-if="progressMap[row.id]" :class="['plan-progress', planProgressTone(row)]">
+              <el-progress :percentage="planProgressRate(row)" :stroke-width="12" />
+            </div>
             <span v-else style="color: #94a3b8">—</span>
           </template>
         </el-table-column>
         <el-table-column prop="startDate" label="计划开工" width="115" />
         <el-table-column prop="endDate" label="计划完工" width="115" />
-        <el-table-column label="计划状态" width="110"><template #default="{ row }"><StatusTag flow="PLAN" :value="row.status" /></template></el-table-column>
         <el-table-column label="计划人" width="125"><template #default="{ row }">{{ staffName(row.plannerId) }}</template></el-table-column>
         <el-table-column label="下达时间" width="165"><template #default="{ row }">{{ row.releaseTime || '—' }}</template></el-table-column>
         <el-table-column label="操作" fixed="right" width="290" align="center">
@@ -126,7 +136,7 @@
             </el-input>
           </el-form-item>
           <el-form-item v-if="!editingId" label="订单款式" class="plan-wide">
-            <el-select v-model="selectedOrderItemIds" multiple filterable clearable collapse-tags collapse-tags-tooltip
+            <el-select v-model="selectedOrderItemIds" multiple filterable clearable
                        placeholder="不选默认全部款式" style="width:100%" @change="onOrderItemSelectionChange">
               <el-option v-for="item in orderItemOptions" :key="item.id" :label="orderItemLabel(item)" :value="item.id" />
             </el-select>
@@ -135,6 +145,11 @@
           <el-form-item label="生产工序" required>
             <el-select v-model="form.prodProcess" placeholder="该计划执行的工序" style="width:100%" @change="onProcessStageChange">
               <el-option v-for="item in processStageOptions" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="季度">
+            <el-select v-model="form.quarter" clearable placeholder="请选择季度" style="width:100%">
+              <el-option v-for="item in quarterOptions" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
           </el-form-item>
           <el-form-item label="归属部门"><div class="dept-picker"><el-input :model-value="deptDisplay" readonly placeholder="请选择生产组/部门" /><el-button @click="deptDialog=true">选择</el-button></div></el-form-item>
@@ -157,6 +172,9 @@
           </div>
           <el-table :data="processRows" size="small" border max-height="330px" empty-text="暂无工序：选择订单款式和生产工序后自动生成，也可手动添加">
             <el-table-column label="#" type="index" width="46" />
+            <el-table-column label="款式" min-width="120">
+              <template #default="{ row }"><span>{{ processStyleLabel(row) }}</span></template>
+            </el-table-column>
             <el-table-column label="工序名称" min-width="190">
               <template #default="{ row }"><span>{{ row.processName || '—' }}</span></template>
             </el-table-column>
@@ -186,6 +204,9 @@
                   <el-option v-for="t in reqTypeOptions" :key="t.value" :label="t.label" :value="t.value" />
                 </el-select>
               </template>
+            </el-table-column>
+            <el-table-column label="款式" width="120">
+              <template #default="{ row }"><el-input v-model="row.styleCode" placeholder="款式" /></template>
             </el-table-column>
             <el-table-column label="工序类型" width="105"><template #default="{ row }"><el-tag type="info" effect="plain">{{ optionText(processStageOptions, row.processStage) }}</el-tag></template></el-table-column>
             <el-table-column label="物料" min-width="235">
@@ -411,7 +432,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
-import { getPlanPage, getEligibleOrders, getEligibleOrderDetail, createPlan, updatePlan, deletePlan, releasePlan,
+import { getPlanPage, getEligibleOrders, getEligibleOrderDetail, getPlanDeptOptions, createPlan, updatePlan, deletePlan, releasePlan,
   getPlanProcesses, savePlanProcesses,
   getMaterialReqs, getMaterialReqTemplate, saveMaterialReq, confirmPickMaterialReq, voidMaterialReq,
   getPlanProgressBatch } from '../api/productionPlans'
@@ -455,12 +476,15 @@ const planMaterialReqNo = ref(null)
 const unitOptions = ref([])
 const staffOptions = ref([])
 const deptOptions = ref([])
+// 生产计划归属部门只取生产部下面的启用子部门，避免选到财务、经营等非生产部门。
+const productionDeptOptions = ref([])
 const deptDialog = ref(false)
 const form = reactive({})
 const deptPickerRows = computed(() => {
   const companyId = Number(selectedOrder.value?.companyId || orderInfo.value?.companyId || 0)
-  if (!companyId) return deptOptions.value
-  return deptOptions.value.filter(item => Number(item.companyId) === companyId)
+  if (!companyId) return productionDeptOptions.value
+  const rows = productionDeptOptions.value.filter(item => !item.companyId || Number(item.companyId) === companyId)
+  return rows.length ? rows : productionDeptOptions.value
 })
 const deptDisplay = computed(() => {
   const dept = deptOptions.value.find(item => Number(item.id) === Number(form.deptId))
@@ -492,7 +516,7 @@ const plannerLabel = computed(() => {
   return staff.staffCode ? `${staff.staffName}（${staff.staffCode}）` : staff.staffName
 })
 const filters = reactive({
-  keyword: '', stage: null, orderNo: '', unitId: null, unitName: '', deptId: null,
+  keyword: '', stage: null, orderNo: '', unitId: null, unitName: '', deptId: null, quarter: null,
   startDateRange: null, endDateRange: null, status: null, releaseBy: null, releaseTimeRange: null
 })
 // 客户弹框筛选：按客户名称模糊匹配。
@@ -532,6 +556,7 @@ const orderFilters = reactive({ keyword: '', unitId: null, orderDateStart: '', o
 // 下拉选项统一来自业务枚举与公共信息管理字典。
 const planStatusOptions = computed(() => enumOptions('PROD_PLAN_STATUS'))
 const processStageOptions = computed(() => enumOptions('PROCESS_STAGE'))
+const quarterOptions = computed(() => dictOptions('QUARTER'))
 const orderStatusOptions = computed(() => enumOptions('ORDER_STATUS'))
 const orderNoMap = ref({})
 const orderMap = ref({})
@@ -602,6 +627,7 @@ function planQueryParams() {
     orderNo: String(filters.orderNo || '').trim() || undefined,
     unitId: filters.unitId || undefined,
     deptId: filters.deptId || undefined,
+    quarter: filters.quarter || undefined,
     status: filters.status || undefined,
     releaseBy: filters.releaseBy || undefined
   }
@@ -625,14 +651,42 @@ async function load() {
   try {
     const response = await getPlanPage({ current: current.value, size: size.value, ...planQueryParams() })
     if (response.data?.code !== 0) throw new Error(response.data?.message || '查询失败')
-    rows.value = response.data.data?.records || []
+    const records = response.data.data?.records || []
     total.value = response.data.data?.total || 0
-    await loadOrderLabels(rows.value)
-    await loadProgress(rows.value)
+    await loadOrderLabels(records)
+    await loadProgress(records)
+    rows.value = records
   } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '查询生产计划失败') }
   finally { loading.value = false }
 }
 
+// 计划列表：已生产数量取当前页进度汇总，底部汇总行按当前列表页数据实时汇总。
+function productionDoneQty(row) {
+  const value = Number(progressMap.value[row.id]?.qtyDone || 0)
+  return Number.isFinite(value) ? value : 0
+}
+function planProgressRate(row) {
+  const value = Number(progressMap.value[row.id]?.rate || 0)
+  return Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0))
+}
+// 进度条颜色按完成率分档渐变：30%/50%/70% 切换档位。
+function planProgressTone(row) {
+  const rate = planProgressRate(row)
+  if (rate >= 70) return 'tone-70'
+  if (rate >= 50) return 'tone-50'
+  if (rate >= 30) return 'tone-30'
+  return 'tone-low'
+}
+function planSummary({ columns, data }) {
+  const qtyTotal = data.reduce((sum, row) => sum + Number(row.prodQty || 0), 0)
+  const doneTotal = data.reduce((sum, row) => sum + productionDoneQty(row), 0)
+  return columns.map((column, index) => {
+    if (index === 0) return '合计'
+    if (column.label === '生产数量') return numText(qtyTotal)
+    if (column.label === '已生产数量') return numText(doneTotal)
+    return ''
+  })
+}
 // 批量拉取当前页计划的工序进度，进度按件数折算，报工后即刷新。
 async function loadProgress(list) {
   const ids = list.map(row => row.id).filter(Boolean)
@@ -669,6 +723,7 @@ function resetFilters() {
   filters.unitId = null
   filters.unitName = ''
   filters.deptId = null
+  filters.quarter = null
   filters.startDateRange = null
   filters.endDateRange = null
   filters.status = null
@@ -676,11 +731,20 @@ function resetFilters() {
   filters.releaseTimeRange = null
   search()
 }
+async function loadProductionDeptOptions(companyId) {
+  try {
+    const response = await getPlanDeptOptions(companyId)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '加载生产部门失败')
+    productionDeptOptions.value = response.data?.data || []
+  } catch {
+    if (!companyId) productionDeptOptions.value = []
+  }
+}
 async function loadOptions() {
   // 各个下拉独立降级：某个基础资料无权限时不能拖垮客户、部门、员工等其他下拉。
   const results = await Promise.allSettled([
     loadLookupData('units'), loadLookupData('staffs'), loadLookupData('depts'),
-    loadLookupData('warehouses'), loadLookupData('materials')
+    loadLookupData('warehouses'), loadLookupData('materials'), getPlanDeptOptions()
   ])
   const pick = (index) => results[index].status === 'fulfilled' && Array.isArray(results[index].value)
     ? results[index].value : []
@@ -689,6 +753,9 @@ async function loadOptions() {
   deptOptions.value = pick(2)
   warehouseOptions.value = pick(3)
   materialOptions.value = pick(4)
+  const deptResult = results[5]
+  productionDeptOptions.value = deptResult.status === 'fulfilled' && deptResult.value.data?.code === 0
+    ? (deptResult.value.data.data || []) : []
 }
 // 计划人 = 归属部门负责人；部门没维护负责人时才保留原值。
 function syncPlannerByDept(deptId) {
@@ -703,6 +770,19 @@ watch(() => form.deptId, (value) => {
   if (!value) return
   if (!syncPlannerByDept(value)) ElMessage.warning('该部门未设置负责人，请先在「部门管理」维护负责人')
 })
+function applyDefaultProductionDept(preferredDeptId) {
+  const preferred = Number(preferredDeptId || 0)
+  const matched = preferred
+    ? productionDeptOptions.value.find(dept => Number(dept.id) === preferred)
+    : null
+  if (matched) {
+    form.deptId = matched.id
+    syncPlannerByDept(form.deptId)
+  } else {
+    form.deptId = null
+    form.plannerId = null
+  }
+}
 function openCreate() {
   editingId.value = null
   selectedOrder.value = null
@@ -732,14 +812,14 @@ async function openCreateFromOrder(orderId) {
     selectedOrder.value = { ...order }
     orderInfo.value = order
     orderItemOptions.value = detail.items || []
-    selectedOrderItemIds.value = []
+    selectedOrderItemIds.value = orderItemOptions.value.map(item => item.id).filter(id => id != null)
     form.orderId = order.id
     form.orderNo = order.orderNo
-    form.deptId = order.deptId || form.deptId
-    form.prodQty = Math.trunc(Number(order.qtyTotal || 0))
+    await loadProductionDeptOptions(order.companyId)
+    applyDefaultProductionDept(order.deptId)
+    syncProductionQtyFromSelectedItems()
     form.startDate = order.startDate || form.startDate
     form.endDate = order.deliveryDatePlan || form.endDate
-    syncPlannerByDept(form.deptId)
     await regenerateDraftRows()
   } catch (error) {
     planVisible.value = false
@@ -758,8 +838,8 @@ async function openEdit(row) {
     const r = await getEligibleOrderDetail(row.orderId)
     orderInfo.value = r.data?.data?.order || null
     selectedOrder.value = { ...selectedOrder.value, ...orderInfo.value }
-  } catch {}
-  orderItemOptions.value = []
+    orderItemOptions.value = r.data?.data?.items || []
+  } catch { orderItemOptions.value = [] }
   selectedOrderItemIds.value = []
   planMaterialRows.value = []
   planMaterialReqNo.value = null
@@ -798,6 +878,7 @@ async function loadProcesses(prodPlanId) {
     if (r.data?.code !== 0) throw new Error(r.data?.message || '加载计划工序失败')
     processRows.value = (r.data?.data || []).map(row => ({
       orderItemId: row.orderItemId || null,
+      styleCode: styleCodeByOrderItem(row.orderItemId),
       processId: row.processId || null,
       styleProcessId: row.styleProcessId || null,
       processStage: Number(row.processStage || currentPlanRow.value?.prodProcess || form.prodProcess || 0),
@@ -810,7 +891,7 @@ async function loadProcesses(prodPlanId) {
   } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '加载计划工序失败') }
 }
 function addProcessRow() {
-  processRows.value.push({ processName: '', qtyPlan: Number(form.prodQty || 0), price: 0, qtyDone: 0 })
+  processRows.value.push({ styleCode: '', processName: '', qtyPlan: Number(form.prodQty || 0), price: 0, qtyDone: 0 })
 }
 function removeProcessRow(index) {
   processRows.value.splice(index, 1)
@@ -860,7 +941,7 @@ async function saveProcesses() {
 }
 function resetForm() {
   Object.keys(form).forEach(key => delete form[key])
-  Object.assign(form, { prodPlanNo: '', orderId: null, prodProcess: null, deptId: null, prodQty: 0, startDate: '', endDate: '', status: 1, plannerId: null, remark: '' })
+  Object.assign(form, { prodPlanNo: '', orderId: null, prodProcess: null, quarter: null, deptId: null, prodQty: 0, startDate: '', endDate: '', status: 1, plannerId: null, remark: '' })
 }
 function openOrderPicker() {
   orderFilters.keyword = ''; orderFilters.unitId = null; orderFilters.orderDateStart = ''; orderFilters.orderDateEnd = ''; orderFilters.deliveryDateStart = ''; orderFilters.deliveryDateEnd = ''
@@ -892,18 +973,16 @@ async function confirmOrder() {
   }
   form.orderId = order.id
   form.orderNo = order.orderNo
-  form.deptId = order.deptId || form.deptId
   orderInfo.value = detail.order || null
   selectedOrder.value = { ...order, ...(detail.order || {}) }
+  await loadProductionDeptOptions(selectedOrder.value.companyId || order.companyId)
+  applyDefaultProductionDept(order.deptId)
   orderItemOptions.value = detail.items || []
-  selectedOrderItemIds.value = []
-  // 未指定款式时默认全部明细，数量取订单总数量。
-  form.prodQty = selectedOrder.value.qtyTotal != null
-    ? Math.trunc(Number(selectedOrder.value.qtyTotal))
-    : form.prodQty
+  // 默认选中全部订单款式，生产数量按所选款式的明细数量自动汇总。
+  selectedOrderItemIds.value = orderItemOptions.value.map(item => item.id).filter(id => id != null)
+  syncProductionQtyFromSelectedItems()
   form.startDate = selectedOrder.value.startDate || form.startDate
   form.endDate = selectedOrder.value.deliveryDatePlan || form.endDate
-  syncPlannerByDept(form.deptId)
   orderPickerVisible.value = false
   await regenerateDraftRows()
 }
@@ -916,11 +995,29 @@ function orderItemLabel(item) {
   const spec = [item.color, item.size].filter(Boolean).join('/')
   return `${style}${spec ? ' · ' + spec : ''} · ${numText(item.qty)} 件`
 }
-async function onOrderItemSelectionChange() {
+function styleCodeByOrderItem(orderItemId) {
+  if (orderItemId == null) return ''
+  const item = orderItemOptions.value.find(it => Number(it.id) === Number(orderItemId))
+  return item?.styleCode || ''
+}
+function processStyleLabel(row) {
+  return row.styleCode || styleCodeByOrderItem(row.orderItemId) || '—'
+}
+// 生产数量默认跟随所选订单款式：汇总所选明细的订单数量；没有明细数量时退回订单总数量。
+function syncProductionQtyFromSelectedItems() {
   const items = effectiveOrderItems.value
-  form.prodQty = selectedOrderItemIds.value.length
-    ? Math.trunc(items.reduce((sum, item) => sum + Number(item.qty || 0), 0))
-    : Math.trunc(Number(selectedOrder.value?.qtyTotal ?? orderInfo.value?.qtyTotal ?? form.prodQty ?? 0))
+  if (items.length) {
+    const sum = items.reduce((total, item) => total + Number(item.qty || 0), 0)
+    if (Number.isFinite(sum) && sum > 0) {
+      form.prodQty = Math.trunc(sum)
+      return
+    }
+  }
+  const fallback = selectedOrder.value?.qtyTotal ?? orderInfo.value?.qtyTotal
+  if (fallback != null) form.prodQty = Math.trunc(Number(fallback))
+}
+async function onOrderItemSelectionChange() {
+  syncProductionQtyFromSelectedItems()
   await regenerateDraftRows()
 }
 function onProcessStageChange() { return regenerateDraftRows() }
@@ -999,8 +1096,11 @@ async function regenerateDraftRows(confirmOverwrite = false) {
           const key = styleId + ':' + (row.processId ? 'p:' + row.processId : 'n:' + String(row.processName || '').replace(/\s/g, ''))
           if (seenProcess.has(key)) continue
           seenProcess.add(key)
+          const firstItem = items.find(item => Number(item.styleId) === Number(styleId))
           generatedProcesses.push({
-            orderItemId: items.find(item => Number(item.styleId) === Number(styleId))?.id || null,
+            orderItemId: firstItem?.id || null,
+            styleId,
+            styleCode: firstItem?.styleCode || ('款式#' + styleId),
             processId: row.processId || null,
             styleProcessId: row.id || null,
             processStage: Number(form.prodProcess),
@@ -1387,7 +1487,7 @@ onMounted(async () => {
 
 <style scoped>
 .order-breadcrumb{margin:0 0 7px;color:#2b6cb0;font-size:12px}.filter-panel,.picker-filters{display:flex;flex-wrap:wrap;gap:10px}.filter-panel{margin-bottom:14px}.picker-filters{margin-bottom:14px}.table-panel{padding:0}.pager{margin:16px}.plan-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}.plan-wide{grid-column:1/-1}@media(max-width:800px){.plan-form-grid{grid-template-columns:1fr}.plan-wide{grid-column:auto}}
-.plan-filter-panel{padding:16px 18px}.filter-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px 20px;align-items:center;width:100%}.filter-item{display:flex;align-items:center;gap:8px;min-width:0}.filter-label{flex:0 0 64px;font-size:13px;color:#606266;white-space:nowrap;text-align:right}.filter-item :deep(.el-input),.filter-item :deep(.el-select),.filter-item :deep(.el-date-editor){flex:1;width:100%!important;min-width:0}.filter-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid #eef1f5}@media(max-width:1400px){.filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.plan-filter-panel{padding:16px 18px}.filter-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 20px;align-items:center;width:100%}.filter-item{display:flex;align-items:center;gap:8px;min-width:0}.filter-label{flex:0 0 64px;font-size:13px;color:#606266;white-space:nowrap;text-align:right}.filter-item :deep(.el-input),.filter-item :deep(.el-select),.filter-item :deep(.el-date-editor){flex:1;width:100%!important;min-width:0}.filter-actions-cell{display:flex;justify-content:flex-end;align-items:center;gap:10px;min-width:0}@media(max-width:1400px){.filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .req-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
 .req-query{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
 .req-search-hint{font-size:12px;color:#909399}.req-meta{display:flex;align-items:center;margin-bottom:10px}.req-tip{margin-top:8px;color:#909399;font-size:12px}
@@ -1395,4 +1495,13 @@ onMounted(async () => {
 .plan-process-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:13px;font-weight:600;color:#303133}
 .plan-process-tip{margin-top:8px;color:#909399;font-size:12px;line-height:1.6}
 .dept-picker{display:flex;gap:8px;width:100%}.dept-picker .el-input{flex:1}.process-desc{color:#65758a;font-size:12px;line-height:1.5;white-space:normal}
+.plan-progress :deep(.el-progress-bar__inner){background:linear-gradient(90deg,#f87171,#fb923c)}
+.plan-progress.tone-30 :deep(.el-progress-bar__inner){background:linear-gradient(90deg,#f59e0b,#facc15)}
+.plan-progress.tone-50 :deep(.el-progress-bar__inner){background:linear-gradient(90deg,#38bdf8,#2563eb)}
+.plan-progress.tone-70 :deep(.el-progress-bar__inner){background:linear-gradient(90deg,#34d399,#16a34a)}
+.plan-progress.tone-low :deep(.el-progress__text){color:#ef4444}
+.plan-progress.tone-30 :deep(.el-progress__text){color:#d97706}
+.plan-progress.tone-50 :deep(.el-progress__text){color:#2563eb}
+.plan-progress.tone-70 :deep(.el-progress__text){color:#16a34a}
+.table-panel :deep(.el-table__footer td){font-weight:600;background:#f8fafc!important;color:#303133}
 </style>

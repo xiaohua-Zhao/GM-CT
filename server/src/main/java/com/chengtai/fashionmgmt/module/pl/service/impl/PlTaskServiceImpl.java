@@ -9,12 +9,20 @@ import com.chengtai.fashionmgmt.common.BusinessValueUtils;
 import com.chengtai.fashionmgmt.common.ColumnNames;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
+import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
+import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
+import com.chengtai.fashionmgmt.module.pl.entity.PlPlanProcess;
 import com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan;
 import com.chengtai.fashionmgmt.module.pl.entity.PlTask;
+import com.chengtai.fashionmgmt.module.pl.entity.PlTaskSub;
+import com.chengtai.fashionmgmt.module.pl.mapper.PlPlanProcessMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlProdPlanMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlTaskMapper;
+import com.chengtai.fashionmgmt.module.pl.mapper.PlTaskSubMapper;
 import com.chengtai.fashionmgmt.module.pl.service.PlTaskService;
+import com.chengtai.fashionmgmt.module.sys.entity.SysStyleProcess;
+import com.chengtai.fashionmgmt.module.sys.mapper.SysStyleProcessMapper;
 import com.chengtai.fashionmgmt.module.sys.service.CodeGeneratorService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,7 +31,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** 生产工序任务业务服务，保存、修改和删除均使用自定义 SQL。 */
 @Slf4j
@@ -32,6 +44,10 @@ import java.util.List;
 public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask> implements PlTaskService {
     private final PlTaskMapper mapper;
     private final PlProdPlanMapper planMapper;
+    private final PlPlanProcessMapper planProcessMapper;
+    private final PlTaskSubMapper subMapper;
+    private final SysStyleProcessMapper styleProcessMapper;
+    private final CtDeptMapper deptMapper;
     private final CodeGeneratorService codeGeneratorService;
     private final CompanyService companyService;
     private final BusinessLogJson logJson;
@@ -63,8 +79,20 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         if (request.getDeptId() == null || !companyService.deptBelongsToCompany(request.getDeptId(), companyId)) {
             request.setDeptId(companyService.resolveDeptForCompany(null, plan == null ? null : plan.getDeptId(), companyId));
         }
+        if (request.getLeaderId() == null && request.getDeptId() != null) {
+            CtDept dept = deptMapper.selectById(request.getDeptId());
+            if (dept != null && dept.getLeaderStaffId() != null) {
+                request.setLeaderId(dept.getLeaderStaffId());
+            }
+        }
         // 任务号一律后台生成，忽略客户端传入值。
         request.setTaskNo(codeGeneratorService.generate("PROD_TASK").getPreviewCode());
+        // 下发人/下发时间未传入时按当前操作人和当前时间补齐。
+        Long operatorId = currentUserId();
+        String now = java.time.LocalDateTime.now()
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        if (request.getIssuedBy() == null) request.setIssuedBy(operatorId);
+        if (!StringUtils.hasText(request.getIssuedAt())) request.setIssuedAt(now);
         validate(request, true);
         if (mapper.countByTaskNo(request.getTaskNo(), null) > 0) {
             throw new BusinessValidationException("工序任务号已存在：" + request.getTaskNo());
@@ -94,10 +122,37 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         String originalTaskNo = existing.getTaskNo();
         Long originalPlanId = existing.getProdPlanId();
         Long originalCompanyId = existing.getCompanyId();
+        // 工序任务号、生产计划、部门、组长、任务状态、数量、计划日期和自动时间字段均来自生产计划/流程操作，编辑时禁止覆盖。
+        Long originalDeptId = existing.getDeptId();
+        Long originalLeaderId = existing.getLeaderId();
+        Integer originalStatus = existing.getStatus();
+        BigDecimal originalQtyPlan = existing.getQtyPlan();
+        BigDecimal originalQtyDone = existing.getQtyDone();
+        String originalStartDate = existing.getStartDatePlan();
+        String originalEndDate = existing.getEndDatePlan();
+        Long originalIssuedBy = existing.getIssuedBy();
+        String originalIssuedAt = existing.getIssuedAt();
+        Long originalClaimedBy = existing.getClaimedBy();
+        String originalClaimedAt = existing.getClaimedAt();
+        String originalActualStart = existing.getActualStartAt();
+        String originalActualFinish = existing.getActualFinishAt();
         BusinessValueUtils.copyNonNullProperties(request, existing);
         existing.setTaskNo(originalTaskNo);
         existing.setProdPlanId(originalPlanId);
         existing.setCompanyId(originalCompanyId);
+        existing.setDeptId(originalDeptId);
+        existing.setLeaderId(originalLeaderId);
+        existing.setStatus(originalStatus);
+        existing.setQtyPlan(originalQtyPlan);
+        existing.setQtyDone(originalQtyDone);
+        existing.setStartDatePlan(originalStartDate);
+        existing.setEndDatePlan(originalEndDate);
+        existing.setIssuedBy(originalIssuedBy);
+        existing.setIssuedAt(originalIssuedAt);
+        existing.setClaimedBy(originalClaimedBy);
+        existing.setClaimedAt(originalClaimedAt);
+        existing.setActualStartAt(originalActualStart);
+        existing.setActualFinishAt(originalActualFinish);
         if (existing.getDeptId() != null && originalCompanyId != null && !companyService.deptBelongsToCompany(existing.getDeptId(), originalCompanyId)) {
             throw new BusinessValidationException("执行部门必须属于生产计划所属公司");
         }
@@ -118,9 +173,98 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
      */
     @Override
     public IPage<PlTask> pageByStage(long current, long size, String keyword, String keywordColumn, Integer processStage) {
+        return pageByStage(current, size, keyword, keywordColumn, processStage, null);
+    }
+
+    /** 按工序阶段 + 业务筛选条件（生产计划号、订单号、计划起止日期区间）分页查询任务。 */
+    @Override
+    public IPage<PlTask> pageByStage(long current, long size, String keyword, String keywordColumn,
+                                     Integer processStage, Map<String, Object> filters) {
         return mapper.pageTasks(new Page<>(current, size),
                 StringUtils.hasText(keyword) ? keyword.trim() : null,
-                ColumnNames.check(keywordColumn), processStage);
+                ColumnNames.check(keywordColumn), processStage,
+                filterText(filters, "prodPlanNo"),
+                filterText(filters, "orderNo"),
+                filterText(filters, "startDateStart"),
+                filterText(filters, "startDateEnd"),
+                filterText(filters, "endDateStart"),
+                filterText(filters, "endDateEnd"));
+    }
+
+    /** 工序任务编辑详情：任务、计划工序与小工序明细（含工序说明）一次返回。 */
+    @Override
+    public Map<String, Object> taskDetail(Long taskId) {
+        PlTask task = findById(taskId);
+        if (task == null) {
+            throw new BusinessValidationException("工序任务不存在");
+        }
+        List<PlPlanProcess> planProcesses = task.getProdPlanId() == null || task.getProcessStage() == null
+                ? List.of()
+                : planProcessMapper.listByPlanStage(task.getProdPlanId(), task.getProcessStage());
+        List<PlTaskSub> subs = subMapper.listByTaskId(taskId);
+        Map<Long, String> descByStyle = new HashMap<>();
+        Map<String, String> descByName = new HashMap<>();
+        List<Map<String, Object>> processRows = new ArrayList<>();
+        for (PlPlanProcess process : planProcesses) {
+            String desc = resolveProcessDesc(process.getProcessDesc(), process.getStyleProcessId());
+            if (process.getStyleProcessId() != null && StringUtils.hasText(desc)) {
+                descByStyle.putIfAbsent(process.getStyleProcessId(), desc);
+            }
+            if (StringUtils.hasText(process.getProcessName()) && StringUtils.hasText(desc)) {
+                descByName.putIfAbsent(process.getProcessName().trim(), desc);
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", process.getId());
+            row.put("seqNo", process.getSeqNo());
+            row.put("processName", process.getProcessName());
+            row.put("processDesc", desc);
+            row.put("qtyPlan", process.getQtyPlan());
+            row.put("qtyDone", process.getQtyDone());
+            row.put("price", process.getPrice());
+            row.put("status", process.getStatus());
+            row.put("remark", process.getRemark());
+            processRows.add(row);
+        }
+        List<Map<String, Object>> subRows = new ArrayList<>();
+        for (PlTaskSub sub : subs) {
+            String desc = sub.getStyleProcessId() == null ? null : descByStyle.get(sub.getStyleProcessId());
+            if (!StringUtils.hasText(desc) && StringUtils.hasText(sub.getSubName())) {
+                desc = descByName.get(sub.getSubName().trim());
+            }
+            desc = resolveProcessDesc(desc, sub.getStyleProcessId());
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", sub.getId());
+            row.put("seqNo", sub.getSubSeq());
+            row.put("subName", sub.getSubName());
+            row.put("processDesc", desc);
+            row.put("qtyPlan", sub.getQtyPlan());
+            row.put("qtyDone", sub.getQtyDone());
+            row.put("price", sub.getPrice());
+            row.put("status", sub.getStatus());
+            row.put("remark", sub.getRemark());
+            subRows.add(row);
+        }
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("task", task);
+        detail.put("processes", processRows);
+        detail.put("subTasks", subRows);
+        return detail;
+    }
+
+    /** 工序说明兜底：计划工序快照为空时按款式工序取，确保工人能看到维护好的工序说明。 */
+    private String resolveProcessDesc(String desc, Long styleProcessId) {
+        if (StringUtils.hasText(desc)) return desc.trim();
+        if (styleProcessId == null) return "";
+        SysStyleProcess styleProcess = styleProcessMapper.selectById(styleProcessId);
+        return styleProcess != null && StringUtils.hasText(styleProcess.getProcessDesc())
+                ? styleProcess.getProcessDesc().trim() : "";
+    }
+
+    /** 取筛选参数并去除空白，空串按未传处理。 */
+    private String filterText(Map<String, Object> filters, String key) {
+        if (filters == null || filters.get(key) == null) return null;
+        String value = String.valueOf(filters.get(key)).trim();
+        return value.isEmpty() ? null : value;
     }
 
     /**
@@ -177,6 +321,12 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         }
         // 状态 3 = 已领取；不写完成量，完成量只由报工累计回写。
         mapper.updateStatus(taskId, 3, null);
+        Long operatorId = currentUserId();
+        if (operatorId != null) {
+            String now = java.time.LocalDateTime.now()
+                    .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+            mapper.markClaimed(taskId, operatorId, now);
+        }
         log.info("[PL_TASK][PICKUP] taskId={} taskNo={}", taskId, task.getTaskNo());
         return findById(taskId);
     }
@@ -192,6 +342,13 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         }
         if (BizEnums.ProdTaskStatus.DONE.matches(task.getStatus())) {
             throw new BusinessValidationException("该任务已完成，不能重复开工");
+        }
+        if (BizEnums.ProdTaskStatus.PRODUCING.matches(task.getStatus())) {
+            throw new BusinessValidationException("该任务已开工，无需重复开工");
+        }
+        // 裁剪/缝制/剪线/整烫/包装五个工序任务：必须确认领料完成后才允许开工。
+        if (isMaterialGatedStage(task) && !Integer.valueOf(1).equals(task.getMaterialPicked())) {
+            throw new BusinessValidationException("该任务尚未领完料，请先在领料操作中确认领料后再开工");
         }
         mapper.updateStatus(taskId, 4, null);
         log.info("[PL_TASK][START] taskId={} taskNo={}", taskId, task.getTaskNo());
@@ -210,6 +367,10 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         if (BizEnums.ProdTaskStatus.REJECTED.matches(task.getStatus())) {
             throw new BusinessValidationException("该任务已被驳回，不能完工");
         }
+        // 裁剪/缝制/剪线/整烫/包装五个工序任务：必须开工（生产中）后才允许完工。
+        if (isMaterialGatedStage(task) && !BizEnums.ProdTaskStatus.PRODUCING.matches(task.getStatus())) {
+            throw new BusinessValidationException("该任务尚未开工，请先开工后再完工");
+        }
         String now = java.time.LocalDateTime.now()
                 .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
         // 状态 5 = 已完成，同时写入实际完成时间，供计件工资与进度汇总取数。
@@ -217,6 +378,12 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         log.info("[PL_TASK][FINISH] taskId={} taskNo={} qtyDone={} qtyPlan={}",
                 taskId, task.getTaskNo(), task.getQtyDone(), task.getQtyPlan());
         return findById(taskId);
+    }
+
+    /** 裁剪/缝制/剪线/整烫/包装五个工序（阶段 1~5）执行“领料→开工→完工”约束，质检阶段不受限。 */
+    private boolean isMaterialGatedStage(PlTask task) {
+        return task != null && task.getProcessStage() != null
+                && task.getProcessStage() >= 1 && task.getProcessStage() <= 5;
     }
 
     /** 查询并校验任务存在。 */
@@ -240,6 +407,12 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         if (entity.getStatus() == null) entity.setStatus(BizEnums.ProdTaskStatus.DRAFT.getCode());
         entity.setQtyPlan(BusinessValueUtils.zero(entity.getQtyPlan()));
         entity.setQtyDone(BusinessValueUtils.zero(entity.getQtyDone()));
+        if (entity.getDeptId() != null && entity.getLeaderId() == null) {
+            CtDept dept = deptMapper.selectById(entity.getDeptId());
+            if (dept != null && dept.getLeaderStaffId() != null) {
+                entity.setLeaderId(dept.getLeaderStaffId());
+            }
+        }
         if (entity.getQcNeed() == null) entity.setQcNeed(1);
         if (entity.getQcStatus() == null) entity.setQcStatus(0);
         if (entity.getQcType() == null) entity.setQcType(2);

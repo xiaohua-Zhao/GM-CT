@@ -1,6 +1,6 @@
 const { request } = require('../../utils/request')
 const { getToken } = require('../../utils/auth')
-const { RESOURCE, guardPage, goHome } = require('../../utils/permissions')
+const { RESOURCE, guardPage, goHome, goBack } = require('../../utils/permissions')
 const { PLAN_STATUS_TEXT, PLAN_STATUS_CLASS, PROCESS_STAGE_TEXT } = require('../../utils/constants')
 const { plain } = require('../../utils/format')
 const { loadOptions, enumText } = require('../../utils/options')
@@ -31,6 +31,7 @@ Page({
   },
 
   goHome,
+  goBack,
 
   async onShow() {
     if (!getToken()) {

@@ -1,5 +1,7 @@
 <import src="../../templates/denied.wxml" />
+<import src="../../templates/back-bar.wxml" />
 <template is="denied" wx:if="{{denied}}" data="{{message: deniedMessage}}" />
+<template is="back-bar" />
 <view wx:if="{{!denied}}" class="container reimburse-page">
   <view class="search-card">
     <input class="search-input" value="{{keyword}}" placeholder="单号 / 事由 / 申请人" bindinput="onSearchInput" bindconfirm="search" />

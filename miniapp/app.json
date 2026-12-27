@@ -12,7 +12,9 @@
     "pages/reimburse/reimburse",
     "pages/reimburse-detail/reimburse-detail",
     "pages/equipment/equipment",
-    "pages/equipment-detail/equipment-detail"
+    "pages/equipment-detail/equipment-detail",
+    "pages/biz-list/biz-list",
+    "pages/biz-detail/biz-detail"
   ],
   "window": {
     "navigationBarTitleText": "成泰服装管理",

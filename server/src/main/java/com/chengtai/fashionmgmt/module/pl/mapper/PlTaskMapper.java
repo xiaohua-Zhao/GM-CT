@@ -18,12 +18,18 @@ public interface PlTaskMapper extends BaseMapper<PlTask> {
     /** 取指定计划下的全部未删除工序任务，按工序阶段、序号升序。 */
     List<PlTask> listByPlanId(@Param("prodPlanId") Long prodPlanId);
 
-    /** 工序任务分页列表，可按工序阶段过滤。 */
+    /** 工序任务分页列表，可按工序阶段、生产计划号、订单号和计划起止日期过滤。 */
     com.baomidou.mybatisplus.core.metadata.IPage<PlTask> pageTasks(
             com.baomidou.mybatisplus.core.metadata.IPage<PlTask> page,
             @Param("keyword") String keyword,
             @Param("keywordColumn") String keywordColumn,
-            @Param("processStage") Integer processStage);
+            @Param("processStage") Integer processStage,
+            @Param("prodPlanNo") String prodPlanNo,
+            @Param("orderNo") String orderNo,
+            @Param("startDateStart") String startDateStart,
+            @Param("startDateEnd") String startDateEnd,
+            @Param("endDateStart") String endDateStart,
+            @Param("endDateEnd") String endDateEnd);
 
     /** 按主键取一条未删除工序任务。 */
     PlTask findByIdForBusiness(@Param("taskId") Long taskId);
@@ -92,8 +98,18 @@ public interface PlTaskMapper extends BaseMapper<PlTask> {
     /** 撤销驳回：把该计划下被驳回的任务按实际进度恢复（完工 5 / 生产中 4 / 待下发 1）。 */
     int restoreByPlan(@Param("prodPlanId") Long prodPlanId);
 
-    /** 任务状态流转：领取 3 / 开工 4 / 完工 5，完工时写实际完成时间。 */
+    /** 任务状态流转：领取 3 / 开工 4 / 完工 5，完工时写实际完成时间，开工时补写实际开始时间。 */
     int updateStatus(@Param("taskId") Long taskId,
                      @Param("status") Integer status,
                      @Param("finishTime") String finishTime);
+
+    /** 组长领取任务：写入领取人和领取时间。 */
+    int markClaimed(@Param("taskId") Long taskId,
+                    @Param("claimedBy") Long claimedBy,
+                    @Param("claimedAt") String claimedAt);
+
+    /** 领料确认：计划下任务写入领取人/领取时间，待领取任务同步推进为已领取。 */
+    int markClaimedByPlan(@Param("prodPlanId") Long prodPlanId,
+                          @Param("claimedBy") Long claimedBy,
+                          @Param("claimedAt") String claimedAt);
 }

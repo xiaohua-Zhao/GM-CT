@@ -107,6 +107,7 @@ public interface PlProdPlanMapper extends BaseMapper<PlProdPlan> {
             @Param("keyword") String keyword,
             @Param("keywordColumn") String keywordColumn,
             @Param("prodProcess") Integer prodProcess,
+            @Param("quarter") Integer quarter,
             @Param("orderNo") String orderNo,
             @Param("unitId") Long unitId,
             @Param("deptId") Long deptId,

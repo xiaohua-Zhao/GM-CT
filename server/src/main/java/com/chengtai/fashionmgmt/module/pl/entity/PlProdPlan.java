@@ -28,6 +28,7 @@ public class PlProdPlan extends BaseEntity implements com.chengtai.fashionmgmt.c
     private Long orderId; // 订单ID
     private BigDecimal prodQty; // 生产数量
     private Integer prodProcess; // 生产工序：1裁剪 2缝制 3剪线 4整烫 5包装 6质检
+    private Integer quarter; // 季度：1~4，取公共基础信息 QUARTER 值集
     private String startDate; // 计划开工日期
     private String endDate; // 计划完工日期
     private Integer status; // 计划状态

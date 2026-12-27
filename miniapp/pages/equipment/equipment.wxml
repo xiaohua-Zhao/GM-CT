@@ -1,5 +1,7 @@
 <import src="../../templates/denied.wxml" />
+<import src="../../templates/back-bar.wxml" />
 <template is="denied" wx:if="{{denied}}" data="{{message: deniedMessage}}" />
+<template is="back-bar" />
 <view wx:if="{{!denied}}" class="container equipment-page">
   <view wx:if="{{canDevices && canLogs}}" class="segment-bar">
     <view class="segment-item {{tab === 'devices' ? 'segment-active' : ''}}" data-tab="devices" bindtap="switchTab">设备台账</view>

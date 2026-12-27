@@ -1,5 +1,7 @@
 <import src="../../templates/denied.wxml" />
+<import src="../../templates/back-bar.wxml" />
 <template is="denied" wx:if="{{denied}}" data="{{message: deniedMessage}}" />
+<template is="back-bar" />
 <view wx:if="{{!denied}}" class="container plan-page">
   <view class="search-card">
     <input class="search-input" value="{{keyword}}" placeholder="生产计划单号" bindinput="onSearchInput" bindconfirm="search" />

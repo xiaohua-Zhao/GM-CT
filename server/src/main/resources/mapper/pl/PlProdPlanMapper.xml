@@ -64,10 +64,10 @@
 
     <!-- 用途：新增生产计划（一条计划一道工序），prod_plan_no 由后台编码生成。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
-        INSERT INTO ct_gm.t_pl_prod_plan(company_id, dept_id, prod_plan_no, order_id, prod_qty, prod_process, start_date, end_date,
+        INSERT INTO ct_gm.t_pl_prod_plan(company_id, dept_id, prod_plan_no, order_id, prod_qty, prod_process, quarter, start_date, end_date,
                                          status, planner_id, release_by, release_time, remark,
                                          created_at, updated_at, created_by, is_del)
-        VALUES (#{entity.companyId}, #{entity.deptId}, #{entity.prodPlanNo}, #{entity.orderId}, #{entity.prodQty}, #{entity.prodProcess},
+        VALUES (#{entity.companyId}, #{entity.deptId}, #{entity.prodPlanNo}, #{entity.orderId}, #{entity.prodQty}, #{entity.prodProcess}, #{entity.quarter},
                 #{entity.startDate}, #{entity.endDate}, #{entity.status}, #{entity.plannerId},
                 #{entity.releaseBy}, #{entity.releaseTime}, #{entity.remark}, NOW(), NOW(), #{createdBy}, 0)
     </insert>
@@ -78,6 +78,7 @@
         SET dept_id=#{entity.deptId},
             prod_qty=#{entity.prodQty},
             prod_process=#{entity.prodProcess},
+            quarter=#{entity.quarter},
             start_date=#{entity.startDate},
             end_date=#{entity.endDate},
             status=#{entity.status},
@@ -165,6 +166,7 @@
         p.order_id,
         p.prod_qty,
         p.prod_process,
+        p.quarter,
         p.start_date,
         p.end_date,
         p.status,
@@ -197,6 +199,9 @@
         </if>
         <if test="prodProcess != null">
             AND p.prod_process = #{prodProcess}
+        </if>
+        <if test="quarter != null">
+            AND p.quarter = #{quarter}
         </if>
         <if test="orderNo != null and orderNo != ''">
             AND p.order_id IN (

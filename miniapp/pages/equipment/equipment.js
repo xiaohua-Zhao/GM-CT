@@ -1,6 +1,6 @@
 const { request } = require('../../utils/request')
 const { getToken } = require('../../utils/auth')
-const { ACTION, RESOURCE, hasPermission, guardPage, goHome } = require('../../utils/permissions')
+const { ACTION, RESOURCE, hasPermission, guardPage, goHome, goBack } = require('../../utils/permissions')
 const {
   DEVICE_STATUS_TEXT,
   DEVICE_STATUS_CLASS,
@@ -48,6 +48,7 @@ Page({
   },
 
   goHome,
+  goBack,
 
   async onShow() {
     if (!getToken()) {

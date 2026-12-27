@@ -1,5 +1,6 @@
 package com.chengtai.fashionmgmt.module.pl.service.impl;
 
+import com.chengtai.fashionmgmt.common.Constants;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
@@ -29,6 +30,8 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -83,7 +86,7 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
         if (plan == null) {
             throw new BusinessValidationException("生产计划不存在");
         }
-        assertCanOperate(plan);
+        assertCanMaintain(plan);
         // 领料单只在计划未下发时维护；下发后流水已生成，再改会跟出库单对不上。
         if (!Integer.valueOf(BizEnums.ProdPlanStatus.DRAFT.getCode()).equals(plan.getStatus())) {
             throw new BusinessValidationException("计划已下发生产，不能再新增或修改领料单");
@@ -176,6 +179,9 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
             throw new BusinessValidationException("库存不足，不能确认领料：" + String.join("；", problems));
         }
         reqMapper.markPicked(prodPlanId, reqNo);
+        // 领料确认即任务领取：领取人/领取时间取当前确认人与确认时间，待领取任务同步推进为已领取。
+        taskMapper.markClaimedByPlan(prodPlanId, currentUserId(),
+                LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
         markOrderProducing(prodPlanId, reqNo);
         log.info("[MATERIAL_REQ][CONFIRM_PICK] planId={} reqNo={} lines={}", prodPlanId, reqNo, rows.size());
         return group(reqMapper.listByReqNo(reqNo)).stream().findFirst().orElse(null);
@@ -215,7 +221,7 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
     public PlMaterialReqGroup voidReq(Long prodPlanId, String reqNo) {
         PlProdPlan plan = planMapper.selectById(prodPlanId);
         if (plan == null) throw new BusinessValidationException("生产计划不存在");
-        assertCanOperate(plan);
+        assertCanMaintain(plan);
         List<PlMaterialReq> rows = requireRows(prodPlanId, reqNo);
         Integer status = rows.get(0).getStatus();
         // 作废四连挡：已出库/已领料有库存痕迹不能作废；已作废不重复；待出库的得先在流水作废出库单。
@@ -250,11 +256,23 @@ public class PlMaterialReqServiceImpl implements PlMaterialReqService {
     }
 
     /** 用提交行覆盖目标行的业务字段，数量按 2 位小数四舍五入，金额按 申请数量 × 单价 预置。 */
-    /** 主管部门成员、部门负责人或该计划工序组长均可操作领料单。 */
+    /** 领料单维护（新增/修改/作废）：拥有「生产计划」新增或编辑权限即可操作，兼容主管部门、部门负责人、工序组长。 */
+    private void assertCanMaintain(PlProdPlan plan) {
+        assertCanOperate(plan, true);
+    }
+
+    /** 主管、部门负责人或该计划工序组长可执行领料确认等生产领用动作；计划维护权限不自动放开确认领料。 */
     private void assertCanOperate(PlProdPlan plan) {
+        assertCanOperate(plan, false);
+    }
+
+    /** 主管部门成员、部门负责人或该计划工序组长均可操作领料单；计划维护权限可放开新增/修改/作废。 */
+    private void assertCanOperate(PlProdPlan plan, boolean allowPlanMaintain) {
         LoginUserContext.LoginUser login = LoginUserContext.get();
         if (login == null || login.id() == null) throw new com.chengtai.fashionmgmt.common.ForbiddenException("未登录，不能操作领料单");
         if (authorizationService.hasPermission(login.id(), "*", "*")) return;
+        if (allowPlanMaintain && (authorizationService.hasPermission(login.id(), "/production", Constants.PermissionAction.ADD)
+                || authorizationService.hasPermission(login.id(), "/production", Constants.PermissionAction.EDIT))) return;
         CtStaff staff = staffMapper.selectById(login.id());
         if (staff == null) throw new com.chengtai.fashionmgmt.common.ForbiddenException("当前员工不存在");
         if (Objects.equals(staff.getDeptId(), plan.getDeptId())) return;

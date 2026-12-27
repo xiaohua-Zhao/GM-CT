@@ -8,6 +8,7 @@ import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.BusinessValueUtils;
 import com.chengtai.fashionmgmt.common.ColumnNames;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
+import com.chengtai.fashionmgmt.module.auth.context.CompanyContext;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
@@ -45,6 +46,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -311,10 +313,28 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         for (Map.Entry<String, List<PlMaterialReq>> group : reqGroups.entrySet()) {
             String reqNo = group.getKey();
             String outboundNo = codeGeneratorService.generate("STOCK_FLOW").getPreviewCode();
-            int seqNo = 1;
+            // 同一张领料单里相同仓库+物料+颜色+单位的行合并成一行出库流水，避免重复出库计划。
+            Map<String, List<PlMaterialReq>> mergedRows = new LinkedHashMap<>();
             for (PlMaterialReq row : group.getValue()) {
-                BigDecimal qty = zero(row.getQtyReq());
-                BigDecimal price = zero(row.getPrice());
+                String mergeKey = row.getWarehouseId() + "|" + row.getMaterialId() + "|"
+                        + (row.getColor() == null ? "" : row.getColor().trim()) + "|"
+                        + (row.getUnit() == null ? "" : row.getUnit().trim());
+                mergedRows.computeIfAbsent(mergeKey, key -> new ArrayList<>()).add(row);
+            }
+            int seqNo = 1;
+            for (List<PlMaterialReq> lines : mergedRows.values()) {
+                PlMaterialReq row = lines.get(0);
+                BigDecimal qty = BigDecimal.ZERO;
+                BigDecimal totalAmount = BigDecimal.ZERO;
+                for (PlMaterialReq line : lines) {
+                    BigDecimal lineQty = zero(line.getQtyReq());
+                    qty = qty.add(lineQty);
+                    totalAmount = totalAmount.add(lineQty.multiply(zero(line.getPrice())));
+                }
+                // 合并后单价按加权平均保留 4 位，金额按合并数量 × 单价保留 2 位。
+                BigDecimal price = qty.signum() > 0
+                        ? totalAmount.divide(qty, 4, RoundingMode.HALF_UP)
+                        : zero(row.getPrice());
                 BigDecimal amount = qty.multiply(price).setScale(2, RoundingMode.HALF_UP);
                 // 4.1 写入出库流水（方向出库、业务类型领料、来源领料单），记账状态=待确认。
                 StFlow flow = new StFlow();
@@ -341,14 +361,18 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
                 flow.setFlowDate(today);
                 flow.setOperatorId(userId);
                 flow.setStatus(BizEnums.StockFlowStatus.WAIT_CONFIRM.getCode());
-                flow.setRemark("生产计划 " + plan.getProdPlanNo() + " 领料单 " + reqNo + " 出库待确认");
+                flow.setRemark("生产计划 " + plan.getProdPlanNo() + " 领料单 " + reqNo + " 出库待确认"
+                        + (lines.size() > 1 ? "（相同物料已合并 " + lines.size() + " 行）" : ""));
                 flowMapper.insert(flow);
             }
             // 4.2 领料单整体回写出库单号并置为待出库，库存等确认出库时才扣。
             materialReqMapper.markWaitOut(prodPlanId, reqNo, outboundNo);
         }
 
-        // 5. 只生成"计划所选工序"的一条任务（一个计划只走一道工序），供对应工序流程页展示。
+        // 5. 先生成生产计划下达口径（下达人/下达时间），任务下发人/时间直接复用计划字段。
+        plan.setReleaseBy(userId);
+        plan.setReleaseTime(now);
+        plan.setStatus(BizEnums.ProdPlanStatus.RELEASED.getCode());
         if (plan.getProdProcess() == null) {
             throw new BusinessValidationException("生产计划未指定生产工序，无法下发");
         }
@@ -357,9 +381,6 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         }
 
         // 6. 更新计划：下达人、下达时间、状态置为待生产。
-        plan.setStatus(BizEnums.ProdPlanStatus.RELEASED.getCode());
-        plan.setReleaseBy(userId);
-        plan.setReleaseTime(now);
         mapper.updateBusiness(plan);
 
         // 7. 下发计划只推进到待生产；生产中由领料确认触发。
@@ -488,6 +509,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         return mapper.pagePlans(new Page<>(current, size),
                 StringUtils.hasText(keyword) ? keyword.trim() : null,
                 ColumnNames.check(keywordColumn), prodProcess,
+                filterInt(filters, "quarter"),
                 filterText(filters, "orderNo"),
                 filterLong(filters, "unitId"),
                 filterLong(filters, "deptId"),
@@ -534,6 +556,62 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
     private Integer filterInt(Map<String, Object> filters, String key) {
         Long value = filterLong(filters, key);
         return value == null ? null : value.intValue();
+    }
+
+    /** 生产计划归属部门选项：只返回生产部下面的启用子部门，跨公司全部视图汇总各公司生产部子树。 */
+    @Override
+    public List<CtDept> listProductionDeptOptions(Long companyId) {
+        List<Long> companyIds = new ArrayList<>();
+        if (companyId != null && companyId > 0) {
+            companyIds.add(companyId);
+        } else {
+            Long filterCompanyId = CompanyContext.available() ? CompanyContext.filterCompanyId() : null;
+            if (filterCompanyId != null && filterCompanyId > 0) {
+                companyIds.add(filterCompanyId);
+            } else {
+                for (CtDept company : companyService.listCompanies()) {
+                    companyIds.add(company.getId());
+                }
+            }
+        }
+        Map<Long, CtDept> result = new LinkedHashMap<>();
+        for (Long targetCompanyId : companyIds) {
+            CtDept productionRoot = findProductionRootDept(targetCompanyId);
+            if (productionRoot == null) continue;
+            List<Long> subtreeIds = companyService.deptSubtreeIds(productionRoot.getId());
+            if (subtreeIds.size() <= 1) continue;
+            for (CtDept dept : deptMapper.selectBatchIds(subtreeIds)) {
+                if (Objects.equals(dept.getId(), productionRoot.getId())) continue;
+                if (!Integer.valueOf(1).equals(dept.getStatus()) || Integer.valueOf(1).equals(dept.getIsDel())) continue;
+                if (dept.getCompanyId() == null || !Objects.equals(dept.getCompanyId(), targetCompanyId)) continue;
+                result.put(dept.getId(), dept);
+            }
+        }
+        List<CtDept> rows = new ArrayList<>(result.values());
+        rows.sort(Comparator.comparing(CtDept::getDeptLevel, Comparator.nullsLast(Integer::compareTo))
+                .thenComparing(CtDept::getSortNo, Comparator.nullsLast(Integer::compareTo))
+                .thenComparing(CtDept::getId, Comparator.nullsLast(Long::compareTo)));
+        return rows;
+    }
+
+    /** 当前公司下的生产部根节点：按名称「生产部」查找，兼容历史编码 D21 / D1。 */
+    private CtDept findProductionRootDept(Long companyId) {
+        if (companyId == null || companyId <= 0) return null;
+        CtDept dept = companyService.findEnabledDeptByNameInCompany(companyId, "生产部");
+        if (dept == null) dept = companyService.findEnabledDeptByCodeInCompany(companyId, "D21");
+        if (dept == null) dept = companyService.findEnabledDeptByCodeInCompany(companyId, "D1");
+        return dept;
+    }
+
+    /** 校验生产计划归属部门必须是生产部本身或其下级部门，避免排到财务、经营等非生产部门。 */
+    private void validateProductionDept(PlProdPlan entity) {
+        if (entity.getDeptId() == null || entity.getCompanyId() == null || entity.getCompanyId() <= 0) return;
+        CtDept productionRoot = findProductionRootDept(entity.getCompanyId());
+        if (productionRoot == null) return;
+        List<Long> allowedDeptIds = companyService.deptSubtreeIds(productionRoot.getId());
+        if (!allowedDeptIds.contains(entity.getDeptId())) {
+            throw new BusinessValidationException("归属部门只能选择生产部下面的部门");
+        }
     }
 
     /** 按主键查询未删除的生产计划。 */
@@ -590,6 +668,9 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (entity.getProdProcess() < 1 || entity.getProdProcess() > 6) {
             throw new BusinessValidationException("生产工序只能是裁剪、缝制、剪线、整烫、包装或质检");
         }
+        if (entity.getQuarter() != null && (entity.getQuarter() < 1 || entity.getQuarter() > 4)) {
+            throw new BusinessValidationException("季度只能是1季度、2季度、3季度或4季度");
+        }
         if (creating) {
             // 新建时额外走订单侧排产校验（评审通过 + 样衣放行 + 待生产/生产中）；
             // 修改时不重复校验，避免历史计划被新规则卡住无法改数量。
@@ -613,6 +694,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
                 && entity.getProdQty().compareTo(order.getQtyTotal()) > 0) {
             throw new BusinessValidationException("生产数量不能大于订单数量 " + order.getQtyTotal());
         }
+        validateProductionDept(entity);
     }
 
     /**
@@ -623,6 +705,9 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
      * @param userId 当前登录用户 ID，用作任务创建人
      */
     private void createProcessTasks(PlProdPlan plan, List<Integer> stages, Long userId) {
+        String issuedAt = StringUtils.hasText(plan.getReleaseTime())
+                ? plan.getReleaseTime() : LocalDateTime.now().format(DT);
+        Long issuedBy = plan.getReleaseBy() != null ? plan.getReleaseBy() : userId;
         for (Integer stage : stages) {
             PlTask task = new PlTask();
             task.setCompanyId(plan.getCompanyId());
@@ -630,8 +715,18 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             task.setTaskNo(codeGeneratorService.generate("PROD_TASK").getPreviewCode());
             task.setSeqNo(1);
             task.setProcessStage(stage);
+            // 下发人/任务下发时间与生产计划保持一致。
+            task.setIssuedBy(issuedBy);
+            task.setIssuedAt(issuedAt);
             // 执行组按工序落到具体车间组（裁剪整烫/缝制车缝/剪线包装/质检），拿不到才回落到计划部门。
-            task.setDeptId(resolveStageDept(plan.getCompanyId(), stage, plan.getDeptId()));
+            Long stageDeptId = resolveStageDept(plan.getCompanyId(), stage, plan.getDeptId());
+            task.setDeptId(stageDeptId);
+            if (stageDeptId != null) {
+                CtDept stageDept = deptMapper.selectById(stageDeptId);
+                if (stageDept != null && stageDept.getLeaderStaffId() != null) {
+                    task.setLeaderId(stageDept.getLeaderStaffId());
+                }
+            }
             task.setStatus(BizEnums.ProdTaskStatus.DRAFT.getCode());
             task.setQtyPlan(plan.getProdQty());
             task.setQtyDone(BigDecimal.ZERO);
@@ -672,7 +767,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (matched.isEmpty()) {
             // 款式工艺没配这道工序时退化成一行整道工序，保证报工页面总有可选工序。
             PlPlanProcess row = new PlanProcessRow(plan, stage, 1, null, null,
-                    stageName(stage), BigDecimal.ZERO).build();
+                    stageName(stage), null, BigDecimal.ZERO).build();
             planProcessMapper.insertBusiness(row, userId);
             return;
         }
@@ -686,6 +781,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
                     styleProcess.getProcessId(), styleProcess.getId(),
                     StringUtils.hasText(styleProcess.getProcessName())
                             ? styleProcess.getProcessName() : stageName(stage),
+                    styleProcess.getProcessDesc(),
                     price).build();
             planProcessMapper.insertBusiness(row, userId);
         }
@@ -699,16 +795,18 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         private final Long processId;
         private final Long styleProcessId;
         private final String name;
+        private final String processDesc;
         private final BigDecimal price;
 
         private PlanProcessRow(PlProdPlan plan, Integer stage, Integer seqNo, Long processId,
-                               Long styleProcessId, String name, BigDecimal price) {
+                               Long styleProcessId, String name, String processDesc, BigDecimal price) {
             this.plan = plan;
             this.stage = stage;
             this.seqNo = seqNo;
             this.processId = processId;
             this.styleProcessId = styleProcessId;
             this.name = name;
+            this.processDesc = processDesc;
             this.price = price;
         }
 
@@ -721,6 +819,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             row.setProcessId(processId);
             row.setStyleProcessId(styleProcessId);
             row.setProcessName(name);
+            row.setProcessDesc(processDesc);
             row.setQtyPlan(plan.getProdQty() == null ? BigDecimal.ZERO : plan.getProdQty());
             row.setQtyDone(BigDecimal.ZERO);
             row.setPrice(price);

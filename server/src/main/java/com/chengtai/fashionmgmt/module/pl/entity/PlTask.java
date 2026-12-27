@@ -21,6 +21,14 @@ public class PlTask extends BaseEntity implements com.chengtai.fashionmgmt.commo
     private Long id;
 
     private Long prodPlanId; // 生产计划ID
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String prodPlanNo; // 生产计划单号（联表展示）
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String orderNo; // 订单号（联表展示/筛选）
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String leaderName; // 组长姓名（联表展示）
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private Integer materialPicked; // 生产计划领料是否全部确认（1 是 / 0 否，非表字段）
     private String taskNo; // 工序任务号
     private Integer seqNo; // 拆分序号
     private Integer processStage; // 工序阶段

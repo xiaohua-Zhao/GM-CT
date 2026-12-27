@@ -1,6 +1,6 @@
 const { request } = require('../../utils/request')
 const { getToken } = require('../../utils/auth')
-const { RESOURCE, guardPage, goHome } = require('../../utils/permissions')
+const { RESOURCE, guardPage, goHome, goBack } = require('../../utils/permissions')
 const { REIMBURSE_STATUS_TEXT, REIMBURSE_STATUS_CLASS, REIMBURSE_TYPE_TEXT } = require('../../utils/constants')
 const { money } = require('../../utils/format')
 const { loadOptions, enumText, dictText } = require('../../utils/options')
@@ -30,6 +30,7 @@ Page({
   },
 
   goHome,
+  goBack,
 
   async onShow() {
     if (!getToken()) {

@@ -1,0 +1,8 @@
+<template name="back-bar">
+  <view class="back-bar">
+    <view class="back-bar-btn" bindtap="goBack" hover-class="back-bar-hover">
+      <text class="back-bar-icon">‹</text>
+      <text>返回上一页</text>
+    </view>
+  </view>
+</template>

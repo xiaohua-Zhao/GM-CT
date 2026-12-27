@@ -20,7 +20,7 @@ public interface SysStyleProcessMapper extends BaseMapper<SysStyleProcess> {
      */
     @Select("/* 用途：按订单汇总款式工序，供生成生产计划的小工序任务使用；取订单明细款式对应的启用款式工序 */ "
             + "SELECT /* 主键统一别名为 id，供任务子表 t_pl_task_sub 引用 */"
-            + " sp.style_process_id AS id, sp.style_id, sp.process_id, sp.process_name, sp.seq_no,"
+            + " sp.style_process_id AS id, sp.style_id, sp.process_id, sp.process_name, sp.process_desc, sp.seq_no,"
             + " sp.std_minute, sp.piece_price, sp.difficulty_rate, sp.is_outsource, sp.eff_date,"
             + " sp.status, sp.remark, tp.process_type AS processType"
             + " /* 数据来源：订单明细 oi 提供 style_id */ FROM ct_gm.t_od_order_item oi"

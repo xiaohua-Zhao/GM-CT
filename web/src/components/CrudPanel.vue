@@ -20,15 +20,17 @@
       </div>
     </div>
 
-    <div class="table-toolbar">
-      <el-input
-        v-if="!config.hideKeywordSearch"
-        v-model="keyword"
-        class="search-input"
-        clearable
-        :placeholder="config.searchPlaceholder || ('搜索' + config.title)"
-        @keyup.enter="search"
-      />
+    <div class="table-toolbar" :class="{ 'stage-task-toolbar': isStageTaskPanel }">
+      <div v-if="!config.hideKeywordSearch" class="filter-field filter-field-keyword">
+        <span v-if="config.keywordLabel" class="filter-label">{{ config.keywordLabel }}</span>
+        <el-input
+          v-model="keyword"
+          class="search-input"
+          clearable
+          :placeholder="config.searchPlaceholder || ('搜索' + config.title)"
+          @keyup.enter="search"
+        />
+      </div>
       <template v-for="field in config.filters || []" :key="field.prop">
         <div v-if="field.type === 'select'" class="filter-field">
           <span class="filter-label">{{ field.label }}</span>
@@ -57,6 +59,19 @@
             @keyup.enter="search"
           />
         </div>
+        <div v-else-if="field.type === 'daterange'" class="filter-field">
+          <span class="filter-label">{{ field.label }}</span>
+          <el-date-picker
+            v-model="filterValues[field.prop]"
+            class="ledger-date-filter"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            unlink-panels
+          />
+        </div>
         <el-switch
           v-else-if="field.type === 'switch'"
           v-model="filterValues[field.prop]"
@@ -64,10 +79,12 @@
           class="ledger-switch"
         />
       </template>
-      <el-button type="primary" plain @click="search">查询</el-button>
-      <el-button @click="resetSearch">重置</el-button>
-      <div class="table-toolbar-actions">
-        <span class="record-count">共 {{ total }} 条</span>
+      <div class="filter-actions">
+        <el-button type="primary" plain @click="search">查询</el-button>
+        <el-button @click="resetSearch">重置</el-button>
+        <div class="table-toolbar-actions">
+          <span class="record-count">共 {{ total }} 条</span>
+        </div>
       </div>
     </div>
 
@@ -135,12 +152,23 @@
           <el-tag v-else-if="column.type === 'yesNo'" :type="row[column.prop] === 1 ? 'success' : 'info'" effect="light">
             {{ row[column.prop] === 1 ? '是' : '否' }}
           </el-tag>
-          <el-tag v-else-if="column.type === 'option'" type="info" effect="plain">
+          <el-tag
+            v-else-if="column.type === 'option'"
+            :type="column.flowKey ? tagTypeOf(column.flowKey, row[column.prop]) : 'info'"
+            :effect="column.flowKey ? 'light' : 'plain'"
+            :class="column.flowKey ? 'flow-tag flow-tag-' + String(column.flowKey).toLowerCase() + '-' + row[column.prop] : ''"
+          >
             {{ optionLabel(column, row[column.prop]) }}
           </el-tag>
           <span v-else-if="column.type === 'money'">{{ formatMoney(row[column.prop]) }}</span>
           <span v-else-if="column.type === 'fileSize'">{{ formatFileSize(row[column.prop]) }}</span>
           <span v-else-if="column.type === 'datetime'">{{ formatDateTime(row[column.prop]) }}</span>
+          <div
+            v-else-if="column.type === 'progress'"
+            :class="['task-progress', taskProgressTone(row)]"
+          >
+            <el-progress :percentage="taskProgressRate(row)" :stroke-width="10" />
+          </div>
           <span v-else-if="column.type === 'compute'" :class="{ 'count-strong': column.compute === 'deptMemberCount' || column.compute === 'rolePageCount' || column.compute === 'roleStaffCount' }">
             {{ computedCell(column, row) }}
           </span>
@@ -213,7 +241,7 @@
   <el-dialog
     v-model="dialogVisible"
     :title="(editingId ? '编辑' : '新增') + entityName"
-    :width="supportsOwnerBanks ? '1180px' : '760px'"
+    :width="supportsOwnerBanks ? '1180px' : (isStageTaskPanel ? '980px' : '760px')"
     destroy-on-close
   >
     <p class="form-hint">带 * 的字段为必填项，关联对象请直接从下拉列表选择。</p>
@@ -353,6 +381,46 @@
       :owner-name="ownerBankName"
       @save="saveOwnerBanks"
     />
+    <!-- 工序任务编辑时直接展示该计划工序/小工序及工序说明，并提供领料操作入口 -->
+    <div v-if="isStageTaskPanel && editingId" v-loading="taskDetailLoading" class="task-detail-block">
+      <div class="task-detail-head">
+        <span class="task-detail-title">工序与小工序（含工序说明）</span>
+      </div>
+      <el-table :data="taskDetailRows" size="small" border max-height="240" empty-text="暂无工序/小工序明细">
+        <el-table-column type="index" label="#" width="46" />
+        <el-table-column prop="subName" label="工序/小工序" width="130" />
+        <el-table-column prop="processDesc" label="工序说明" min-width="260">
+          <template #default="{ row }">{{ row.processDesc || '暂无工序说明' }}</template>
+        </el-table-column>
+        <el-table-column prop="qtyPlan" label="计划数量" width="88" align="right" />
+        <el-table-column prop="qtyDone" label="已完成" width="82" align="right" />
+        <el-table-column prop="price" label="单价" width="78" align="right" />
+        <el-table-column label="状态" width="88" align="center">
+          <template #default="{ row }">{{ taskProcessStatusText(row.status) }}</template>
+        </el-table-column>
+      </el-table>
+      <div class="task-detail-head task-detail-head-sub">
+        <span class="task-detail-title">领料单</span>
+        <el-button size="small" type="warning" @click="openEditMaterial">领料操作</el-button>
+      </div>
+      <el-table :data="taskEditMaterials" size="small" border max-height="190" empty-text="该计划还没有领料单">
+        <el-table-column prop="reqNo" label="领料单号" min-width="150" />
+        <el-table-column label="状态" width="92">
+          <template #default="{ row }">
+            <el-tag :type="reqTagType(row.status)" effect="light" size="small">{{ reqStatusText(row.status) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="明细" width="68" align="center">
+          <template #default="{ row }">{{ (row.items || []).length }} 行</template>
+        </el-table-column>
+        <el-table-column label="申领量" width="90" align="right">
+          <template #default="{ row }">{{ numberText(sumQty(row)) }}</template>
+        </el-table-column>
+        <el-table-column label="出库单号" min-width="140">
+          <template #default="{ row }">{{ row.stockOutNo || '—' }}</template>
+        </el-table-column>
+      </el-table>
+    </div>
     <template #footer>
       <div class="dialog-footer">
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -361,15 +429,16 @@
     </template>
   </el-dialog>
 
-  <el-dialog v-model="materialVisible" :title="materialTitle" width="920px" destroy-on-close>
+  <el-dialog v-model="materialVisible" :title="materialTitle" width="920px" append-to-body destroy-on-close>
     <div class="material-bar">
       <span class="material-hint">
-        该计划下的全部领料单。只有「已出库」的单可以勾选确认领料，确认后状态变为「已领料」；
-        未出库的请在出入库流水里先确认出库。
+        该计划下的全部领料单。已出库的单默认勾选，点击「确认领料」后状态变为「已领料」；
+        同一物料/仓库/颜色在生成出库计划时已自动合并，不会重复生成出库单；未出库的请在出入库流水里先确认出库。
       </span>
       <el-button size="small" @click="refreshMaterials">刷新</el-button>
     </div>
     <el-table
+      ref="materialTableRef"
       v-loading="materialLoading"
       :data="materialRows"
       border
@@ -425,7 +494,7 @@
       <div class="dialog-footer">
         <span class="material-selected">已选 {{ materialSelection.length }} 张</span>
         <el-button @click="materialVisible = false">关闭</el-button>
-        <el-button type="primary" :loading="materialConfirming" @click="confirmMaterials">批量确认已领料</el-button>
+        <el-button type="primary" :loading="materialConfirming" @click="confirmMaterials">确认领料</el-button>
       </div>
     </template>
   </el-dialog>
@@ -490,13 +559,13 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { createOne, deleteOne, getPage, updateOne } from '../api/crud'
 import http from '../api/http'
-import { confirmPickBatch, getMaterialReqs, pickupTask, startTask, finishTask } from '../api/productionPlans'
+import { confirmPickBatch, getMaterialReqs, getTaskDetail, pickupTask, startTask, finishTask } from '../api/productionPlans'
 import {
   confirmReports, generateBillsByOrder, generateWageBills, getBillEligibleOrders, getReportSummary,
   rejectReports, revokeConfirmReports, submitBillsToFinance
@@ -638,6 +707,27 @@ const materialConfirming = ref(false)
 const materialRows = ref([])
 const materialSelection = ref([])
 const materialTask = ref(null)
+const materialTableRef = ref(null)
+// 工序任务编辑弹框内的工序/小工序与领料信息
+const editingTaskRow = ref(null)
+const taskDetailLoading = ref(false)
+const taskDetailSubs = ref([])
+const taskDetailProcesses = ref([])
+const taskEditMaterials = ref([])
+const taskDetailRows = computed(() => {
+  const subs = taskDetailSubs.value || []
+  if (subs.length) {
+    return subs.map(item => ({ ...item, subName: item.subName || item.processName || '小工序' }))
+  }
+  return (taskDetailProcesses.value || []).map(item => ({
+    ...item,
+    subName: item.processName || '工序'
+  }))
+})
+const taskProcessStatusNames = { 1: '待生产', 2: '生产中', 3: '已完成', 4: '已驳回' }
+function taskProcessStatusText(status) {
+  return taskProcessStatusNames[Number(status)] || '—'
+}
 
 
 const materialTitle = computed(() => '领料信息 · ' + (materialTask.value?.taskNo || '工序任务'))
@@ -855,7 +945,7 @@ function rowActions(row) {
     list.push({ key: action.key, text: typeof action.text === 'function' ? action.text(row) : action.text, btn: action.btn || 'primary' })
   }
   if (isStageTaskPanel.value) {
-    for (const action of flowActionsOf('TASK', row)) {
+    for (const action of flowActionsOf('TASK', row, { stage: props.config.fixedFilters?.stage })) {
       list.push({ key: action.key, text: action.text, btn: action.btn })
     }
   }
@@ -1505,16 +1595,30 @@ async function loadReferences() {
 function initFilterValues() {
   Object.keys(filterValues).forEach(key => delete filterValues[key])
   for (const field of props.config.filters || []) {
-    filterValues[field.prop] = field.type === 'switch' ? false : ''
+    if (field.type === 'switch') filterValues[field.prop] = false
+    else if (field.type === 'daterange') filterValues[field.prop] = null
+    else filterValues[field.prop] = ''
   }
 }
 
-// 组装分页和汇总共用的查询参数。
+// 组装分页和汇总共用的查询参数；日期区间拆成 start/end 两个后端筛选参数。
 function queryParams(withPaging = true) {
+  const customFilters = {}
+  for (const field of props.config.filters || []) {
+    const value = filterValues[field.prop]
+    if (field.type === 'daterange') {
+      if (Array.isArray(value) && value.length === 2 && value[0] && value[1]) {
+        customFilters[field.startProp || (field.prop + 'Start')] = value[0]
+        customFilters[field.endProp || (field.prop + 'End')] = value[1]
+      }
+    } else if (value !== '' && value !== null && value !== undefined) {
+      customFilters[field.prop] = value
+    }
+  }
   const params = {
     keyword: keyword.value,
     ...(props.config.fixedFilters || {}),
-    ...filterValues
+    ...customFilters
   }
   if (withPaging) {
     params.current = current.value
@@ -1601,6 +1705,10 @@ function openCreate() {
     return
   }
   editingId.value = null
+  editingTaskRow.value = null
+  taskDetailSubs.value = []
+  taskDetailProcesses.value = []
+  taskEditMaterials.value = []
   resetForm()
   bankRows.value = []
   dialogVisible.value = true
@@ -1626,9 +1734,42 @@ function openSourceDetail(row) {
 // 打开编辑弹窗并回填当前记录。
 function openCopyCommon(row) {
   editingId.value = null
+  editingTaskRow.value = null
   resetForm(row)
   bankRows.value = []
   dialogVisible.value = true
+}
+// 加载工序任务编辑弹框内的工序/小工序说明和领料单。
+async function loadTaskEditDetail(row) {
+  taskDetailLoading.value = true
+  try {
+    const detailRequest = getTaskDetail(row.id)
+    const materialRequest = row.prodPlanId
+      ? getMaterialReqs(row.prodPlanId)
+      : Promise.resolve({ data: { code: 0, data: [] } })
+    const [detailResponse, materialResponse] = await Promise.all([detailRequest, materialRequest])
+    if (detailResponse.data?.code !== 0) {
+      throw new Error(detailResponse.data?.message || '加载工序明细失败')
+    }
+    const detail = detailResponse.data?.data || {}
+    taskDetailSubs.value = detail.subTasks || []
+    taskDetailProcesses.value = detail.processes || []
+    taskEditMaterials.value = materialResponse.data?.code === 0
+      ? (materialResponse.data?.data || [])
+      : []
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '加载工序明细失败')
+  } finally {
+    taskDetailLoading.value = false
+  }
+}
+function openEditMaterial() {
+  const row = editingTaskRow.value
+  if (!row?.prodPlanId) {
+    ElMessage.warning('该任务未关联生产计划，无法查看领料信息')
+    return
+  }
+  openMaterialPanel(row)
 }
 function openEdit(row) {
   // 配置了独立编辑页的模块直接跳转，不在列表中打开通用编辑弹框。
@@ -1637,6 +1778,10 @@ function openEdit(row) {
     return
   }
   editingId.value = row.id
+  editingTaskRow.value = isStageTaskPanel.value ? row : null
+  taskDetailSubs.value = []
+  taskDetailProcesses.value = []
+  taskEditMaterials.value = []
   resetForm(row)
   // 员工编辑页面从关系数据回填多部门、多角色选择。
   if (props.config.key === 'staffs') {
@@ -1653,6 +1798,8 @@ function openEdit(row) {
   bankRows.value = []
   dialogVisible.value = true
   if (supportsOwnerBanks.value) loadOwnerBanks(row.id)
+  // 工序任务：编辑弹框同时展示计划工序/小工序说明和领料单，并可直接发起领料。
+  if (isStageTaskPanel.value) loadTaskEditDetail(row)
 }
 
 // 读取单位或供应商已维护的银行账户。
@@ -1850,6 +1997,12 @@ async function refreshMaterials() {
     const response = await getMaterialReqs(planId)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '查询领料单失败')
     materialRows.value = response.data?.data || []
+    materialSelection.value = []
+    // 默认勾选全部「已出库」领料单，组长打开领料框后直接点确认即可。
+    await nextTick()
+    materialRows.value.forEach(row => {
+      if (materialSelectable(row)) materialTableRef.value?.toggleRowSelection(row, true)
+    })
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || error.message || '查询领料单失败')
   } finally {
@@ -1858,18 +2011,25 @@ async function refreshMaterials() {
 }
 
 async function confirmMaterials() {
-  if (!materialSelection.value.length) {
-    ElMessage.warning('请先勾选要确认领料的领料单（只有已出库的单可勾选）')
+  const planId = materialTask.value?.prodPlanId
+  // 未手动勾选时默认确认全部已出库领料单，避免弹框打开后还要再点选。
+  const reqNos = materialSelection.value.length
+    ? materialSelection.value
+    : materialRows.value.filter(materialSelectable).map(row => row.reqNo)
+  if (!reqNos.length) {
+    ElMessage.warning('该计划暂无「已出库」的领料单，请先在出入库流水确认出库')
     return
   }
-  const planId = materialTask.value?.prodPlanId
   materialConfirming.value = true
   try {
-    const response = await confirmPickBatch(planId, materialSelection.value)
+    const response = await confirmPickBatch(planId, reqNos)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '确认领料失败')
-    ElMessage.success('已确认领料 ' + materialSelection.value.length + ' 张领料单')
+    ElMessage.success('已确认领料 ' + reqNos.length + ' 张领料单')
     materialSelection.value = []
     await refreshMaterials()
+    if (dialogVisible.value && editingTaskRow.value?.prodPlanId === planId) {
+      taskEditMaterials.value = materialRows.value
+    }
     await load()
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || error.message || '确认领料失败')
@@ -1884,6 +2044,21 @@ function planLabel(row) {
   const records = lookupRecords('prodPlans') || []
   const hit = (records || []).find(item => Number(item.id) === Number(id))
   return hit ? (hit.prodPlanNo || ('#' + id)) : ('#' + id)
+}
+
+// 工序任务进度：完成数量 / 计划数量，按 30% / 50% / 70% 切换渐变颜色（与生产计划进度条口径一致）。
+function taskProgressRate(row) {
+  const plan = Number(row?.qtyPlan || 0)
+  if (plan <= 0) return 0
+  const done = Number(row?.qtyDone || 0)
+  return Math.max(0, Math.min(100, Math.round(done / plan * 100)))
+}
+function taskProgressTone(row) {
+  const rate = taskProgressRate(row)
+  if (rate >= 70) return 'tone-70'
+  if (rate >= 50) return 'tone-50'
+  if (rate >= 30) return 'tone-30'
+  return 'tone-low'
 }
 
 // 推进任务状态：领取 / 开工 / 完工，状态非法由后端拦截并返回提示。
@@ -1997,6 +2172,40 @@ onMounted(async () => {
   width: 140px;
 }
 
+.ledger-date-filter {
+  width: 230px;
+}
+
+/* 任务状态按状态码区分标签色：待领取灰、已下发橙、已领取蓝、生产中紫、已完成绿、已驳回红 */
+.el-tag.flow-tag-task-1 { --el-tag-bg-color: #f4f4f5; --el-tag-border-color: #d3d4d6; --el-tag-text-color: #909399; }
+.el-tag.flow-tag-task-2 { --el-tag-bg-color: #fdf6ec; --el-tag-border-color: #f3d19e; --el-tag-text-color: #e6a23c; }
+.el-tag.flow-tag-task-3 { --el-tag-bg-color: #ecf5ff; --el-tag-border-color: #a0cfff; --el-tag-text-color: #409eff; }
+.el-tag.flow-tag-task-4 { --el-tag-bg-color: #f5f0ff; --el-tag-border-color: #c4b5fd; --el-tag-text-color: #722ed1; }
+.el-tag.flow-tag-task-5 { --el-tag-bg-color: #f0f9eb; --el-tag-border-color: #b3e19d; --el-tag-text-color: #67c23a; }
+.el-tag.flow-tag-task-8 { --el-tag-bg-color: #fef0f0; --el-tag-border-color: #fab6b6; --el-tag-text-color: #f56c6c; }
+
+.task-detail-block {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  background: var(--el-fill-color-lighter);
+}
+.task-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.task-detail-head-sub {
+  margin-top: 14px;
+}
+.task-detail-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
 /* 筛选条件：字段名称放在输入框前面 */
 .filter-field {
   display: flex;
@@ -2009,6 +2218,68 @@ onMounted(async () => {
   font-size: 13px;
   white-space: nowrap;
 }
+
+.filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* 六个工序任务页查询区：五列等宽网格，标签固定宽度右对齐，查询/重置独立一行右对齐 */
+.stage-task-toolbar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px 14px;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: #fafcff;
+}
+.stage-task-toolbar .filter-field {
+  min-width: 0;
+}
+.stage-task-toolbar .filter-label {
+  flex: 0 0 70px;
+  text-align: right;
+}
+.stage-task-toolbar .filter-field .search-input,
+.stage-task-toolbar .filter-field .ledger-filter,
+.stage-task-toolbar .filter-field .ledger-date-filter {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+.stage-task-toolbar .filter-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  margin-left: 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--el-border-color-lighter);
+}
+.stage-task-toolbar .filter-actions .table-toolbar-actions {
+  margin-left: 4px;
+}
+@media (max-width: 1200px) {
+  .stage-task-toolbar {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 任务进度条：按完成率分段渐变，低进度红色、30% 橙色、50% 蓝色、70% 以上绿色 */
+.task-progress {
+  width: 100%;
+  padding-right: 4px;
+}
+.task-progress :deep(.el-progress__text) {
+  font-size: 12px;
+  min-width: 36px;
+}
+.task-progress.tone-low :deep(.el-progress-bar__inner) { background: linear-gradient(90deg, #f87171, #fb923c); }
+.task-progress.tone-30 :deep(.el-progress-bar__inner) { background: linear-gradient(90deg, #f59e0b, #facc15); }
+.task-progress.tone-50 :deep(.el-progress-bar__inner) { background: linear-gradient(90deg, #38bdf8, #2563eb); }
+.task-progress.tone-70 :deep(.el-progress-bar__inner) { background: linear-gradient(90deg, #34d399, #16a34a); }
 
 .ledger-switch {
   margin-left: 4px;

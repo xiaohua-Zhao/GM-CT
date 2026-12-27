@@ -7,21 +7,27 @@
     </view>
     <view class="welcome-badge">移动工作台</view>
   </view>
-  <view class="section-title">业务模块</view>
-  <view wx:if="{{visibleModules.length}}" class="module-grid">
-    <view wx:for="{{visibleModules}}" wx:key="key" class="module-card {{item.enabled ? '' : 'module-disabled'}}" data-key="{{item.key}}" bindtap="openModule">
-      <view class="module-icon">{{item.icon}}</view>
-      <view class="module-name">{{item.name}}</view>
-      <view class="module-description">{{item.description}}</view>
-      <view class="module-state">{{item.enabled ? '进入' : '建设中'}}</view>
-    </view>
-  </view>
+
+  <block wx:if="{{hasModules}}">
+    <block wx:for="{{visibleSections}}" wx:key="key" wx:for-item="section">
+      <view class="section-title">{{section.name}}</view>
+      <view class="module-grid">
+        <view wx:for="{{section.modules}}" wx:key="key" class="module-card" data-key="{{item.key}}" bindtap="openModule">
+          <view class="module-icon">{{item.icon}}</view>
+          <view class="module-name">{{item.name}}</view>
+          <view class="module-description">{{item.description}}</view>
+          <view class="module-state">进入</view>
+        </view>
+      </view>
+    </block>
+  </block>
   <view wx:else class="card empty">
     <view>当前账号暂未开通业务模块权限</view>
     <view class="empty-sub">请联系管理员在角色权限中开通对应页面</view>
   </view>
+
   <view class="tip-card">
     <view class="tip-title">当前阶段</view>
-    <view class="tip-text">已接入生产计划、报账管理、设备管理、计件报工、我的工资与订单查询，均与 Web 后台共用同一套 /api 接口。工作台只展示当前角色已授权的模块，未授权模块不会显示，也无法通过链接进入。</view>
+    <view class="tip-text">工作台覆盖生产计划、订单、采购、到货、样衣、质检、发货、委外、其他订单、仓库、财务及设备、计件报工、我的工资，均与 Web 后台共用同一套 /api 接口与权限。只展示当前角色已授权的模块，未授权模块不会显示，也无法通过链接进入。</view>
   </view>
 </view>

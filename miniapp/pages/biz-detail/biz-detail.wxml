@@ -1,0 +1,28 @@
+<import src="../../templates/back-bar.wxml" />
+<template is="back-bar" />
+<view class="container biz-detail-page">
+  <view wx:if="{{missing}}" class="card empty">
+    <view>详情数据已失效</view>
+    <view class="empty-sub">请返回列表重新进入</view>
+    <button class="ghost-button back-button" bindtap="goBack">返回列表</button>
+  </view>
+
+  <block wx:else>
+    <view class="card">
+      <view class="item-head">
+        <view class="item-head-main">
+          <view class="item-title">{{title}}</view>
+          <view wx:if="{{subtitle}}" class="item-sub">{{subtitle}}</view>
+        </view>
+        <view wx:if="{{statusText}}" class="status-tag {{statusClass}}">{{statusText}}</view>
+      </view>
+      <view class="detail-list">
+        <view wx:for="{{rows}}" wx:key="label" class="detail-row">
+          <text>{{item.label}}</text>
+          <strong>{{item.value}}</strong>
+        </view>
+      </view>
+    </view>
+    <button class="ghost-button back-button" bindtap="goBack">返回{{moduleName}}列表</button>
+  </block>
+</view>

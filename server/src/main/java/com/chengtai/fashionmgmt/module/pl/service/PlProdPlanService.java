@@ -33,6 +33,9 @@ public interface PlProdPlanService extends BaseService<PlProdPlan> {
     /** 生产计划新增弹框选择订单后，按生产计划新增权限读取订单主表与明细。 */
     java.util.Map<String, Object> eligibleOrderDetail(Long orderId);
 
+    /** 生产计划归属部门选项：仅返回生产部下面的启用子部门，companyId 为空时按当前公司范围返回。 */
+    List<com.chengtai.fashionmgmt.module.ct.entity.CtDept> listProductionDeptOptions(Long companyId);
+
     /**
      * 查询生产计划的工序清单（t_pl_plan_process）。
      *

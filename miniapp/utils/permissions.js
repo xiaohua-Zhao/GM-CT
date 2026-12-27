@@ -69,11 +69,22 @@ function goHome() {
   wx.switchTab({ url: '/pages/home/home' })
 }
 
+// 二级页面统一的「返回上一页」：有上一页就退回；页面栈只有一页（分享/扫码/手输路径直接进入）时兜底回工作台。
+function goBack() {
+  const pages = getCurrentPages()
+  if (pages && pages.length > 1) {
+    wx.navigateBack({ delta: 1, fail: () => goHome() })
+    return
+  }
+  goHome()
+}
+
 module.exports = {
   ACTION,
   RESOURCE,
   hasPermission,
   hasAnyPermission,
   guardPage,
-  goHome
+  goHome,
+  goBack
 }

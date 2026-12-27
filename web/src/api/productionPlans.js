@@ -7,8 +7,13 @@ export const getPlanPage = params => getPage('/pl/plans', params)
 export const getEligibleOrders = params => http.get('/pl/plans/eligible-orders', { params })
 // 新增生产计划选择订单后加载订单明细（权限由生产计划新增控制）。
 export const getEligibleOrderDetail = orderId => http.get('/pl/plans/eligible-orders/' + orderId + '/detail')
+// 生产计划归属部门选项：只返回生产部下面的启用子部门。
+export const getPlanDeptOptions = companyId =>
+  http.get('/pl/plans/dept-options', { params: companyId ? { companyId } : {} })
 // 查询生产计划下的工序任务。
 export const getPlanTasks = prodPlanId => http.get('/pl/tasks/by-plan/' + prodPlanId)
+// 工序任务编辑详情（任务 + 计划工序 + 小工序及工序说明）。
+export const getTaskDetail = taskId => http.get('/pl/tasks/' + taskId + '/detail')
 // 任务状态推进：领取（待下发→组长已领取）、开工（→生产中）、完工（→已完成）。
 export const pickupTask = taskId => http.post('/pl/tasks/' + taskId + '/pickup')
 export const startTask = taskId => http.post('/pl/tasks/' + taskId + '/start')

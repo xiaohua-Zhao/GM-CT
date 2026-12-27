@@ -1,0 +1,43 @@
+<import src="../../templates/denied.wxml" />
+<import src="../../templates/back-bar.wxml" />
+<template is="denied" wx:if="{{denied}}" data="{{message: deniedMessage}}" />
+<template is="back-bar" />
+<view wx:if="{{!denied}}" class="container biz-page">
+  <view class="search-card">
+    <input class="search-input" value="{{keyword}}" placeholder="{{keywordPlaceholder}}" confirm-type="search" bindinput="onSearchInput" bindconfirm="search" />
+    <button class="search-button" bindtap="search">查询</button>
+    <button class="reset-button" bindtap="resetSearch">重置</button>
+  </view>
+
+  <scroll-view wx:if="{{chips.length}}" class="chip-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+    <view wx:for="{{chips}}" wx:key="label" class="chip {{item.active ? 'chip-active' : ''}}" data-value="{{item.value}}" bindtap="onChipTap">{{item.label}}</view>
+  </scroll-view>
+
+  <view class="result-meta">共 {{total}} 条{{moduleName}}</view>
+
+  <view wx:if="{{records.length}}">
+    <view wx:for="{{records}}" wx:key="id" class="card item-card" data-index="{{index}}" bindtap="openDetail">
+      <view class="item-head">
+        <view class="item-head-main">
+          <view class="item-title">{{item.title}}</view>
+          <view wx:if="{{item.subtitle}}" class="item-sub">{{item.subtitle}}</view>
+        </view>
+        <view wx:if="{{item.statusText}}" class="status-tag {{item.statusClass}}">{{item.statusText}}</view>
+      </view>
+      <view wx:if="{{item.cells.length}}" class="item-grid">
+        <view wx:for="{{item.cells}}" wx:for-item="cell" wx:key="label" class="item-field">
+          <text>{{cell.label}}</text>
+          <strong>{{cell.value}}</strong>
+        </view>
+      </view>
+      <view class="item-foot">
+        <text>{{moduleName}}</text>
+        <text>查看详情 ›</text>
+      </view>
+    </view>
+  </view>
+  <view wx:else class="empty">暂无{{moduleName}}数据</view>
+
+  <view wx:if="{{loading}}" class="loading-tip">加载中...</view>
+  <view wx:if="{{!hasMore && records.length}}" class="loading-tip">已经到底了</view>
+</view>

@@ -1,5 +1,7 @@
 <import src="../../templates/denied.wxml" />
+<import src="../../templates/back-bar.wxml" />
 <template is="denied" wx:if="{{denied}}" data="{{message: deniedMessage}}" />
+<template is="back-bar" />
 <view wx:if="{{!denied}}" class="container plan-detail-page">
   <block wx:if="{{plan}}">
     <view class="card">

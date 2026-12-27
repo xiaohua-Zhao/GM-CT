@@ -1,12 +1,13 @@
 const { request } = require('../../utils/request')
 const { getToken } = require('../../utils/auth')
-const { RESOURCE, guardPage, goHome } = require('../../utils/permissions')
+const { RESOURCE, guardPage, goHome, goBack } = require('../../utils/permissions')
 const { ORDER_STATUS_TEXT, ORDER_REVIEW_TEXT } = require('../../utils/constants')
 
 Page({
   data: { denied: false, deniedMessage: '', id: null, order: null, items: [], finance: null, loading: true },
 
   goHome,
+  goBack,
 
   async onLoad(options) {
     if (!getToken()) {

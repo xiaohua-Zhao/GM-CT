@@ -64,14 +64,21 @@ export const FLOWS = {
   },
 
   // 工序任务：待下发(1) → 已下发(2) → 组长已领取(3) → 生产中(4) → 已完成(5)；不再提供驳回
+  // 裁剪/缝制/剪线/整烫/包装五个工序页（ctx.stage 1~5）：领完料才显示开工，开工后才显示完工。
   TASK: {
     enumKey: 'PROD_TASK_STATUS',
     tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'warning', 5: 'success', 6: 'info', 7: 'info', 8: 'danger' },
     actions: [
       { key: 'material', btn: 'warning', label: '领料' },
-      { key: 'pickup', btn: 'primary', only: [TASK_STATUS.DRAFT], label: '领取' },
-      { key: 'start', btn: 'primary', only: [TASK_STATUS.DRAFT, TASK_STATUS.CLAIMED], label: '开工' },
-      { key: 'finish', btn: 'success', only: [TASK_STATUS.CLAIMED, TASK_STATUS.PRODUCING], label: '完工' },
+      { key: 'pickup', btn: 'primary', only: [TASK_STATUS.DRAFT],
+        when: (row, ctx) => !isMaterialGatedTask(ctx) || Number(row.materialPicked) === 1, label: '领取' },
+      { key: 'start', btn: 'primary', only: [TASK_STATUS.DRAFT, TASK_STATUS.CLAIMED],
+        when: (row, ctx) => !isMaterialGatedTask(ctx) || Number(row.materialPicked) === 1, label: '开工' },
+      { key: 'finish', btn: 'success',
+        when: (row, ctx) => isMaterialGatedTask(ctx)
+          ? Number(row.status) === TASK_STATUS.PRODUCING
+          : [TASK_STATUS.CLAIMED, TASK_STATUS.PRODUCING].includes(Number(row.status)),
+        label: '完工' }
     ]
   },
 
@@ -81,6 +88,11 @@ export const FLOWS = {
     tag: { 10: 'info', 15: 'danger', 20: 'primary', 30: 'warning', 40: 'warning', 50: 'success', 90: 'info' },
     actions: []
   }
+}
+
+function isMaterialGatedTask(ctx) {
+  const stage = Number(ctx?.stage || 0)
+  return stage >= 1 && stage <= 5
 }
 
 /** 状态标签颜色，未定义时回退 info。 */

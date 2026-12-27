@@ -1,7 +1,7 @@
 const config = require('../../config/index')
 const { request } = require('../../utils/request')
 const { getToken, clearAuth } = require('../../utils/auth')
-const { ACTION, RESOURCE, hasPermission, guardPage, goHome } = require('../../utils/permissions')
+const { ACTION, RESOURCE, hasPermission, guardPage, goHome, goBack } = require('../../utils/permissions')
 const {
   REIMBURSE_STATUS_TEXT,
   REIMBURSE_STATUS_CLASS,
@@ -50,6 +50,7 @@ Page({
   },
 
   goHome,
+  goBack,
 
   async onLoad(options) {
     if (!getToken()) {
