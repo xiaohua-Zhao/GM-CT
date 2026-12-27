@@ -48,9 +48,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getPage } from '../api/crud'
-import { getOrderFlow } from '../api/orderDetail'
-import { confirmDelivery, createDelivery, getDelivery, getDeliveryPage, signDelivery } from '../api/shipping'
+import { confirmDelivery, createDelivery, getDelivery, getDeliveryPage, getDeliveryOrderDetail, signDelivery } from '../api/shipping'
 import { loadLookupData } from '../api/lookups'
 import { hasPermission } from '../utils/auth'
 import { DELIVERY_STATUS, PERMISSION_ACTION } from '../constants/business'
@@ -61,9 +59,9 @@ const form=reactive({orderId:null,transportType:1,logisticsCompany:'',trackingNo
 const canAdd=computed(()=>hasPermission('/shipping',PERMISSION_ACTION.ADD)),canApprove=computed(()=>hasPermission('/shipping',PERMISSION_ACTION.APPROVE))
 async function load(){loading.value=true;try{const r=await getDeliveryPage({current:current.value,size:size.value,keyword:keyword.value});if(r.data?.code!==0)throw new Error(r.data?.message);rows.value=r.data.data?.records||[];total.value=r.data.data?.total||0}catch(e){ElMessage.error(e?.response?.data?.message||e.message||'查询失败')}finally{loading.value=false}}
 function search(){current.value=1;load()}
-async function loadOptions(){try{const [os,us]=await Promise.all([getPage('/od/orders',{current:1,size:1000}),loadLookupData('units')]);orders.value=os.data?.data?.records||[];units.value=us||[]}catch(e){ElMessage.error(e?.message||'加载基础数据失败')}}
+async function loadOptions(){try{const [os,us]=await Promise.all([loadLookupData('orders'),loadLookupData('units')]);orders.value=os||[];units.value=us||[]}catch(e){ElMessage.error(e?.message||'加载基础数据失败')}}
 async function openCreate(){Object.assign(form,{orderId:null,transportType:1,logisticsCompany:'',trackingNo:'',plateNo:'',driverPhone:'',remark:''});orderItems.value=[];createVisible.value=true;await loadOptions()}
-async function loadOrderItems(){orderItems.value=[];if(!form.orderId)return;const r=await getOrderFlow(form.orderId);orderItems.value=(r.data?.data?.items||[]).map(x=>({...x,deliveryQty:Math.max(0,Number(x.qty||0)-Number(x.qtyShipped||0))}))}
+async function loadOrderItems(){orderItems.value=[];if(!form.orderId)return;const r=await getDeliveryOrderDetail(form.orderId);orderItems.value=(r.data?.data?.items||[]).map(x=>({...x,deliveryQty:Math.max(0,Number(x.qty||0)-Number(x.qtyShipped||0))}))}
 async function submitCreate(){if(!form.orderId)return ElMessage.warning('请选择订单');const items=orderItems.value.filter(x=>Number(x.deliveryQty)>0).map(x=>({orderItemId:x.id,qty:x.deliveryQty}));if(!items.length)return ElMessage.warning('请填写发货数量');saving.value=true;try{const r=await createDelivery({...form,items});if(r.data?.code!==0)throw new Error(r.data?.message);ElMessage.success('发货单已创建');createVisible.value=false;await load()}catch(e){ElMessage.error(e?.response?.data?.message||e.message||'创建失败')}finally{saving.value=false}}
 async function openDetail(row){const r=await getDelivery(row.id);detail.delivery=r.data?.data?.delivery||row;detail.items=r.data?.data?.items||[];detailVisible.value=true}
 async function confirm(row){try{await ElMessageBox.confirm('确认出库并生成应收？','确认发货',{type:'warning'});const r=await confirmDelivery(row.id);if(r.data?.code!==0)throw new Error(r.data?.message);ElMessage.success('已出库，应收已生成');await load()}catch(e){if(e!=='cancel'&&e!=='close')ElMessage.error(e?.response?.data?.message||e.message||'出库失败')}}

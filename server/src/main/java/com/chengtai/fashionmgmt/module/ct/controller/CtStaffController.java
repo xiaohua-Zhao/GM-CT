@@ -62,7 +62,7 @@ public class CtStaffController extends CodeAwareCrudController<CtStaff> {
     public Result<List<CtStaffOption>> options() {
         List<CtStaffOption> result = service.listLookupOptions().stream()
                 .map(staff -> new CtStaffOption(staff.getId(), staff.getStaffCode(), staff.getStaffName(),
-                        staff.getDeptId(), staff.getStatus()))
+                        staff.getDeptId(), staff.getPost(), staff.getStatus()))
                 .toList();
         return Result.success(result);
     }

@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /** 样衣管理接口。 */
 @Tag(name = "样衣管理")
@@ -50,6 +51,13 @@ public class SmSampleController extends CodeAwareCrudController<SmSample> {
     @GetMapping("/eligible-orders")
     public Result<List<OdOrder>> eligibleOrders(@RequestParam(required = false) String keyword) {
         return Result.success(service.eligibleOrders(keyword));
+    }
+
+    /** 样衣选中订单后读取订单与明细款式，权限跟随样衣管理页面。 */
+    @Operation(summary = "查询样衣订单明细")
+    @GetMapping("/order-detail/{orderId}")
+    public Result<Map<String, Object>> orderDetail(@PathVariable Long orderId) {
+        return Result.success(service.orderDetail(orderId));
     }
 
     /** 查询样衣附件。 */

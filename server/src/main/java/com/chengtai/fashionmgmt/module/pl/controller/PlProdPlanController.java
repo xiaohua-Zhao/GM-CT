@@ -66,6 +66,12 @@ public class PlProdPlanController extends BaseCrudController<PlProdPlan> {
         return service.page(current, size, keyword, keywordField(), stage, filters);
     }
 
+    /** 生产计划下拉/关联展示通用只读选项，不要求生产计划页面权限。 */
+    @GetMapping("/options")
+    public Result<List<PlProdPlan>> options() {
+        return Result.success(service.page(1, 1000, null, "prod_plan_no", null).getRecords());
+    }
+
     @Operation(summary = "查询可排产订单")
     @GetMapping("/eligible-orders")
     public Result<IPage<OdOrder>> eligibleOrders(@RequestParam(defaultValue = "1") long current,
@@ -78,6 +84,13 @@ public class PlProdPlanController extends BaseCrudController<PlProdPlan> {
                                                   @RequestParam(required = false) String deliveryDateEnd) {
         return Result.success(service.pageEligibleOrders(current, size, keyword, unitId,
                 orderDateStart, orderDateEnd, deliveryDateStart, deliveryDateEnd));
+    }
+
+    /** 新增生产计划选择订单后加载订单明细，权限跟随生产计划新增，不要求订单查看权限。 */
+    @Operation(summary = "查询可排产订单明细")
+    @GetMapping("/eligible-orders/{orderId}/detail")
+    public Result<java.util.Map<String, Object>> eligibleOrderDetail(@PathVariable Long orderId) {
+        return Result.success(service.eligibleOrderDetail(orderId));
     }
 
     /** 查询某生产计划的工序清单（t_pl_plan_process）。 */

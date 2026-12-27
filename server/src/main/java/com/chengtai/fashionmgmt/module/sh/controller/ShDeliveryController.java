@@ -38,6 +38,12 @@ public class ShDeliveryController {
         return Result.success(service.page(current, size, keyword, "delivery_no"));
     }
 
+    @Operation(summary = "发货单选择订单后读取订单明细")
+    @GetMapping("/order-items/{orderId}")
+    public Result<Map<String, Object>> orderDetail(@PathVariable Long orderId) {
+        return Result.success(service.orderDetail(orderId));
+    }
+
     @Operation(summary = "发货单详情")
     @GetMapping("/{id}")
     public Result<Map<String, Object>> detail(@PathVariable Long id) {

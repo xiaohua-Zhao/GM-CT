@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Set;
 
 /** API 到页面资源的统一映射，未知 API 默认拒绝。 */
@@ -20,14 +21,62 @@ public class ApiPermissionRegistry {
             "audit", "review", "approve", "confirm", "release", "reject", "close",
             "pickup", "finish", "sign", "settle", "cancel", "void", "reimburse"
     );
+    /** 各业务页面下拉/选单共用的基础资料只读前缀：登录后即可读取，写操作仍按对应基础资料页面权限校验。 */
+    private static final List<String> SHARED_LOOKUP_READ_PREFIXES = List.of(
+            "/api/sys/units", "/api/sys/suppliers", "/api/sys/banks", "/api/sys/commons",
+            "/api/sys/styles", "/api/sys/processes", "/api/sys/materials",
+            "/api/sys/style-processes", "/api/sys/style-materials",
+            "/api/sys/approval-flows", "/api/sys/attachments"
+    );
+    private static final List<String> PRODUCTION_STAGE_RESOURCES = List.of(
+            "/production/cutting", "/production/sewing", "/production/trimming",
+            "/production/ironing", "/production/packing", "/production/qc"
+    );
 
     /** 返回接口所需权限；免权限接口返回 null，未知接口返回显式拒绝资源。 */
     public RequiredPermission resolve(HttpServletRequest request) {
         String uri = request.getRequestURI();
-        if (EXEMPT_APIS.contains(uri)) return null;
+        if (EXEMPT_APIS.contains(uri) || isSharedLookupRead(request)) return null;
+        // 生产计划新增弹框的订单列表/订单明细：不单独校验订单查看权限，统一由「生产计划新增」控制。
+        if (uri.startsWith("/api/pl/plans/eligible-orders")) {
+            return new RequiredPermission("/production", Constants.PermissionAction.ADD);
+        }
+        // 财务应收/应付选单及结算明细：按 type（1 应收 / 2 应付）跟随对应财务页面查看权限。
+        if (uri.startsWith("/api/fin/ledger-sources") || uri.startsWith("/api/fin/ledger-settlements")) {
+            String type = request.getParameter("type");
+            String tab = "2".equals(type) ? "finance-payables" : "finance-receivables";
+            return new RequiredPermission("/finance?tab=" + tab, actionOf(request));
+        }
+        // 各工序任务页共用同一套任务接口，有任意工序页面权限即可访问；生产计划页可只读查看本计划任务。
+        if (uri.startsWith("/api/pl/tasks")) {
+            String action = actionOf(request);
+            if (uri.startsWith("/api/pl/tasks/by-plan")) {
+                java.util.ArrayList<String> resources = new java.util.ArrayList<>();
+                resources.add("/production/tasks");
+                resources.add("/production");
+                resources.addAll(PRODUCTION_STAGE_RESOURCES);
+                return new RequiredPermission("/production/tasks", action, resources);
+            }
+            return new RequiredPermission("/production/tasks", action, PRODUCTION_STAGE_RESOURCES);
+        }
         String resource = resourceOf(uri);
         if (resource == null) return new RequiredPermission("__DENY__", "__DENY__");
         return new RequiredPermission(resource, actionOf(request));
+    }
+
+    /** 基础资料及各业务模块选单所需的只读下拉选项接口，不要求拥有该基础资料页面权限。 */
+    private boolean isSharedLookupRead(HttpServletRequest request) {
+        if (!HttpMethod.GET.matches(request.getMethod())) return false;
+        String uri = request.getRequestURI();
+        if (uri.equals("/api/od/orders/options")
+                || uri.equals("/api/pl/plans/options")
+                || uri.equals("/api/st/warehouses/options")) {
+            return true;
+        }
+        for (String prefix : SHARED_LOOKUP_READ_PREFIXES) {
+            if (uri.startsWith(prefix)) return true;
+        }
+        return false;
     }
 
     private String resourceOf(String uri) {

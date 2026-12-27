@@ -66,8 +66,9 @@ public class CtStaffServiceImpl extends AbstractBaseService<CtStaffMapper, CtSta
 
     @Override
     public List<CtStaff> listLookupOptions() {
+        // 下拉候选包含试用和在职员工（状态 1/2），离职、停用员工不参与业务选择。
         QueryWrapper<CtStaff> query = new QueryWrapper<>();
-        query.eq("status", 1).eq("is_del", 0).orderByAsc("staff_code", "staff_id");
+        query.in("status", 1, 2).eq("is_del", 0).orderByAsc("staff_code", "staff_id");
         List<CtStaff> staffs = list(query);
         Long filterCompanyId = CompanyContext.available() ? CompanyContext.filterCompanyId() : null;
         if (filterCompanyId == null) return staffs;

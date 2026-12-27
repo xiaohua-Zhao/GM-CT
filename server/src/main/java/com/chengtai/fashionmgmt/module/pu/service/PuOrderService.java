@@ -11,6 +11,9 @@ public interface PuOrderService extends BaseService<PuOrder> {
     /** 查询采购单可关联订单：评审可做且尚未进入生产中。 */
     List<OdOrder> listEligibleOrders(String customerKeyword, String orderNoKeyword, String orderNameKeyword);
 
+    /** 采购详情回显已关联订单（可能已不满足可关联条件），权限跟随采购页面。 */
+    OdOrder relatedOrder(Long orderId);
+
     /** 流程 A：提交（或重新提交）评审，指定评审人，状态回到 10 待评审。 */
     PuOrder submitReview(Long id, Long reviewerId);
 

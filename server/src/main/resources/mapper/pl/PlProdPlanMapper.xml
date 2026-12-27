@@ -20,8 +20,10 @@
             额外将 order_id 别名为 id，保证前端拿到的 row.id 与实体主键一致。
         -->
         SELECT
-        <include refid="com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper.OrderColumns"/>
+        <include refid="com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper.OrderColumns"/>,
+        u.unit_name
         FROM ct_gm.t_od_order o
+        LEFT JOIN ct_gm.t_sys_unit u ON u.unit_id = o.unit_id AND u.is_del = 0
         WHERE o.is_del = 0
         AND o.review_result = 1
         AND o.is_producible = 1
@@ -182,8 +184,13 @@
     <!-- 用途：生产计划分页列表，可按生产工序过滤；关键字列由 ColumnNames 白名单校验后传入，关键字前后模糊。 -->
     <select id="pagePlans" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan">
         SELECT
-        <include refid="PlanColumns"/>
+        <include refid="PlanColumns"/>,
+        o.order_no,
+        o.unit_id,
+        u.unit_name
         FROM ct_gm.t_pl_prod_plan p
+        LEFT JOIN ct_gm.t_od_order o ON o.order_id = p.order_id AND o.is_del = 0
+        LEFT JOIN ct_gm.t_sys_unit u ON u.unit_id = o.unit_id AND u.is_del = 0
         WHERE p.is_del = 0
         <if test="keyword != null and keyword != ''">
             AND p.${keywordColumn} LIKE CONCAT('%', #{keyword}, '%')

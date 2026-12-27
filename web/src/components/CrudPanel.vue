@@ -498,7 +498,7 @@ import { createOne, deleteOne, getPage, updateOne } from '../api/crud'
 import http from '../api/http'
 import { confirmPickBatch, getMaterialReqs, pickupTask, startTask, finishTask } from '../api/productionPlans'
 import {
-  confirmReports, generateBillsByOrder, generateWageBills, getReportSummary,
+  confirmReports, generateBillsByOrder, generateWageBills, getBillEligibleOrders, getReportSummary,
   rejectReports, revokeConfirmReports, submitBillsToFinance
 } from '../api/wageReports'
 import { copyStyles as copyStyleApi } from '../api/styles'
@@ -776,9 +776,9 @@ async function openGenerateBillsByOrder() {
   orderBillForm.orderId = null
   orderBillForm.remark = ''
   try {
-    const orders = await loadLookupData('orders')
-    finishedOrders.value = (orders || []).filter(order =>
-      [ORDER_STATUS.PRODUCTION_COMPLETED, ORDER_STATUS.CLOSED].includes(Number(order.status)))
+    const response = await getBillEligibleOrders()
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '加载订单失败')
+    finishedOrders.value = response.data?.data || []
   } catch {
     finishedOrders.value = []
   }

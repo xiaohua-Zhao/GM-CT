@@ -34,7 +34,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** 成品发货、成品出库、签收与应收生成。 */
 @Slf4j
@@ -56,6 +58,16 @@ public class ShDeliveryService extends AbstractBaseService<ShDeliveryMapper, ShD
 
     public List<ShDeliveryItem> items(Long deliveryId) {
         return itemMapper.listByDeliveryId(deliveryId);
+    }
+
+    /** 发货单选订单后读取订单与明细欠数，权限跟随成品发货页面，不要求订单页面权限。 */
+    public Map<String, Object> orderDetail(Long orderId) {
+        OdOrder order = orderMapper.selectById(orderId);
+        if (order == null) throw new BusinessValidationException("订单不存在或无权访问");
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("order", order);
+        result.put("items", orderItemMapper.listByOrderId(orderId));
+        return result;
     }
 
     @Transactional

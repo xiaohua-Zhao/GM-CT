@@ -6,6 +6,8 @@ export const getPurchaseOrder = id => http.get('/pu/orders/' + id)
 export const getPurchaseFinanceProgress = id => http.get('/pu/orders/' + id + '/finance-progress')
 // 查询采购可关联订单：评审可做且状态在生产中之前。
 export const getEligiblePurchaseOrders = params => http.get('/pu/orders/eligible-orders', { params })
+// 采购详情回显已关联订单（权限跟随采购页面）。
+export const getPurchaseRelatedOrder = orderId => http.get('/pu/orders/related-order/' + orderId)
 // 查询启用供应商，支持名称和编码模糊过滤。
 export const getEnabledSuppliers = params => http.get('/sys/suppliers/enabled', { params })
 // 查询单个供应商，用于回显历史已停用供应商。

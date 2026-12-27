@@ -5,6 +5,8 @@ import { createOne, deleteOne, getPage, updateOne } from './crud'
 export const getSamplePage = params => getPage('/sm/samples', params)
 // 查询可制作样衣的订单。
 export const getEligibleSampleOrders = keyword => http.get('/sm/samples/eligible-orders', { params: { keyword } })
+// 样衣选中订单后读取订单与明细款式（权限跟随样衣管理页面）。
+export const getSampleOrderDetail = orderId => http.get('/sm/samples/order-detail/' + orderId)
 // 新建样衣。
 export const createSample = data => createOne('/sm/samples', data)
 // 修改样衣。

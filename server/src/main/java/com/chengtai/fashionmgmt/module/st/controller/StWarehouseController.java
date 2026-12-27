@@ -2,12 +2,16 @@ package com.chengtai.fashionmgmt.module.st.controller;
 
 import com.chengtai.fashionmgmt.common.BaseService;
 import com.chengtai.fashionmgmt.common.CodeAwareCrudController;
+import com.chengtai.fashionmgmt.common.Result;
 import com.chengtai.fashionmgmt.module.st.entity.StWarehouse;
 import com.chengtai.fashionmgmt.module.st.service.StWarehouseService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /** 仓库管理接口。 */
 @Tag(name = "仓库管理")
@@ -52,4 +56,10 @@ public class StWarehouseController extends CodeAwareCrudController<StWarehouse> 
      */
     @Override
     protected void setBusinessCode(StWarehouse entity, String code) { entity.setWhCode(code); }
+
+    /** 各业务页面仓库下拉专用只读选项，不要求仓库管理页面权限。 */
+    @GetMapping("/options")
+    public Result<List<StWarehouse>> options() {
+        return Result.success(service.page(1, 1000, null, "wh_name").getRecords());
+    }
 }

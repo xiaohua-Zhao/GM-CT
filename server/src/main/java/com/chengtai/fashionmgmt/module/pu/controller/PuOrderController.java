@@ -98,6 +98,12 @@ public class PuOrderController extends BaseCrudController<PuOrder> {
     }
 
 
+    /** 采购详情回显已关联订单，权限跟随采购页面，不要求订单查看权限。 */
+    @GetMapping("/related-order/{orderId}")
+    public Result<OdOrder> relatedOrder(@PathVariable Long orderId) {
+        return Result.success(service.relatedOrder(orderId));
+    }
+
     /** 查询采购单真实付款进度，仅供采购详情只读展示，财务操作入口不在此接口。 */
     @GetMapping("/{id}/finance-progress")
     public Result<FinProgressResponse> financeProgress(@PathVariable Long id) {

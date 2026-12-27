@@ -433,13 +433,13 @@ import {loadLookupData, lookupDefinitions} from '../api/lookups'
 import {dictOptions, enumOptions} from '../utils/options'
 import {FIN_FLOW_STATUS, PURCHASE_ARRIVE_FINISH_MODE, PURCHASE_REVIEW_MODE, PURCHASE_STATUS, RECEIPT_STATUS} from '../constants/business'
 import {getStoredUser} from '../utils/auth'
-import {getOrderFlow} from '../api/orderDetail'
 import LookupPickerDialog from '../components/LookupPickerDialog.vue'
 import ReceiptDetailDialog from '../components/ReceiptDetailDialog.vue'
 import {
   getPurchaseOrder,
   getPurchaseFinanceProgress,
   getEligiblePurchaseOrders,
+  getPurchaseRelatedOrder,
   getEnabledSuppliers,
   getSupplier,
   updatePurchaseOrder,
@@ -740,8 +740,8 @@ async function loadAll() {
     currentOrder.value = eligibleOrders.value.find(item => Number(item.id) === Number(order.orderId)) || null;
     if (order.orderId && !currentOrder.value) {
       try {
-        const response = await getOrderFlow(order.orderId)
-        const found = response.data?.data?.order
+        const response = await getPurchaseRelatedOrder(order.orderId)
+        const found = response.data?.data
         if (found) {
           currentOrder.value = {
             ...found,

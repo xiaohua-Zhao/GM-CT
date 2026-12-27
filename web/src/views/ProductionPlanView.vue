@@ -236,7 +236,7 @@
       <el-table v-loading="orderLoading" :data="eligibleRows" border stripe highlight-current-row row-key="id" height="360px" @current-change="selectOrder">
         <el-table-column width="48"><template #default="{ row }"><el-radio :model-value="selectedOrder?.id" :value="row.id" @change="selectedOrder = row">&nbsp;</el-radio></template></el-table-column>
         <el-table-column prop="orderNo" label="订单号" width="155" />
-        <el-table-column label="客户" min-width="170"><template #default="{ row }">{{ unitName(row.unitId) }}</template></el-table-column>
+        <el-table-column label="客户" min-width="170"><template #default="{ row }">{{ row.unitName || unitName(row.unitId) }}</template></el-table-column>
         <el-table-column prop="orderDate" label="下单日期" width="110" />
         <el-table-column prop="deliveryDatePlan" label="预计交期" width="110" />
         <el-table-column prop="qtyTotal" label="数量" width="90" />
@@ -411,11 +411,10 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
-import { getPlanPage, getEligibleOrders, createPlan, updatePlan, deletePlan, releasePlan,
+import { getPlanPage, getEligibleOrders, getEligibleOrderDetail, createPlan, updatePlan, deletePlan, releasePlan,
   getPlanProcesses, savePlanProcesses,
   getMaterialReqs, getMaterialReqTemplate, saveMaterialReq, confirmPickMaterialReq, voidMaterialReq,
   getPlanProgressBatch } from '../api/productionPlans'
-import { getOrderFlow } from '../api/orderDetail'
 import { listStyleMaterials, listStyleProcesses } from '../api/styles'
 import { loadLookupData } from '../api/lookups'
 import { MATERIAL_REQ_STATUS, MATERIAL_REQ_TYPE, PLAN_STATUS, PROCESS_STAGE } from '../constants/business'
@@ -652,7 +651,14 @@ async function loadProgress(list) {
 async function loadOrderLabels(list) {
   for (const row of list) {
     if (!row.orderId || orderNoMap.value[row.orderId]) continue
-    try { const r = await getOrderFlow(row.orderId); const order = r.data?.data?.order; orderNoMap.value[row.orderId] = order?.orderNo || String(row.orderId); orderMap.value[row.orderId] = order } catch {}
+    // 列表接口已关联返回订单号和客户，有值时不再调用订单接口，避免要求订单查看权限。
+    if (row.orderNo) {
+      orderNoMap.value[row.orderId] = row.orderNo
+      orderMap.value[row.orderId] = { id: row.orderId, orderNo: row.orderNo, unitId: row.unitId, unitName: row.unitName }
+      continue
+    }
+    // 列表接口未关联返回订单信息时仅展示原 ID，不再跨模块调用订单详情接口，避免要求订单查看权限。
+    orderNoMap.value[row.orderId] = String(row.orderId)
   }
 }
 function search() { current.value = 1; load() }
@@ -671,12 +677,18 @@ function resetFilters() {
   search()
 }
 async function loadOptions() {
-  const [units, staffs, depts, warehouses, materials] = await Promise.all([
+  // 各个下拉独立降级：某个基础资料无权限时不能拖垮客户、部门、员工等其他下拉。
+  const results = await Promise.allSettled([
     loadLookupData('units'), loadLookupData('staffs'), loadLookupData('depts'),
     loadLookupData('warehouses'), loadLookupData('materials')
   ])
-  unitOptions.value = units; staffOptions.value = staffs; deptOptions.value = depts
-  warehouseOptions.value = warehouses; materialOptions.value = materials
+  const pick = (index) => results[index].status === 'fulfilled' && Array.isArray(results[index].value)
+    ? results[index].value : []
+  unitOptions.value = pick(0)
+  staffOptions.value = pick(1)
+  deptOptions.value = pick(2)
+  warehouseOptions.value = pick(3)
+  materialOptions.value = pick(4)
 }
 // 计划人 = 归属部门负责人；部门没维护负责人时才保留原值。
 function syncPlannerByDept(deptId) {
@@ -712,7 +724,7 @@ function openCreate() {
 async function openCreateFromOrder(orderId) {
   openCreate()
   try {
-    const response = await getOrderFlow(orderId)
+    const response = await getEligibleOrderDetail(orderId)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '加载订单失败')
     const detail = response.data?.data || {}
     const order = detail.order
@@ -742,7 +754,11 @@ async function openEdit(row) {
   Object.assign(form, row)
   syncPlannerByDept(row.deptId)
   selectedOrder.value = { id: row.orderId, orderNo: orderNoMap.value[row.orderId] || String(row.orderId) }
-  try { const r = await getOrderFlow(row.orderId); orderInfo.value = r.data?.data?.order || null; selectedOrder.value = { ...selectedOrder.value, ...orderInfo.value } } catch {}
+  try {
+    const r = await getEligibleOrderDetail(row.orderId)
+    orderInfo.value = r.data?.data?.order || null
+    selectedOrder.value = { ...selectedOrder.value, ...orderInfo.value }
+  } catch {}
   orderItemOptions.value = []
   selectedOrderItemIds.value = []
   planMaterialRows.value = []
@@ -867,7 +883,7 @@ async function confirmOrder() {
   const order = selectedOrder.value
   let detail
   try {
-    const response = await getOrderFlow(order.id)
+    const response = await getEligibleOrderDetail(order.id)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '加载订单明细失败')
     detail = response.data?.data || {}
   } catch (error) {
@@ -1343,7 +1359,11 @@ function resetRequisition() { reqList.value = []; reqActive.value = null; active
 function unitName(id) { return unitOptions.value.find(item => Number(item.id) === Number(id))?.unitName || '—' }
 function deptName(id) { return deptOptions.value.find(item => Number(item.id) === Number(id))?.deptName || '—' }
 function staffName(id) { const item = staffOptions.value.find(x => Number(x.id) === Number(id)); return item ? item.staffName : '—' }
-function customerName(orderId) { const order = orderMap.value[orderId]; return order ? unitName(order.unitId) : '—' }
+function customerName(orderId) {
+  const order = orderMap.value[orderId]
+  if (!order) return '—'
+  return order.unitName || unitName(order.unitId)
+}
 function warehouseName(id) { const w = warehouseOptions.value.find(x => Number(x.id) === Number(id)); return w ? [w.whCode, w.whName].filter(Boolean).join(' ') : '—' }
 function optionText(options, value) { return options.find(x => x.value === value)?.label || '—' }
 function reqTypeText(v) { return optionText(reqTypeOptions.value, v) }

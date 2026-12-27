@@ -33,7 +33,9 @@ public class AuthorizationInterceptor implements HandlerInterceptor {
             writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "AUTH_TOKEN_MISSING", "请先登录");
             return false;
         }
-        if (authorizationService.hasPermission(user.id(), required.resource(), required.action())) return true;
+        boolean allowed = required.candidateResources().stream()
+                .anyMatch(resource -> authorizationService.hasPermission(user.id(), resource, required.action()));
+        if (allowed) return true;
 
         log.warn("[AUTH][FORBIDDEN] staffId={} loginName={} method={} uri={} resource={} action={}",
                 user.id(), user.loginName(), request.getMethod(), request.getRequestURI(),

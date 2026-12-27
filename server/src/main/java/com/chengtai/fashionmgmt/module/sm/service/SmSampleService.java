@@ -37,7 +37,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 /** 样衣业务服务：样衣登记、寄出、客户确认和订单放行。 */
 @Slf4j
@@ -113,6 +115,16 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
     /** 查询允许创建样衣的订单：评审通过、未关闭。 */
     public List<OdOrder> eligibleOrders(String keyword) {
         return orderMapper.listEligibleForSample(StringUtils.hasText(keyword) ? keyword.trim() : null);
+    }
+
+    /** 样衣选中订单后加载订单与明细款式，权限跟随样衣管理页面，不要求订单页面权限。 */
+    public Map<String, Object> orderDetail(Long orderId) {
+        OdOrder order = orderMapper.selectById(orderId);
+        if (order == null) throw new BusinessValidationException("订单不存在或无权访问");
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("order", order);
+        result.put("items", orderItemMapper.listByOrderId(orderId));
+        return result;
     }
 
     /** 分页查询样衣并补充订单和客户信息。 */

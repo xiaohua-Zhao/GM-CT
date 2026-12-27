@@ -3,6 +3,7 @@ package com.chengtai.fashionmgmt.module.wg.controller;
 import com.chengtai.fashionmgmt.common.BaseService;
 import com.chengtai.fashionmgmt.common.CodeAwareCrudController;
 import com.chengtai.fashionmgmt.common.Result;
+import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.wg.dto.GenerateBillByOrderRequest;
 import com.chengtai.fashionmgmt.module.wg.dto.SubmitFinanceRequest;
 import com.chengtai.fashionmgmt.module.wg.entity.WgBill;
@@ -10,12 +11,14 @@ import com.chengtai.fashionmgmt.module.wg.service.WgBillService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Map;
 
 /** 工资单接口。 */
@@ -68,6 +71,13 @@ public class WgBillController extends CodeAwareCrudController<WgBill> {
     public Result<Integer> generateByPeriod(@RequestParam String period,
                                             @RequestParam(required = false) Long deptId) {
         return Result.success("已汇总", service.generateByPeriod(period, deptId));
+    }
+
+    /** 按订单生成工资单的候选已完工/已关闭订单，权限跟随工资单页面。 */
+    @Operation(summary = "查询可生成工资单的订单")
+    @GetMapping("/eligible-orders")
+    public Result<List<OdOrder>> eligibleOrders() {
+        return Result.success(service.eligibleOrders());
     }
 
     /** 按订单汇总已确认报工生成工资单（唯一累计点，生成后报工置为已结算）。 */

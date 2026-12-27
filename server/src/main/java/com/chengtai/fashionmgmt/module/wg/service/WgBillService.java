@@ -1,5 +1,6 @@
 package com.chengtai.fashionmgmt.module.wg.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.enums.BizEnums;
@@ -56,6 +57,15 @@ public class WgBillService extends AbstractBaseService<WgBillMapper, WgBill> {
      * @param deptId 可选，限定部门
      * @return 实际新建或更新的工资单条数
      */
+    /** 按订单生成工资单的候选订单：已完工或已关闭，并按当前用户数据范围过滤。 */
+    public List<OdOrder> eligibleOrders() {
+        QueryWrapper<OdOrder> query = new QueryWrapper<>();
+        query.in("status", BizEnums.OrderStatus.PRODUCTION_COMPLETED.getCode(), BizEnums.OrderStatus.CLOSED.getCode());
+        dataScopeService.apply(query, OdOrder.class);
+        query.orderByDesc("updated_at");
+        return orderMapper.selectList(query);
+    }
+
     @Transactional
     public int generateByPeriod(String period, Long deptId) {
         if (period == null || !period.matches("\\d{4}-\\d{2}")) {

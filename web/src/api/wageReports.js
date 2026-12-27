@@ -24,5 +24,7 @@ export const revokeConfirmReports = data => http.post('/wg/reports/revoke-confir
 export const getReportSummary = params => http.get('/wg/reports/summary', { params })
 // 按订单生成工资单。
 export const generateBillsByOrder = data => http.post('/wg/bills/generate-by-order', data)
+// 按订单生成工资单的候选已完工/已关闭订单（权限跟随工资单页面）。
+export const getBillEligibleOrders = () => http.get('/wg/bills/eligible-orders')
 // 工资单提交财务。
 export const submitBillsToFinance = data => http.post('/wg/bills/submit-finance', data)

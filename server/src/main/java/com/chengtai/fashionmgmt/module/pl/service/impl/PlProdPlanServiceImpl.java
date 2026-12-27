@@ -501,6 +501,16 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
                 filterText(filters, "releaseTimeEnd"));
     }
 
+    /** 生产计划新增弹框选择订单后，返回订单主表与明细，权限由接口统一校验生产计划新增。 */
+    @Override
+    public Map<String, Object> eligibleOrderDetail(Long orderId) {
+        var detail = orderFlowService.detail(orderId);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("order", detail.getOrder());
+        result.put("items", detail.getItems());
+        return result;
+    }
+
     private String filterText(Map<String, Object> filters, String key) {
         if (filters == null || filters.get(key) == null) {
             return null;

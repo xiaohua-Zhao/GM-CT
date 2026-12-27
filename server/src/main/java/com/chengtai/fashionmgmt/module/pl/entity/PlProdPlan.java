@@ -58,4 +58,12 @@ public class PlProdPlan extends BaseEntity implements com.chengtai.fashionmgmt.c
     /** 新增计划时一并保存的领料单，不落计划主表。 */
     @TableField(exist = false)
     private PlMaterialReqGroup materialReq;
+
+    /** 列表展示用：关联订单号、客户单位（非表字段）。 */
+    @TableField(exist = false)
+    private String orderNo;
+    @TableField(exist = false)
+    private Long unitId;
+    @TableField(exist = false)
+    private String unitName;
 }

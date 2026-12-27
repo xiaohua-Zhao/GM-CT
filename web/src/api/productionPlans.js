@@ -5,6 +5,8 @@ import { createOne, deleteOne, getPage, updateOne } from './crud'
 export const getPlanPage = params => getPage('/pl/plans', params)
 // 查询可创建生产计划的订单。
 export const getEligibleOrders = params => http.get('/pl/plans/eligible-orders', { params })
+// 新增生产计划选择订单后加载订单明细（权限由生产计划新增控制）。
+export const getEligibleOrderDetail = orderId => http.get('/pl/plans/eligible-orders/' + orderId + '/detail')
 // 查询生产计划下的工序任务。
 export const getPlanTasks = prodPlanId => http.get('/pl/tasks/by-plan/' + prodPlanId)
 // 任务状态推进：领取（待下发→组长已领取）、开工（→生产中）、完工（→已完成）。

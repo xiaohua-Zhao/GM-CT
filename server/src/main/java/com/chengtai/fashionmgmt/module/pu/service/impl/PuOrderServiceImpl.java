@@ -56,6 +56,14 @@ public class PuOrderServiceImpl extends AbstractBaseService<PuOrderMapper, PuOrd
                 StringUtils.hasText(orderNameKeyword) ? orderNameKeyword.trim() : null);
     }
 
+    /** 采购详情回显关联订单，不校验订单页面查看权限。 */
+    @Override
+    public OdOrder relatedOrder(Long orderId) {
+        OdOrder order = orderMapper.selectById(orderId);
+        if (order == null) throw new BusinessValidationException("订单不存在或无权访问");
+        return order;
+    }
+
     /** 新增业务数据：记录入参日志、校验规则、计算业务字段并执行自定义新增SQL。 */
     @Override
     @Transactional

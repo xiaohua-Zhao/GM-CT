@@ -180,6 +180,7 @@ import {
   createSample,
   deleteSample,
   getEligibleSampleOrders,
+  getSampleOrderDetail,
   getSampleAttachments,
   deleteSampleAttachment,
   getSamplePage,
@@ -189,7 +190,6 @@ import {
   updateSample
 } from '../api/samples'
 import {uploadAttachment} from '../api/system'
-import {getOrderFlow} from '../api/orderDetail'
 import {loadLookupData} from '../api/lookups'
 import {SAMPLE_STATUS} from '../constants/business'
 import {dictOptions, enumOptions} from '../utils/options'
@@ -322,7 +322,7 @@ async function loadOrderStyles(orderId) {
     return
   }
   try {
-    const response = await getOrderFlow(orderId);
+    const response = await getSampleOrderDetail(orderId);
     orderItems.value = response.data?.data?.items || [];
     orderNoMap.value[orderId] = response.data?.data?.order?.orderNo
   } catch {

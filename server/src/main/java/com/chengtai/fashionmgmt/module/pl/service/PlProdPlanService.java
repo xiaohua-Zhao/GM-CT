@@ -30,6 +30,9 @@ public interface PlProdPlanService extends BaseService<PlProdPlan> {
     IPage<PlProdPlan> page(long current, long size, String keyword, String keywordColumn,
                            Integer prodProcess, java.util.Map<String, Object> filters);
 
+    /** 生产计划新增弹框选择订单后，按生产计划新增权限读取订单主表与明细。 */
+    java.util.Map<String, Object> eligibleOrderDetail(Long orderId);
+
     /**
      * 查询生产计划的工序清单（t_pl_plan_process）。
      *
