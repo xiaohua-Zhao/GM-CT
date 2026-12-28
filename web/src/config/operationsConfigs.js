@@ -1754,6 +1754,11 @@ export const operationsConfigs = [
         "width": 130
       },
       {
+        "prop": "companyName",
+        "label": "所属公司",
+        "width": 130
+      },
+      {
         "prop": "deviceName",
         "label": "设备名称",
         "width": 130
@@ -1795,14 +1800,15 @@ export const operationsConfigs = [
         "prop": "borrowDate",
         "label": "借调日期",
         "width": 130
-      },
-      {
-        "prop": "expectReturnDate",
-        "label": "预计归还",
-        "width": 130
       }
     ],
     "fields": [
+      {
+        "prop": "companyId",
+        "label": "所属公司",
+        "type": "company",
+        "required": true
+      },
       {
         "prop": "deptId",
         "label": "归属部门",
@@ -1879,33 +1885,39 @@ export const operationsConfigs = [
         "prop": "borrowFactoryId",
         "label": "借入分厂",
         "type": "number",
-        "lookup": "depts"
+        "lookup": "depts",
+        "hideOnCreate": true
       },
       {
         "prop": "borrowDeptId",
         "label": "借入组",
         "type": "number",
-        "lookup": "depts"
+        "lookup": "depts",
+        "hideOnCreate": true
       },
       {
         "prop": "borrowDate",
         "label": "借调日期",
-        "type": "date"
+        "type": "date",
+        "hideOnCreate": true
       },
       {
         "prop": "transportBy",
         "label": "运输人",
-        "type": "input"
+        "type": "input",
+        "hideOnCreate": true
       },
       {
         "prop": "expectReturnDate",
         "label": "预计归还",
-        "type": "date"
+        "type": "date",
+        "hideOnCreate": true
       },
       {
         "prop": "returnDate",
         "label": "实际归还",
-        "type": "date"
+        "type": "date",
+        "hideOnCreate": true
       },
       {
         "prop": "remark",
@@ -1927,6 +1939,11 @@ export const operationsConfigs = [
       {
         "prop": "logNo",
         "label": "记录单号",
+        "width": 130
+      },
+      {
+        "prop": "companyName",
+        "label": "所属公司",
         "width": 130
       },
       {
@@ -1975,6 +1992,12 @@ export const operationsConfigs = [
       }
     ],
     "fields": [
+      {
+        "prop": "companyId",
+        "label": "所属公司",
+        "type": "company",
+        "required": true
+      },
       {
         "prop": "deptId",
         "label": "归属部门",

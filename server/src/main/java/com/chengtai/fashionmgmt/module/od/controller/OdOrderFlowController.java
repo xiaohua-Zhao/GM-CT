@@ -11,9 +11,11 @@ import com.chengtai.fashionmgmt.module.od.dto.OdOrderDetailResponse;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderListReq;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderReviewRequest;
 import com.chengtai.fashionmgmt.module.od.dto.OdOrderSaveRequest;
+import com.chengtai.fashionmgmt.module.od.dto.OrderTrackingVO;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrderItem;
 import com.chengtai.fashionmgmt.module.od.service.OdOrderFlowService;
+import com.chengtai.fashionmgmt.module.od.service.OdOrderTrackingService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,6 +36,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class OdOrderFlowController {
     private final OdOrderFlowService service;
+    private final OdOrderTrackingService trackingService;
     private final FinFlowService finFlowService;
     private final BusinessLogJson logJson;
 
@@ -64,6 +67,15 @@ public class OdOrderFlowController {
         return Result.success(result);
     }
 
+
+    /** 查询订单跟踪：采购到货、委外加工、生产计划三条线进度及逾期提醒。 */
+    @GetMapping("/{id}/tracking")
+    public Result<OrderTrackingVO> tracking(@PathVariable Long id) {
+        log.info("[OD_ORDER_FLOW][TRACKING][IN] id={}", id);
+        OrderTrackingVO result = trackingService.tracking(id);
+        log.info("[OD_ORDER_FLOW][TRACKING][OUT] id={} alerts={}", id, result.getAlerts() == null ? 0 : result.getAlerts().size());
+        return Result.success(result);
+    }
 
     /** 查询订单真实收款进度，仅供订单详情只读展示，财务操作入口不在此接口。 */
     @GetMapping("/{id}/finance-progress")

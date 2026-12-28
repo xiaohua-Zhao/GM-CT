@@ -9,29 +9,49 @@
       <el-button type="primary" @click="router.push('/orders/new')">新增订单</el-button>
     </div>
 
-    <section class="content-panel filter-panel">
-      <div class="filter-field">
-        <span class="filter-label">名称</span>
-        <el-input v-model="filters.keyword" clearable placeholder="订单号 / 客户名称" style="width:230px" @keyup.enter="search" />
+    <section class="content-panel filter-panel order-filter-panel">
+      <div class="filter-grid">
+        <div class="filter-item">
+          <span class="filter-label">名称：</span>
+          <el-input v-model="filters.keyword" clearable placeholder="订单号 / 客户名称" @keyup.enter="search" />
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">客户单位：</span>
+          <el-input :model-value="unitDisplay" readonly clearable placeholder="请选择客户单位" @click="openUnitPicker" @clear="clearUnit">
+            <template #append><el-button @click.stop="openUnitPicker">选择</el-button></template>
+          </el-input>
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">业务员：</span>
+          <el-select v-model="filters.salesmanId" clearable filterable placeholder="请选择业务员">
+            <el-option v-for="item in staffOptions" :key="item.id" :label="item.staffName + '（' + item.staffCode + '）'" :value="item.id" />
+          </el-select>
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">订单状态：</span>
+          <el-select v-model="filters.status" clearable placeholder="请选择订单状态">
+            <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">归属部门：</span>
+          <el-select v-model="filters.deptId" clearable filterable placeholder="请选择归属部门">
+            <el-option v-for="item in deptOptions" :key="item.id" :label="item.deptName" :value="item.id" />
+          </el-select>
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">交期开始：</span>
+          <el-date-picker v-model="filters.deliveryStart" type="date" value-format="YYYY-MM-DD" placeholder="请选择开始日期" />
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">交期结束：</span>
+          <el-date-picker v-model="filters.deliveryEnd" type="date" value-format="YYYY-MM-DD" placeholder="请选择结束日期" />
+        </div>
+        <div class="filter-actions-cell">
+          <el-button type="primary" plain @click="search">查询</el-button>
+          <el-button @click="resetFilters">重置</el-button>
+        </div>
       </div>
-      <div class="filter-field">
-        <span class="filter-label">客户单位</span>
-        <el-input :model-value="unitDisplay" readonly clearable placeholder="请选择客户单位" style="width:180px" @click="openUnitPicker" @clear="clearUnit" />
-        <el-button @click="openUnitPicker">选择</el-button>
-      </div>
-      <el-select v-model="filters.salesmanId" clearable filterable placeholder="业务员" style="width:170px">
-        <el-option v-for="item in staffOptions" :key="item.id" :label="item.staffName + '（' + item.staffCode + '）'" :value="item.id" />
-      </el-select>
-      <el-select v-model="filters.status" clearable placeholder="订单状态" style="width:160px">
-        <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
-      </el-select>
-      <el-select v-model="filters.deptId" clearable filterable placeholder="归属部门" style="width:160px">
-        <el-option v-for="item in deptOptions" :key="item.id" :label="item.deptName" :value="item.id" />
-      </el-select>
-      <el-date-picker v-model="filters.deliveryStart" type="date" value-format="YYYY-MM-DD" placeholder="交期开始" style="width:145px" />
-      <el-date-picker v-model="filters.deliveryEnd" type="date" value-format="YYYY-MM-DD" placeholder="交期结束" style="width:145px" />
-      <el-button type="primary" plain @click="search">查询</el-button>
-      <el-button @click="resetFilters">重置</el-button>
     </section>
 
     <LookupPickerDialog v-model="unitDialog" title="选择客户单位" :rows="unitOptions" :columns="unitColumns" :filters="unitFilters" :selected-key="filters.unitId" @confirm="confirmUnit" />
@@ -73,8 +93,9 @@
         </el-table-column>
 
         <el-table-column prop="delayDays" label="逾期天数" width="95" />
-        <el-table-column label="操作" fixed="right" width="240" align="center">
+        <el-table-column label="操作" fixed="right" width="285" align="center">
           <template #default="{ row }">
+            <el-button link type="primary" @click="openTracking(row)">跟踪</el-button>
             <!-- 按钮何时出现由 config/flowRules.js 的 ORDER 规则决定，页面只负责动作实现 -->
             <el-button
               v-for="action in rowActions(row)"
@@ -84,7 +105,6 @@
               :disabled="action.disabled"
               @click="handlers[action.key]?.(row)"
             >{{ action.text }}</el-button>
-            <span v-if="!rowActions(row).length">—</span>
           </template>
         </el-table-column>
       </el-table>
@@ -120,6 +140,7 @@
       <template #footer><el-button @click="samplesVisible=false">取消</el-button><el-button type="primary" :loading="actionSaving" @click="submitSamples">生成样衣</el-button></template>
     </el-dialog>
 
+    <OrderTrackingDrawer v-model="trackingVisible" :order-id="trackingOrderId" />
   </section>
 </template>
 
@@ -132,6 +153,7 @@ import { loadLookupData } from '../api/lookups'
 import { dictOptions, enumOptions } from '../utils/options'
 import StatusTag from '../components/StatusTag.vue'
 import LookupPickerDialog from '../components/LookupPickerDialog.vue'
+import OrderTrackingDrawer from '../components/OrderTrackingDrawer.vue'
 import { actionsOf } from '../config/flowRules'
 import { AUDIT_RESULT, ORDER_STATUS } from '../constants/business'
 import { getStoredUser } from '../utils/auth'
@@ -150,18 +172,24 @@ const auditVisible = ref(false)
 const samplesVisible = ref(false)
 const actionSaving = ref(false)
 const actionRow = ref(null)
+const trackingVisible = ref(false)
+const trackingOrderId = ref(null)
 const orderItems = ref([])
 const selectedItemIds = ref([])
 const auditForm = reactive({ auditResult: AUDIT_RESULT.PASS, auditRemark: '', closeReasonType: 1, closeReason: '' })
-// 订单列表默认按当前登录员工和所属部门查询。
+// 订单列表默认按当前登录员工和所属部门查询；跨公司/系统管理员默认查看全部订单，
+// 避免自动带上“集团总部/当前员工”条件后把子公司业务订单全部过滤掉。
 function defaultFilterValues() {
   const user = getStoredUser() || {}
+  const globalScope = user.crossCompany === true
+    || (user.companyId != null && Number(user.companyId) === 0)
+    || (Array.isArray(user.roles) && user.roles.includes('ADMIN'))
   return {
     keyword: '',
     unitId: null,
-    salesmanId: user.id ?? null,
+    salesmanId: globalScope ? null : (user.id ?? null),
     status: null,
-    deptId: user.deptId ?? null,
+    deptId: globalScope ? null : (user.deptId ?? null),
     deliveryStart: '',
     deliveryEnd: ''
   }
@@ -242,6 +270,11 @@ function money(value) { return value == null ? '¥0.00' : '¥' + Number(value).t
 function percent(value) { return (Number(value || 0) * 100).toFixed(2) + '%' }
 // 返回毛利显示颜色。
 function profitClass(value) { return Number(value || 0) < 0 ? 'profit-loss' : Number(value || 0) === 0 ? 'profit-even' : 'profit-good' }
+// 打开订单跟踪抽屉：同时查看采购到货、委外加工、生产计划进度及异常提醒。
+function openTracking(row) {
+  trackingOrderId.value = row.id
+  trackingVisible.value = true
+}
 // 打开订单审核弹框。
 function openAudit(row) { actionRow.value = row; Object.assign(auditForm, { auditResult: AUDIT_RESULT.PASS, auditRemark: '', closeReasonType: 1, closeReason: '' }); auditVisible.value = true }
 // 提交订单审核并刷新列表。
@@ -290,5 +323,5 @@ onActivated(() => {
 </script>
 
 <style scoped>
-.order-breadcrumb{margin:0 0 7px;color:#2b6cb0;font-size:12px}.filter-panel{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px}.filter-field{display:flex;align-items:center;gap:8px}.filter-label{white-space:nowrap;color:#52657c;font-size:13px}.table-panel{padding:0}.pager{margin:16px}.profit-good{color:#1d8a55;font-weight:700}.profit-even{color:#b7791f;font-weight:700}.profit-loss{color:#c53030;font-weight:700}
+.order-breadcrumb{margin:0 0 7px;color:#2b6cb0;font-size:12px}.filter-panel{margin-bottom:14px}.order-filter-panel{padding:16px 18px}.filter-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 20px;align-items:center;width:100%}.filter-item{display:flex;align-items:center;gap:8px;min-width:0}.filter-label{flex:0 0 80px;color:#606266;font-size:13px;white-space:nowrap;text-align:right}.filter-item :deep(.el-input),.filter-item :deep(.el-select),.filter-item :deep(.el-date-editor){flex:1;width:100%!important;min-width:0}.filter-actions-cell{display:flex;justify-content:flex-end;align-items:center;gap:10px;min-width:0}.table-panel{padding:0}.pager{margin:16px}.profit-good{color:#1d8a55;font-weight:700}.profit-even{color:#b7791f;font-weight:700}.profit-loss{color:#c53030;font-weight:700}@media(max-width:1400px){.filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:800px){.filter-grid{grid-template-columns:1fr}.filter-actions-cell{justify-content:flex-start}}
 </style>

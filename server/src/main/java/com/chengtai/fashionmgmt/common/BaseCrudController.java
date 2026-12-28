@@ -62,6 +62,14 @@ public abstract class BaseCrudController<T extends BaseEntity> {
     }
 
     /**
+     * 解析新增实体的所属公司。默认强制使用当前写入公司，不允许客户端跨公司写入；
+     * 需要表单上可选所属公司的模块可覆盖此方法，并结合 {@link CompanyService#resolveCreateCompanyId(Long)} 校验。
+     */
+    protected Long resolveCreateCompanyId(Long requestedCompanyId) {
+        return CompanyContext.requireWriteCompanyId();
+    }
+
+    /**
      * 执行具体模块的分页查询；子类可覆盖该方法处理阶段等业务筛选条件。
      */
     protected IPage<T> pageData(long current, long size, String keyword, Integer stage) {
@@ -105,10 +113,11 @@ public abstract class BaseCrudController<T extends BaseEntity> {
     public Result<T> create(@RequestBody T entity) {
         log.info("[CONTROLLER][{}][CREATE][IN] class={} method={} request={}",
                 moduleName(), controllerClassName(), "create", logJson.toJson(entity));
+        Long requestedCompanyId = entity instanceof CompanyOwned owned ? owned.getCompanyId() : null;
         entity.setId(null);
         discardClientAuditFields(entity);
         if (entity instanceof CompanyOwned owned) {
-            owned.setCompanyId(CompanyContext.requireWriteCompanyId());
+            owned.setCompanyId(resolveCreateCompanyId(requestedCompanyId));
         }
         if (!dataScopeService.canAccess(entity)) {
             throw new ForbiddenException("无权在该数据范围内新增");

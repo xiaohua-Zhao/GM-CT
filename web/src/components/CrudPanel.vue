@@ -267,6 +267,17 @@
           </div>
 
           <el-select
+            v-else-if="field.type === 'company'"
+            v-model="form[field.prop]"
+            filterable
+            :disabled="isFieldDisabled(field) || !isAllCompaniesLogin || !!editingId"
+            placeholder="请选择所属公司"
+            style="width: 100%"
+          >
+            <el-option v-for="item in formCompanyOptions" :key="item.id" :label="item.name" :value="item.id" />
+          </el-select>
+
+          <el-select
             v-else-if="lookupKeyForField(field)"
             v-model="form[field.prop]"
             filterable
@@ -594,6 +605,7 @@ import BankAccountEditor from './BankAccountEditor.vue'
 import LookupPickerDialog from './LookupPickerDialog.vue'
 import RowQrDialog from './RowQrDialog.vue'
 import { getPermissions, getStoredUser, hasPermission } from '../utils/auth'
+import { getSelectableCompanies, getSelectedCompanyId, isCrossCompanyUser } from '../utils/company'
 import { permissionResource } from '../utils/permissions'
 import { authScopeLabel, FIN_FLOW_STATUS, FIN_FLOW_TYPE, ORDER_STATUS, PERMISSION_ACTION } from '../constants/business'
 
@@ -611,8 +623,25 @@ const isAdminUser = () => {
   const roles = getStoredUser()?.roles || []
   return roles.map(item => String(item).toUpperCase()).includes('ADMIN') || getPermissions().includes('*:*')
 }
+// 表单“所属公司”字段：非跨公司账号固定为本人所属公司；跨公司账号默认当前顶栏所选公司，
+// 全部公司视图下优先回落到登录人所属公司，再回落到第一个可选公司。
+const loginUser = getStoredUser() || {}
+const isCrossCompanyLogin = isCrossCompanyUser(loginUser)
+const selectedLoginCompanyId = getSelectedCompanyId(loginUser)
+// 只有跨公司账号处于「全部公司」视图时才能在表单选择所属公司；指定公司视图强制当前公司。
+const isAllCompaniesLogin = isCrossCompanyLogin && selectedLoginCompanyId === 0
+const formCompanyOptions = getSelectableCompanies(loginUser)
+  .map(item => ({ id: Number(item.id), name: item.name || '未命名公司' }))
+function defaultCompanyId() {
+  if (selectedLoginCompanyId && selectedLoginCompanyId > 0) return selectedLoginCompanyId
+  const homeCompanyId = Number(loginUser?.companyId || 0)
+  if (homeCompanyId > 0) return homeCompanyId
+  return formCompanyOptions.length ? Number(formCompanyOptions[0].id) : null
+}
 const visibleFormFields = computed(() => (props.config.fields || [])
   .filter(field => !field.adminOnly || isAdminUser())
+  // 新增时隐藏借用/归还等后续业务字段，编辑时再展示以支持修改。
+  .filter(field => !(field.hideOnCreate && !editingId.value))
   // 员工的所属部门/角色改为编辑弹窗下方独立两行，不再占表单网格
   .filter(field => !isStaffRelationField(field)))
 
@@ -1693,7 +1722,9 @@ function splitMultiValue(value) {
 function resetForm(row) {
   Object.keys(form).forEach(key => delete form[key])
   props.config.fields.forEach(field => {
-    const defaultValue = typeof field.default === 'function' ? field.default() : field.default
+    const defaultValue = field.type === 'company'
+      ? defaultCompanyId()
+      : (typeof field.default === 'function' ? field.default() : field.default)
     const raw = row?.[field.prop] ?? defaultValue ?? null
     form[field.prop] = field.multiple ? splitMultiValue(raw) : raw
   })

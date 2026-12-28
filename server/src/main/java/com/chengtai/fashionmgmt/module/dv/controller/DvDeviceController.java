@@ -4,6 +4,7 @@ import com.chengtai.fashionmgmt.common.BaseService;
 import com.chengtai.fashionmgmt.common.CodeAwareCrudController;
 import com.chengtai.fashionmgmt.module.dv.entity.DvDevice;
 import com.chengtai.fashionmgmt.module.dv.service.DvDeviceService;
+import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,6 +17,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class DvDeviceController extends CodeAwareCrudController<DvDevice> {
     private final DvDeviceService service;
+    private final CompanyService companyService;
+
+    /** 设备台账支持表单选择所属公司：指定公司视图强制当前公司，全部公司视图允许选择有效公司。 */
+    @Override
+    protected Long resolveCreateCompanyId(Long requestedCompanyId) {
+        return companyService.resolveCreateCompanyId(requestedCompanyId);
+    }
 
     /**
      * 返回设备台账业务服务。
