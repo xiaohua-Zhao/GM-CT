@@ -29,15 +29,17 @@ export function isCrossCompanyUser(user) {
 // - 跨公司用户未选择过时默认返回所属公司（登录人所属公司），所属公司为集团总部(0)时默认全部公司。
 export function getSelectedCompanyId(user) {
   if (!isCrossCompanyUser(user)) return null
+  const companies = getAllCompanies(user)
   const homeCompanyId = normalizeCompanyId(user?.companyId ?? 0) ?? 0
+  const allowed = new Set(companies.map(item => item.id))
+  // 只有后端返回的公司列表中确实存在该公司，才把所属公司作为默认值；否则退回全部公司(0)。
+  const validHomeCompanyId = homeCompanyId > 0 && allowed.has(homeCompanyId) ? homeCompanyId : 0
   const raw = window.sessionStorage.getItem(COMPANY_KEY)
-  if (raw === null || raw === '') return homeCompanyId
+  if (raw === null || raw === '') return validHomeCompanyId
   const parsed = normalizeCompanyId(raw)
-  if (parsed === null) return homeCompanyId
+  if (parsed === null) return validHomeCompanyId
   if (parsed === 0) return 0
-  const allowed = new Set(getAllCompanies(user).map(item => item.id))
-  if (homeCompanyId > 0) allowed.add(homeCompanyId)
-  return allowed.has(parsed) ? parsed : homeCompanyId
+  return allowed.has(parsed) ? parsed : validHomeCompanyId
 }
 
 // 保存当前选择的公司。
@@ -63,9 +65,10 @@ export function buildCompanyTopbarOptions(user) {
   const companies = getAllCompanies(user)
   const homeCompanyId = normalizeCompanyId(user?.companyId ?? 0) ?? 0
   const options = []
-  if (homeCompanyId > 0) {
-    const home = companies.find(item => item.id === homeCompanyId)
-    options.push({ value: homeCompanyId, label: (home?.name || user?.companyName || '本公司') + '（本公司）' })
+  const home = companies.find(item => item.id === homeCompanyId)
+  // 所属公司必须是后端返回的有效启用公司，避免出现“本公司（本公司）”这类无效占位。
+  if (homeCompanyId > 0 && home) {
+    options.push({ value: homeCompanyId, label: (home.name || user?.companyName || '本公司') + '（本公司）' })
   }
   options.push({ value: 0, label: '全部公司' })
   companies.forEach(company => {

@@ -265,8 +265,17 @@ public class AuthorizationService {
         while (current != null && current > 0 && guard++ < 30) {
             CtDept dept = deptMapper.selectById(current);
             if (dept == null) return 0L;
-            if (Objects.equals(dept.getDeptType(), 2)) return dept.getId();
-            if (dept.getCompanyId() != null && dept.getCompanyId() > 0) return dept.getCompanyId();
+            if (Objects.equals(dept.getDeptType(), 2)) {
+                // 公司根节点必须启用且未删除，否则视为未归属有效公司，避免前端携带失效公司ID。
+                return Objects.equals(dept.getStatus(), 1) && Objects.equals(dept.getIsDel(), 0) ? dept.getId() : 0L;
+            }
+            if (dept.getCompanyId() != null && dept.getCompanyId() > 0) {
+                CtDept company = deptMapper.selectById(dept.getCompanyId());
+                if (company != null && Objects.equals(company.getDeptType(), 2)
+                        && Objects.equals(company.getStatus(), 1) && Objects.equals(company.getIsDel(), 0)) {
+                    return company.getId();
+                }
+            }
             current = dept.getParentId();
         }
         return 0L;

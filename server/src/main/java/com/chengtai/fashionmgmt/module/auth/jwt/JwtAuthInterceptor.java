@@ -77,6 +77,10 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
             }
             AuthorizationService.DataScope scope = authorizationService.dataScope(staff.getId());
             Long homeCompanyId = scope.homeCompanyId() == null ? 0L : scope.homeCompanyId();
+            // 兜底处理历史脏数据：所属公司已删除/停用时不再作为默认公司上下文，避免所有请求被拦截。
+            if (homeCompanyId > 0 && !companyService.isValidCompany(homeCompanyId)) {
+                homeCompanyId = 0L;
+            }
             Long selectedCompanyId = homeCompanyId;
             String companyHeader = request.getHeader(CompanyContext.HEADER);
             if (StringUtils.hasText(companyHeader)) {

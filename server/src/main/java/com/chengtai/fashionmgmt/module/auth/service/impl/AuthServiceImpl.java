@@ -238,6 +238,8 @@ public class AuthServiceImpl implements AuthService {
         AuthorizationService.DataScope scope = authorizationService.dataScope(staff.getId());
         Long homeCompanyId = scope.homeCompanyId() == null ? 0L : scope.homeCompanyId();
         CtDept company = companyService.findValidCompany(homeCompanyId);
+        // 员工所属部门指向的公司不存在/已停用时，按未归属具体公司处理（默认全部公司视图），避免顶栏和请求携带失效公司ID。
+        if (company == null) homeCompanyId = 0L;
         List<LoginUserInfo.CompanyInfo> companies = companyService.listCompanies().stream()
                 .map(item -> new LoginUserInfo.CompanyInfo(item.getId(), item.getDeptName()))
                 .toList();
