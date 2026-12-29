@@ -142,6 +142,8 @@ public class MsOrderServiceImpl extends AbstractBaseService<MsOrderMapper, MsOrd
                 parseInt(safeFilters.get("fixedExpense")),
                 parseInt(safeFilters.get("riskLevel")),
                 parseInt(safeFilters.get("status")),
+                parseInt(safeFilters.get("rectifyStatus")),
+                parseLong(safeFilters.get("rectifyDeptId")),
                 userId,
                 admin);
         fillDerivedFields(result.getRecords());
@@ -318,6 +320,69 @@ public class MsOrderServiceImpl extends AbstractBaseService<MsOrderMapper, MsOrd
         return listRelations(matterId);
     }
 
+    /** 其他事项首页概览：基于当前用户可见数据汇总。 */
+    @Override
+    public Map<String, Object> overview() {
+        IPage<MsOrder> page = pageMatters(1, 5000, null, Collections.emptyMap());
+        List<MsOrder> list = page.getRecords();
+        LocalDate today = LocalDate.now();
+        LocalDate threshold = today.plusDays(30);
+        BigDecimal fixedAmount = BigDecimal.ZERO;
+        long fixedCount = 0;
+        long riskCount = 0;
+        long dueSoonCount = 0;
+        long overdueCount = 0;
+        long firePendingCount = 0;
+        long fireOverdueCount = 0;
+        long fireAcceptanceCount = 0;
+        for (MsOrder item : list) {
+            if (Integer.valueOf(1).equals(item.getFixedExpense())) {
+                fixedCount++;
+                BigDecimal amount = item.getAmountTax() != null ? item.getAmountTax() : item.getAmount();
+                if (amount != null) fixedAmount = fixedAmount.add(amount);
+            }
+            boolean fireMatter = Integer.valueOf(BizEnums.MatterType.FIRE_INSPECTION.getCode()).equals(item.getMatterType());
+            boolean closed = Integer.valueOf(4).equals(item.getStatus()) || Integer.valueOf(5).equals(item.getStatus());
+            if (fireMatter && !closed) {
+                firePendingCount++;
+                if (Integer.valueOf(2).equals(item.getRectifyStatus())) fireAcceptanceCount++;
+                String deadlineText = StringUtils.hasText(item.getRectifyDeadline()) ? item.getRectifyDeadline() : item.getNextDueDate();
+                if (StringUtils.hasText(deadlineText)) {
+                    try {
+                        LocalDate deadline = LocalDate.parse(deadlineText.trim());
+                        if (deadline.isBefore(today)) fireOverdueCount++;
+                    } catch (Exception ignored) {
+                        // 非标准日期不纳入逾期统计。
+                    }
+                }
+            }
+            boolean riskMatter = Integer.valueOf(4).equals(item.getMatterType())
+                    || (!fireMatter && item.getRiskLevel() != null && item.getRiskLevel() > 0);
+            if (riskMatter && !Integer.valueOf(5).equals(item.getStatus())) riskCount++;
+            if (StringUtils.hasText(item.getNextDueDate()) && !Integer.valueOf(4).equals(item.getStatus())
+                    && !Integer.valueOf(5).equals(item.getStatus())) {
+                try {
+                    LocalDate due = LocalDate.parse(item.getNextDueDate().trim());
+                    if (due.isBefore(today)) overdueCount++;
+                    else if (!due.isAfter(threshold)) dueSoonCount++;
+                } catch (Exception ignored) {
+                    // 非标准日期不纳入提醒统计。
+                }
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("total", page.getTotal());
+        result.put("fixedExpenseCount", fixedCount);
+        result.put("fixedExpenseAmount", fixedAmount);
+        result.put("riskCount", riskCount);
+        result.put("dueSoonCount", dueSoonCount);
+        result.put("overdueCount", overdueCount);
+        result.put("firePendingCount", firePendingCount);
+        result.put("fireOverdueCount", fireOverdueCount);
+        result.put("fireAcceptanceCount", fireAcceptanceCount);
+        return result;
+    }
+
     /** 补齐事项默认状态、固定消费联动，并重算不含税金额与价税合计。 */
     private void normalize(MsOrder entity) {
         if (entity.getMatterType() == null) entity.setMatterType(BizEnums.MatterType.OTHER.getCode());
@@ -328,12 +393,42 @@ public class MsOrderServiceImpl extends AbstractBaseService<MsOrderMapper, MsOrd
             entity.setRecurCycle(BizEnums.MatterRecurCycle.YEARLY.getCode());
         }
         if (entity.getRiskLevel() == null) entity.setRiskLevel(0);
+        boolean fireMatter = Integer.valueOf(BizEnums.MatterType.FIRE_INSPECTION.getCode()).equals(entity.getMatterType());
+        if (fireMatter) {
+            if (!StringUtils.hasText(entity.getRectifyDeadline()) && StringUtils.hasText(entity.getNextDueDate())) {
+                entity.setRectifyDeadline(entity.getNextDueDate().trim());
+            }
+            if (StringUtils.hasText(entity.getRectifyDeadline())) {
+                entity.setRectifyDeadline(entity.getRectifyDeadline().trim());
+                entity.setNextDueDate(entity.getRectifyDeadline());
+            }
+            if (entity.getRectifyStatus() == null) entity.setRectifyStatus(0);
+            int rectifyStatus = entity.getRectifyStatus();
+            if (rectifyStatus == 3) {
+                entity.setStatus(BizEnums.MsOrderStatus.DONE.getCode());
+                if (!StringUtils.hasText(entity.getFinishDate())) entity.setFinishDate(LocalDate.now().toString());
+            } else if (rectifyStatus == 0) {
+                entity.setStatus(BizEnums.MsOrderStatus.DRAFT.getCode());
+            } else {
+                entity.setStatus(BizEnums.MsOrderStatus.RUNNING.getCode());
+            }
+        } else {
+            entity.setInspectionUnit(null);
+            entity.setInspectionDate(null);
+            entity.setRectifyDeadline(null);
+            entity.setHazardLocation(null);
+            entity.setRectifyOwnerId(null);
+            entity.setRectifyDeptId(null);
+            entity.setRectifyStatus(0);
+            entity.setRectifyMeasure(null);
+            entity.setRectifyResult(null);
+        }
         if (entity.getOrderType() == null) entity.setOrderType(6);
         if (entity.getRefType() == null) entity.setRefType(0);
         entity.setAmount(BusinessValueUtils.money(entity.getAmount()));
         entity.setTaxRate(BusinessValueUtils.taxRate(entity.getTaxRate()));
         entity.setAmountTax(BusinessValueUtils.taxIncluded(entity.getAmount(), entity.getTaxRate()));
-        if (entity.getStatus() == null) entity.setStatus(BizEnums.MsOrderStatus.DRAFT.getCode());
+        if (!fireMatter && entity.getStatus() == null) entity.setStatus(BizEnums.MsOrderStatus.DRAFT.getCode());
         if (entity.getAttachCount() == null || entity.getAttachCount() < 0) entity.setAttachCount(0);
     }
 
@@ -354,9 +449,34 @@ public class MsOrderServiceImpl extends AbstractBaseService<MsOrderMapper, MsOrd
         if (entity.getRefType() != null && entity.getRefType() != 0 && !StringUtils.hasText(entity.getRefNo())) {
             throw new BusinessValidationException("选择关联类型后必须填写关联单号");
         }
-        if (Integer.valueOf(BizEnums.MatterType.FIRE_INSPECTION.getCode()).equals(entity.getMatterType())
-                && !StringUtils.hasText(entity.getNextDueDate())) {
-            throw new BusinessValidationException("消防/年检类事项必须填写下次到期日期");
+        if (Integer.valueOf(BizEnums.MatterType.FIRE_INSPECTION.getCode()).equals(entity.getMatterType())) {
+            if (!StringUtils.hasText(entity.getInspectionUnit())) {
+                throw new BusinessValidationException("消防整改事项必须填写检查单位");
+            }
+            if (!StringUtils.hasText(entity.getInspectionDate())) {
+                throw new BusinessValidationException("消防整改事项必须填写检查日期");
+            }
+            if (!StringUtils.hasText(entity.getRectifyDeadline())) {
+                throw new BusinessValidationException("消防整改事项必须填写整改期限");
+            }
+            if (!StringUtils.hasText(entity.getHazardLocation())) {
+                throw new BusinessValidationException("消防整改事项必须填写隐患地点/区域");
+            }
+            if (entity.getRiskLevel() == null || entity.getRiskLevel() <= 0) {
+                throw new BusinessValidationException("消防整改事项请选择隐患等级");
+            }
+            if (entity.getRectifyDeptId() == null) {
+                throw new BusinessValidationException("消防整改事项请选择责任部门");
+            }
+            if (entity.getRectifyOwnerId() == null) {
+                throw new BusinessValidationException("消防整改事项请选择整改责任人");
+            }
+            if (!StringUtils.hasText(entity.getRectifyMeasure())) {
+                throw new BusinessValidationException("消防整改事项必须填写整改要求/措施");
+            }
+            if (Integer.valueOf(3).equals(entity.getRectifyStatus()) && !StringUtils.hasText(entity.getRectifyResult())) {
+                throw new BusinessValidationException("整改已完成时请填写整改完成情况/验收结果");
+            }
         }
         if (Integer.valueOf(BizEnums.MatterType.FIXED_EXPENSE.getCode()).equals(entity.getMatterType())
                 && !StringUtils.hasText(entity.getNextDueDate())) {
@@ -416,6 +536,26 @@ public class MsOrderServiceImpl extends AbstractBaseService<MsOrderMapper, MsOrd
     /** 生成列表提醒文案：到期/逾期 + 风险等级。 */
     private String buildReminderLabel(MsOrder order) {
         List<String> labels = new ArrayList<>();
+        if (Integer.valueOf(BizEnums.MatterType.FIRE_INSPECTION.getCode()).equals(order.getMatterType())) {
+            String deadlineText = StringUtils.hasText(order.getRectifyDeadline()) ? order.getRectifyDeadline() : order.getNextDueDate();
+            if (StringUtils.hasText(deadlineText)) {
+                try {
+                    long days = ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(deadlineText.trim()));
+                    if (!Integer.valueOf(3).equals(order.getRectifyStatus())) {
+                        if (days < 0) labels.add("整改逾期" + Math.abs(days) + "天");
+                        else if (days <= 7) labels.add(days == 0 ? "今日整改到期" : "整改期限剩余" + days + "天");
+                    }
+                } catch (Exception ignored) {
+                    // 非标准日期不做提醒，不阻断列表展示。
+                }
+            }
+            if (Integer.valueOf(3).equals(order.getRectifyStatus())) labels.add("整改已完成");
+            else if (Integer.valueOf(2).equals(order.getRectifyStatus())) labels.add("待验收");
+            if (Integer.valueOf(BizEnums.MatterRiskLevel.HIGH.getCode()).equals(order.getRiskLevel())) labels.add("重大隐患");
+            else if (Integer.valueOf(BizEnums.MatterRiskLevel.MEDIUM.getCode()).equals(order.getRiskLevel())) labels.add("较大隐患");
+            else if (Integer.valueOf(BizEnums.MatterRiskLevel.LOW.getCode()).equals(order.getRiskLevel())) labels.add("一般隐患");
+            return String.join(" · ", labels);
+        }
         if (StringUtils.hasText(order.getNextDueDate())) {
             try {
                 LocalDate due = LocalDate.parse(order.getNextDueDate().trim());
@@ -468,6 +608,18 @@ public class MsOrderServiceImpl extends AbstractBaseService<MsOrderMapper, MsOrd
             return authorizationService.permissions(userId).contains("*:*");
         } catch (Exception ex) {
             return false;
+        }
+    }
+
+    private Long parseLong(Object value) {
+        if (value == null) return null;
+        if (value instanceof Number n) return n.longValue();
+        String text = String.valueOf(value).trim();
+        if (text.isEmpty()) return null;
+        try {
+            return Long.valueOf(text);
+        } catch (NumberFormatException ex) {
+            return null;
         }
     }
 

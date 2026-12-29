@@ -22,7 +22,7 @@ public class MsOrder extends BaseEntity implements com.chengtai.fashionmgmt.comm
 
     private String miscNo; // 其他事项单号
     private String title; // 事项名称/事由
-    private Integer matterType; // 事项类型：1消防/年检 2采购/设备采购计划 3年度固定消费 4风险/异常事项 5其他事项
+    private Integer matterType; // 事项类型：1消防检查整改 2采购/设备采购计划 3年度固定消费 4风险/异常事项 5其他事项
     private Integer fixedExpense; // 是否年度固定消费 0否 1是
     private Integer recurCycle; // 重复周期 0不重复 1每年 2每半年 3每季度 4每月
     private Integer riskLevel; // 风险等级 0无 1低 2中 3高
@@ -44,6 +44,15 @@ public class MsOrder extends BaseEntity implements com.chengtai.fashionmgmt.comm
     private String finishDate; // 实际完成日期
     private String nextDueDate; // 下次到期日期
     private String certNo; // 证书或验收单号
+    private String inspectionUnit; // 消防检查单位/上级检查部门
+    private String inspectionDate; // 消防检查日期
+    private String rectifyDeadline; // 消防整改期限
+    private String hazardLocation; // 隐患地点/区域
+    private Long rectifyOwnerId; // 整改责任人
+    private Long rectifyDeptId; // 整改责任部门
+    private Integer rectifyStatus; // 整改状态：0待整改 1整改中 2待验收 3已完成
+    private String rectifyMeasure; // 整改要求/措施
+    private String rectifyResult; // 整改完成情况/验收结果
     private Integer status; // 单据状态
     private Integer attachCount; // 附件数量
     private String remark; // 备注

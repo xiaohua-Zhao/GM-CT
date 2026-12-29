@@ -70,7 +70,7 @@ const extraBusinessConfigs = [
   {
     key: 'misc-orders', path: '/misc-orders', title: '其他事项', api: '/ms/orders', keywordField: 'miscNo',
     autoCodeField: 'miscNo', codeBizType: 'MISC', createLabel: '新增其他事项',
-    description: '统一事项台账：消防年检、采购设备计划、年度固定消费（房租等）、风险异常事项及财务单据关联',
+    description: '统一事项台账：消防检查整改、采购设备计划、年度固定消费（房租等）、风险异常事项及财务单据关联',
     lookupKeys: ['units', 'suppliers', 'staffs', 'depts'],
     filters: [
       { prop: 'matterType', label: '事项类型', type: 'select', options: 'ENUM:MATTER_TYPE', placeholder: '全部事项类型' },
@@ -674,10 +674,10 @@ export const workspaceDefinitions = {
   },
   misc: {
     title: '其他事项管理',
-    description: '维护采购、设备、固定资产、装修、消防年检和日常费用',
+    description: '统一维护消防检查整改、采购设备计划、年度固定消费、风险异常事项及财务单据关联',
     tabs: [
       { key: 'misc-orders', label: '其他事项', icon: 'Tickets' },
-      { key: 'misc-order-items', label: '订单明细', icon: 'List' }
+      { key: 'misc-order-items', label: '事项明细', icon: 'List' }
     ]
   },
   finance: {

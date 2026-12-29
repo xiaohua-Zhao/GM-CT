@@ -21,6 +21,8 @@ public interface MsOrderMapper extends BaseMapper<MsOrder> {
                               @Param("fixedExpense") Integer fixedExpense,
                               @Param("riskLevel") Integer riskLevel,
                               @Param("status") Integer status,
+                              @Param("rectifyStatus") Integer rectifyStatus,
+                              @Param("rectifyDeptId") Long rectifyDeptId,
                               @Param("viewerStaffId") Long viewerStaffId,
                               @Param("admin") boolean admin);
 

@@ -22,4 +22,7 @@ public interface MsOrderService extends BaseService<MsOrder> {
 
     /** 保存某事项关联的财务单据。 */
     List<MatterRelationOption> saveRelations(Long matterId, List<MatterRelationRequest> requests);
+
+    /** 其他事项首页概览：总数、年度固定消费金额、风险事项数、到期提醒数。 */
+    Map<String, Object> overview();
 }

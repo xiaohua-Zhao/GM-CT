@@ -55,6 +55,15 @@ public class MsOrderController extends BaseCrudController<MsOrder> {
         return service.pageMatters(current, size, keyword, filters);
     }
 
+    /** 其他事项首页概览统计。 */
+    @GetMapping("/overview")
+    public Result<Map<String, Object>> overview() {
+        log.info("[CONTROLLER][其他事项][OVERVIEW][IN]");
+        Map<String, Object> result = service.overview();
+        log.info("[CONTROLLER][其他事项][OVERVIEW][OUT] result={}", result);
+        return Result.success(result);
+    }
+
     /** 查询可关联的财务单据候选：1 报账单、2 应收单、3 应付单。 */
     @GetMapping("/relation-options")
     public Result<List<MatterRelationOption>> relationOptions(@RequestParam Integer targetType,

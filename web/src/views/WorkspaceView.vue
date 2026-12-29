@@ -47,6 +47,7 @@ import SysConfigView from './SysConfigView.vue'
 import ApprovalFlowView from './ApprovalFlowView.vue'
 import DeviceDispatchRecordsView from './DeviceDispatchRecordsView.vue'
 import DeviceRepairRecordsView from './DeviceRepairRecordsView.vue'
+import MatterView from './MatterView.vue'
 import { getWorkspaceConfig, workspaceDefinitions } from '../config/workspaceConfigs'
 import { allowedWorkspaceTabs } from '../utils/permissions'
 
@@ -64,7 +65,8 @@ const customViews = {
   'sys-config': SysConfigView,
   'approval-flows': ApprovalFlowView,
   'device-dispatches': DeviceDispatchRecordsView,
-  'device-repairs': DeviceRepairRecordsView
+  'device-repairs': DeviceRepairRecordsView,
+  'misc-orders': MatterView
 }
 
 const route = useRoute()

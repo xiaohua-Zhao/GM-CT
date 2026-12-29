@@ -38,6 +38,15 @@
         mo.finish_date,
         mo.next_due_date,
         mo.cert_no,
+        mo.inspection_unit,
+        mo.inspection_date,
+        mo.rectify_deadline,
+        mo.hazard_location,
+        mo.rectify_owner_id,
+        mo.rectify_dept_id,
+        mo.rectify_status,
+        mo.rectify_measure,
+        mo.rectify_result,
         mo.status,
         mo.attach_count,
         mo.remark,
@@ -63,7 +72,11 @@
         FROM ct_gm.t_ms_order mo
         WHERE mo.is_del = 0
         <if test="keyword != null and keyword != ''">
-            AND (mo.${keywordColumn} LIKE CONCAT('%', #{keyword}, '%') OR mo.title LIKE CONCAT('%', #{keyword}, '%'))
+            AND (mo.${keywordColumn} LIKE CONCAT('%', #{keyword}, '%')
+                 OR mo.title LIKE CONCAT('%', #{keyword}, '%')
+                 OR mo.inspection_unit LIKE CONCAT('%', #{keyword}, '%')
+                 OR mo.hazard_location LIKE CONCAT('%', #{keyword}, '%')
+                 OR mo.rectify_measure LIKE CONCAT('%', #{keyword}, '%'))
         </if>
         <if test="matterType != null">
             AND mo.matter_type = #{matterType}
@@ -76,6 +89,12 @@
         </if>
         <if test="status != null">
             AND mo.status = #{status}
+        </if>
+        <if test="rectifyStatus != null">
+            AND mo.rectify_status = #{rectifyStatus}
+        </if>
+        <if test="rectifyDeptId != null">
+            AND mo.rectify_dept_id = #{rectifyDeptId}
         </if>
         <if test="!admin and viewerStaffId != null">
             AND (
@@ -94,14 +113,19 @@
         INSERT INTO ct_gm.t_ms_order(company_id, misc_no, title, matter_type, fixed_expense, recur_cycle, risk_level, risk_desc,
                                      order_type, ref_type, ref_no, unit_id, supplier_id,
                                      applicant_id, dept_id, apply_date, contract_no, amount, tax_rate, amount_tax,
-                                     pay_date_plan, expect_date, finish_date, next_due_date, cert_no, status,
-                                     attach_count, remark, created_at, updated_at, created_by, is_del)
+                                     pay_date_plan, expect_date, finish_date, next_due_date, cert_no,
+                                     inspection_unit, inspection_date, rectify_deadline, hazard_location,
+                                     rectify_owner_id, rectify_dept_id, rectify_status, rectify_measure, rectify_result,
+                                     status, attach_count, remark, created_at, updated_at, created_by, is_del)
         VALUES (#{entity.companyId}, #{entity.miscNo}, #{entity.title}, #{entity.matterType}, #{entity.fixedExpense},
                 #{entity.recurCycle}, #{entity.riskLevel}, #{entity.riskDesc}, #{entity.orderType}, #{entity.refType}, #{entity.refNo},
                 #{entity.unitId}, #{entity.supplierId}, #{entity.applicantId}, #{entity.deptId},
                 #{entity.applyDate}, #{entity.contractNo}, #{entity.amount}, #{entity.taxRate}, #{entity.amountTax},
                 #{entity.payDatePlan}, #{entity.expectDate}, #{entity.finishDate}, #{entity.nextDueDate},
-                #{entity.certNo}, #{entity.status}, #{entity.attachCount}, #{entity.remark},
+                #{entity.certNo}, #{entity.inspectionUnit}, #{entity.inspectionDate}, #{entity.rectifyDeadline},
+                #{entity.hazardLocation}, #{entity.rectifyOwnerId}, #{entity.rectifyDeptId}, #{entity.rectifyStatus},
+                #{entity.rectifyMeasure}, #{entity.rectifyResult},
+                #{entity.status}, #{entity.attachCount}, #{entity.remark},
                 NOW(), NOW(), #{createdBy}, 0)
     </insert>
 
@@ -131,6 +155,15 @@
             finish_date=#{entity.finishDate},
             next_due_date=#{entity.nextDueDate},
             cert_no=#{entity.certNo},
+            inspection_unit=#{entity.inspectionUnit},
+            inspection_date=#{entity.inspectionDate},
+            rectify_deadline=#{entity.rectifyDeadline},
+            hazard_location=#{entity.hazardLocation},
+            rectify_owner_id=#{entity.rectifyOwnerId},
+            rectify_dept_id=#{entity.rectifyDeptId},
+            rectify_status=#{entity.rectifyStatus},
+            rectify_measure=#{entity.rectifyMeasure},
+            rectify_result=#{entity.rectifyResult},
             status=#{entity.status},
             attach_count=#{entity.attachCount},
             remark=#{entity.remark},

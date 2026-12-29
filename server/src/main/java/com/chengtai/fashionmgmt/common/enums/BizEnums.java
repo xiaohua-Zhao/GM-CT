@@ -490,7 +490,7 @@ public final class BizEnums {
 
     /** 其他事项类型。 */
     public enum MatterType implements CodeEnum {
-        FIRE_INSPECTION(1, "消防/年检"),
+        FIRE_INSPECTION(1, "消防检查整改"),
         PURCHASE_EQUIPMENT(2, "采购/设备采购计划"),
         FIXED_EXPENSE(3, "年度固定消费"),
         RISK_EXCEPTION(4, "风险/异常事项"),
