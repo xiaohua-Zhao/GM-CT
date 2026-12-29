@@ -99,7 +99,7 @@
         ORDER BY r.created_at DESC, r.reimburse_id DESC
     </select>
 
-    <!-- 关联单据弹框：按类型查询订单、采购单或其他订单，支持单号/名称模糊查询。 -->
+    <!-- 关联单据弹框：按类型查询订单、采购单或其他事项，支持单号/名称模糊查询。 -->
     <select id="listRelationOptions" resultType="com.chengtai.fashionmgmt.module.fin.dto.FinReimburseRelationOption">
         <choose>
             <when test="relatedType == 1">
@@ -132,7 +132,7 @@
             </when>
             <otherwise>
                 SELECT m.ms_order_id AS id, 3 AS related_type, m.misc_no AS code, m.title AS name,
-                       CONCAT('其他订单 · ', COALESCE(m.title, '')) AS extra
+                       CONCAT('其他事项 · ', COALESCE(m.title, '')) AS extra
                 FROM ct_gm.t_ms_order m
                 WHERE m.is_del = 0
                 <if test="keyword != null and keyword != ''">

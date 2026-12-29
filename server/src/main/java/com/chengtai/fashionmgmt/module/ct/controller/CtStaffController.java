@@ -109,6 +109,15 @@ public class CtStaffController extends CodeAwareCrudController<CtStaff> {
         return Result.success("已办理离职，相关权限已冻结", result);
     }
 
+    /** 启动未启用账号：仅未启用状态可启动，启动后状态改为试用。 */
+    @PostMapping("/{id}/activate")
+    public Result<CtStaff> activate(@PathVariable Long id) {
+        log.info("[CONTROLLER][人员管理][ACTIVATE][IN] id={}", id);
+        CtStaff result = service.activate(id);
+        log.info("[CONTROLLER][人员管理][ACTIVATE][OUT] id={} status={}", id, result.getStatus());
+        return Result.success("账号已启动，员工状态已变为试用", result);
+    }
+
     /**
      * 返回“员工”模块名称，用于接口日志、Swagger 描述和错误提示。
      */

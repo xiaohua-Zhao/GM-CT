@@ -21,7 +21,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.List;
 
-/** 其他订单明细业务服务，保存、修改和删除均使用自定义 SQL。 */
+/** 其他事项明细业务服务，保存、修改和删除均使用自定义 SQL。 */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -31,7 +31,7 @@ public class MsOrderItemServiceImpl extends AbstractBaseService<MsOrderItemMappe
     private final BusinessLogJson logJson;
 
     /**
-     * 新增其他订单明细：计算金额、校验行号并回写主单金额。
+     * 新增其他事项明细：计算金额、校验行号并回写主单金额。
      */
     @Override
     @Transactional
@@ -42,7 +42,7 @@ public class MsOrderItemServiceImpl extends AbstractBaseService<MsOrderItemMappe
         normalize(request);
         validate(request, true);
         if (mapper.countBySeqNo(request.getMsOrderId(), request.getSeqNo(), null) > 0) {
-            throw new BusinessValidationException("其他订单内行号已存在：" + request.getSeqNo());
+            throw new BusinessValidationException("其他事项内行号已存在：" + request.getSeqNo());
         }
         int affected = mapper.insertBusiness(request, currentUserId());
         orderMapper.recalculateTotals(request.getMsOrderId());
@@ -52,7 +52,7 @@ public class MsOrderItemServiceImpl extends AbstractBaseService<MsOrderItemMappe
     }
 
     /**
-     * 修改其他订单明细：保护所属订单、重新计算金额并回写主单金额。
+     * 修改其他事项明细：保护所属订单、重新计算金额并回写主单金额。
      */
     @Override
     @Transactional
@@ -61,7 +61,7 @@ public class MsOrderItemServiceImpl extends AbstractBaseService<MsOrderItemMappe
                 "MsOrderItemServiceImpl", "update", request.getId(), logJson.toJson(request));
         MsOrderItem existing = findById(request.getId());
         if (existing == null) {
-            throw new BusinessValidationException("其他订单明细不存在");
+            throw new BusinessValidationException("其他事项明细不存在");
         }
         Long originalOrderId = existing.getMsOrderId();
         BusinessValueUtils.copyNonNullProperties(request, existing);
@@ -69,7 +69,7 @@ public class MsOrderItemServiceImpl extends AbstractBaseService<MsOrderItemMappe
         normalize(existing);
         validate(existing, false);
         if (mapper.countBySeqNo(existing.getMsOrderId(), existing.getSeqNo(), existing.getId()) > 0) {
-            throw new BusinessValidationException("其他订单内行号已存在：" + existing.getSeqNo());
+            throw new BusinessValidationException("其他事项内行号已存在：" + existing.getSeqNo());
         }
         int affected = mapper.updateBusiness(existing);
         orderMapper.recalculateTotals(existing.getMsOrderId());
@@ -79,7 +79,7 @@ public class MsOrderItemServiceImpl extends AbstractBaseService<MsOrderItemMappe
     }
 
     /**
-     * 按其他订单 ID 查询未删除的明细列表。
+     * 按其他事项 ID 查询未删除的明细列表。
      */
     @Override
     public List<MsOrderItem> listByMsOrderId(Long msOrderId) {
@@ -87,7 +87,7 @@ public class MsOrderItemServiceImpl extends AbstractBaseService<MsOrderItemMappe
     }
 
     /**
-     * 按当前分页和关键字查询未删除的其他订单明细。
+     * 按当前分页和关键字查询未删除的其他事项明细。
      */
     @Override
     public IPage<MsOrderItem> page(long current, long size, String keyword, String keywordColumn) {
@@ -96,7 +96,7 @@ public class MsOrderItemServiceImpl extends AbstractBaseService<MsOrderItemMappe
     }
 
     /**
-     * 按主键查询未删除的其他订单明细。
+     * 按主键查询未删除的其他事项明细。
      */
     @Override
     public MsOrderItem findById(Long id) {
@@ -107,7 +107,7 @@ public class MsOrderItemServiceImpl extends AbstractBaseService<MsOrderItemMappe
     }
 
     /**
-     * 逻辑删除明细，并重新汇总所属其他订单金额。
+     * 逻辑删除明细，并重新汇总所属其他事项金额。
      */
     @Override
     @Transactional
@@ -142,11 +142,11 @@ public class MsOrderItemServiceImpl extends AbstractBaseService<MsOrderItemMappe
      */
     private void validate(MsOrderItem entity, boolean creating) {
         if (entity.getMsOrderId() == null) {
-            throw new BusinessValidationException("请选择其他订单");
+            throw new BusinessValidationException("请选择其他事项");
         }
         MsOrder order = orderMapper.selectById(entity.getMsOrderId());
         if (order == null) {
-            throw new BusinessValidationException("其他订单不存在");
+            throw new BusinessValidationException("其他事项不存在");
         }
         if (!StringUtils.hasText(entity.getItemName())) {
             throw new BusinessValidationException("项目名称不能为空");

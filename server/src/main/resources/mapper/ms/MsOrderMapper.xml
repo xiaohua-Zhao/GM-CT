@@ -10,12 +10,17 @@
         【约定】misc_no 由后台编码规则 CODE_MISC 生成（前缀 MS），前端置灰不可手填。
     -->
 
-    <!-- 【公共列】其他订单主表全字段，别名 mo，主键别名为 id。 -->
+    <!-- 【公共列】其他事项主表全字段，别名 mo，主键别名为 id。 -->
     <sql id="OrderColumns">
         mo.ms_order_id AS id,
         mo.company_id,
         mo.misc_no,
         mo.title,
+        mo.matter_type,
+        mo.fixed_expense,
+        mo.recur_cycle,
+        mo.risk_level,
+        mo.risk_desc,
         mo.order_type,
         mo.ref_type,
         mo.ref_no,
@@ -37,7 +42,8 @@
         mo.attach_count,
         mo.remark,
         mo.created_at,
-        mo.updated_at
+        mo.updated_at,
+        mo.created_by
     </sql>
 
     <!-- 用途：按主键查单条未删除单据，供修改/删除前取原记录。 -->
@@ -57,18 +63,41 @@
         FROM ct_gm.t_ms_order mo
         WHERE mo.is_del = 0
         <if test="keyword != null and keyword != ''">
-            AND mo.${keywordColumn} LIKE CONCAT('%', #{keyword}, '%')
+            AND (mo.${keywordColumn} LIKE CONCAT('%', #{keyword}, '%') OR mo.title LIKE CONCAT('%', #{keyword}, '%'))
         </if>
-        ORDER BY mo.created_at DESC
+        <if test="matterType != null">
+            AND mo.matter_type = #{matterType}
+        </if>
+        <if test="fixedExpense != null">
+            AND mo.fixed_expense = #{fixedExpense}
+        </if>
+        <if test="riskLevel != null">
+            AND mo.risk_level = #{riskLevel}
+        </if>
+        <if test="status != null">
+            AND mo.status = #{status}
+        </if>
+        <if test="!admin and viewerStaffId != null">
+            AND (
+                NOT EXISTS (SELECT 1 FROM ct_gm.t_ms_order_viewer v
+                            WHERE v.ms_order_id = mo.ms_order_id AND v.is_del = 0)
+                OR mo.created_by = #{viewerStaffId}
+                OR EXISTS (SELECT 1 FROM ct_gm.t_ms_order_viewer v2
+                           WHERE v2.ms_order_id = mo.ms_order_id AND v2.staff_id = #{viewerStaffId} AND v2.is_del = 0)
+            )
+        </if>
+        ORDER BY COALESCE(mo.next_due_date, '9999-12-31') ASC, mo.created_at DESC
     </select>
 
     <!-- 用途：新增其他出入库单据主表；显式写 created_by 与 is_del=0，避免通用 CRUD 漏写审计列。 -->
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="entity.id">
-        INSERT INTO ct_gm.t_ms_order(company_id, misc_no, title, order_type, ref_type, ref_no, unit_id, supplier_id,
+        INSERT INTO ct_gm.t_ms_order(company_id, misc_no, title, matter_type, fixed_expense, recur_cycle, risk_level, risk_desc,
+                                     order_type, ref_type, ref_no, unit_id, supplier_id,
                                      applicant_id, dept_id, apply_date, contract_no, amount, tax_rate, amount_tax,
                                      pay_date_plan, expect_date, finish_date, next_due_date, cert_no, status,
                                      attach_count, remark, created_at, updated_at, created_by, is_del)
-        VALUES (#{entity.companyId}, #{entity.miscNo}, #{entity.title}, #{entity.orderType}, #{entity.refType}, #{entity.refNo},
+        VALUES (#{entity.companyId}, #{entity.miscNo}, #{entity.title}, #{entity.matterType}, #{entity.fixedExpense},
+                #{entity.recurCycle}, #{entity.riskLevel}, #{entity.riskDesc}, #{entity.orderType}, #{entity.refType}, #{entity.refNo},
                 #{entity.unitId}, #{entity.supplierId}, #{entity.applicantId}, #{entity.deptId},
                 #{entity.applyDate}, #{entity.contractNo}, #{entity.amount}, #{entity.taxRate}, #{entity.amountTax},
                 #{entity.payDatePlan}, #{entity.expectDate}, #{entity.finishDate}, #{entity.nextDueDate},
@@ -80,6 +109,11 @@
     <update id="updateBusiness">
         UPDATE ct_gm.t_ms_order
         SET title=#{entity.title},
+            matter_type=#{entity.matterType},
+            fixed_expense=#{entity.fixedExpense},
+            recur_cycle=#{entity.recurCycle},
+            risk_level=#{entity.riskLevel},
+            risk_desc=#{entity.riskDesc},
             order_type=#{entity.orderType},
             ref_type=#{entity.refType},
             ref_no=#{entity.refNo},

@@ -28,8 +28,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** 设备调度记录服务：创建调度、领取/转派维修、确认拉货、确认送达与完成。 */
 @Service
@@ -77,6 +80,25 @@ public class DvDispatchServiceImpl extends ServiceImpl<DvDispatchMapper, DvDispa
     }
 
     @Override
+    public Map<String, Object> listTargetOptions() {
+        // 调度允许跨公司：这里不按当前公司上下文过滤，返回所有启用公司及归属这些公司的部门/班组。
+        List<CtDept> all = deptMapper.selectList(new QueryWrapper<CtDept>()
+                .eq("status", 1)
+                .eq("is_del", 0)
+                .in("dept_type", 2, 3, 4)
+                .orderByAsc("dept_level", "sort_no", "dept_id"));
+        List<CtDept> companies = all.stream()
+                .filter(item -> Integer.valueOf(2).equals(item.getDeptType()))
+                .toList();
+        Set<Long> companyIds = companies.stream().map(CtDept::getId).collect(Collectors.toSet());
+        List<CtDept> depts = all.stream()
+                .filter(item -> Integer.valueOf(3).equals(item.getDeptType()) || Integer.valueOf(4).equals(item.getDeptType()))
+                .filter(item -> item.getCompanyId() == null || companyIds.contains(item.getCompanyId()))
+                .toList();
+        return Map.of("companies", companies, "depts", depts);
+    }
+
+    @Override
     @Transactional
     public DvDispatch createDispatch(DvDispatch req) {
         if (req == null || req.getDeviceId() == null) throw new BusinessValidationException("请选择要调度的设备");
@@ -111,10 +133,24 @@ public class DvDispatchServiceImpl extends ServiceImpl<DvDispatchMapper, DvDispa
         entity.setSourceKeeperName(sourceKeeper == null ? null : sourceKeeper.getStaffName());
         entity.setBeforeDeviceStatus(device.getStatus());
 
-        entity.setToFactoryId(req.getToFactoryId());
-        entity.setToFactoryName(deptName(req.getToFactoryId()));
+        CtDept targetDept = dept(req.getToDeptId());
+        Long targetFactoryId = req.getToFactoryId();
+        CtDept targetFactory = dept(targetFactoryId);
+        if (targetFactoryId == null && targetDept != null) {
+            targetFactoryId = targetDept.getCompanyId();
+            targetFactory = dept(targetFactoryId);
+        }
+        if (targetFactory != null && !Integer.valueOf(2).equals(targetFactory.getDeptType())) {
+            throw new BusinessValidationException("目标分厂不存在或不是公司根部门");
+        }
+        if (targetDept != null && targetFactoryId != null && targetDept.getCompanyId() != null
+                && !Objects.equals(targetDept.getCompanyId(), targetFactoryId)) {
+            throw new BusinessValidationException("目标部门不属于所选目标分厂");
+        }
+        entity.setToFactoryId(targetFactoryId);
+        entity.setToFactoryName(targetFactory == null ? null : targetFactory.getDeptName());
         entity.setToDeptId(req.getToDeptId());
-        entity.setToDeptName(deptName(req.getToDeptId()));
+        entity.setToDeptName(targetDept == null ? null : targetDept.getDeptName());
         entity.setToLocation(trimToNull(req.getToLocation()));
         entity.setToKeeperId(req.getToKeeperId());
         CtStaff toKeeper = staff(req.getToKeeperId());
@@ -202,11 +238,22 @@ public class DvDispatchServiceImpl extends ServiceImpl<DvDispatchMapper, DvDispa
             throw new BusinessValidationException("当前调度进度不是调度中，无法确认送达");
         }
         DvDevice device = requireDevice(entity.getDeviceId());
+        CtDept targetDept = dept(entity.getToDeptId());
+        CtDept targetFactory = dept(entity.getToFactoryId());
+        Long targetCompanyId = targetDept != null && targetDept.getCompanyId() != null
+                ? targetDept.getCompanyId()
+                : (targetFactory != null ? targetFactory.getId() : null);
         UpdateWrapper<DvDevice> update = new UpdateWrapper<DvDevice>()
                 .eq("device_id", device.getId())
                 .set("status", entity.getBeforeDeviceStatus() == null ? 1 : entity.getBeforeDeviceStatus());
         if (entity.getToFactoryId() != null) update.set("factory_id", entity.getToFactoryId());
+        else if (targetCompanyId != null) update.set("factory_id", targetCompanyId);
         if (entity.getToDeptId() != null) update.set("dept_id", entity.getToDeptId());
+        // 跨公司调度送达后，设备归属公司同步到目标公司；只选分厂未选部门时落到目标公司根节点，避免残留原公司部门。
+        if (targetCompanyId != null && !Objects.equals(targetCompanyId, device.getCompanyId())) {
+            update.set("company_id", targetCompanyId);
+            if (entity.getToDeptId() == null) update.set("dept_id", targetCompanyId);
+        }
         if (StringUtils.hasText(entity.getToLocation())) update.set("location", entity.getToLocation());
         if (entity.getToKeeperId() != null) update.set("keeper_id", entity.getToKeeperId());
         deviceMapper.update(null, update);

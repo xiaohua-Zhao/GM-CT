@@ -129,7 +129,9 @@ public class CtStaffServiceImpl extends AbstractBaseService<CtStaffMapper, CtSta
         boolean success = super.create(entity);
         if (success) {
             syncRelations(entity);
-            if (isInactiveStatus(entity.getStatus())) {
+            if (BizEnums.StaffStatus.UNENABLED.matches(entity.getStatus())) {
+                disableAuthorizationRelations(entity.getId());
+            } else if (isInactiveStatus(entity.getStatus())) {
                 disableRelations(entity.getId());
             }
         }
@@ -168,7 +170,10 @@ public class CtStaffServiceImpl extends AbstractBaseService<CtStaffMapper, CtSta
                     .set("salary", null));
         }
         Integer status = entity.getStatus() == null ? existing.getStatus() : entity.getStatus();
-        if (isInactiveStatus(status)) {
+        if (BizEnums.StaffStatus.UNENABLED.matches(status)) {
+            // 未启用账号保留部门预绑定，但禁止保留/新增任何角色和直授权限，待管理员将状态改为试用/在职后再授权。
+            disableAuthorizationRelations(entity.getId());
+        } else if (isInactiveStatus(status)) {
             disableRelations(entity.getId());
         }
         log.info("[STAFF][UPDATE][OUT] staffId={} status={} loginName={} salaryType={} salary={}",
@@ -217,6 +222,30 @@ public class CtStaffServiceImpl extends AbstractBaseService<CtStaffMapper, CtSta
         disableRelations(id);
         log.info("[STAFF][RESIGN][OUT] staffId={} staffCode={} staffName={} leaveDate={}",
                 id, staff.getStaffCode(), staff.getStaffName(), update.getLeaveDate());
+        return getById(id);
+    }
+
+    /**
+     * 启动未启用账号：仅未启用状态可启动，启动后状态变为试用。
+     * 角色和部门权限仍需管理员继续授权，未授权时登录后无法查看任何页面。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CtStaff activate(Long id) {
+        CtStaff staff = id == null ? null : getById(id);
+        if (staff == null) throw new BusinessValidationException("员工不存在");
+        if (dataScopeService != null && !dataScopeService.canAccess(staff)) {
+            throw new ForbiddenException("无权操作该员工");
+        }
+        if (!BizEnums.StaffStatus.UNENABLED.matches(staff.getStatus())) {
+            throw new BusinessValidationException("仅未启用状态的员工可以启动");
+        }
+        CtStaff update = new CtStaff();
+        update.setId(id);
+        update.setStatus(BizEnums.StaffStatus.PROBATION.getCode());
+        super.update(update);
+        log.info("[STAFF][ACTIVATE][OUT] staffId={} staffCode={} staffName={} status={}",
+                id, staff.getStaffCode(), staff.getStaffName(), update.getStatus());
         return getById(id);
     }
 
@@ -298,6 +327,14 @@ public class CtStaffServiceImpl extends AbstractBaseService<CtStaffMapper, CtSta
             }
             entity.setRoleIds(normalizeIds(entity.getRoleIds()));
         }
+        // 未启用状态不能新增角色授权；需先改为试用/在职，再绑定部门和角色。
+        if (BizEnums.StaffStatus.UNENABLED.matches(status)
+                && entity.getRoleIds() != null && !entity.getRoleIds().isEmpty()) {
+            boolean wasEmployed = existing != null && BizEnums.StaffStatus.isEmployed(existing.getStatus());
+            if (!wasEmployed) {
+                throw new BusinessValidationException("未启用状态不能授权角色，请先将员工状态改为试用或在职，再绑定部门和角色");
+            }
+        }
     }
 
     /** 对 ID 集合去空、去重并保持页面选择顺序。 */
@@ -315,7 +352,8 @@ public class CtStaffServiceImpl extends AbstractBaseService<CtStaffMapper, CtSta
         if (current == null || current.id() == null) return false;
         List<CtStaffRole> currentRoles = staffRoleMapper.selectList(new QueryWrapper<CtStaffRole>()
                 .eq("staff_id", current.id())
-                .eq("status", 1));
+                .eq("status", 1)
+                .eq("is_del", 0));
         if (currentRoles.isEmpty()) return false;
         List<Long> roleIds = currentRoles.stream().map(CtStaffRole::getRoleId)
                 .filter(Objects::nonNull).distinct().toList();
@@ -426,9 +464,11 @@ public class CtStaffServiceImpl extends AbstractBaseService<CtStaffMapper, CtSta
         return format;
     }
 
-    /** 员工状态 3 离职、4 停用视为不再生效。 */
+    /** 员工状态 0 未启用、3 离职、4 停用视为不再生效。 */
     private boolean isInactiveStatus(Integer status) {
-        return BizEnums.StaffStatus.RESIGNED.matches(status) || BizEnums.StaffStatus.DISABLED.matches(status);
+        return BizEnums.StaffStatus.UNENABLED.matches(status)
+                || BizEnums.StaffStatus.RESIGNED.matches(status)
+                || BizEnums.StaffStatus.DISABLED.matches(status);
     }
 
     /**
@@ -438,6 +478,11 @@ public class CtStaffServiceImpl extends AbstractBaseService<CtStaffMapper, CtSta
         staffDeptMapper.update(null, new UpdateWrapper<CtStaffDept>()
                 .eq("staff_id", staffId)
                 .set("status", 0));
+        disableAuthorizationRelations(staffId);
+    }
+
+    /** 未启用账号只冻结角色和直授权限，保留人员管理预先绑定的部门关系。 */
+    private void disableAuthorizationRelations(Long staffId) {
         staffRoleMapper.update(null, new UpdateWrapper<CtStaffRole>()
                 .eq("staff_id", staffId)
                 .set("status", 0));

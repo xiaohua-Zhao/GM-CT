@@ -30,3 +30,13 @@ export function deleteOne(api, id) {
 export function saveRolePermissions(roleId, permissions) {
   return http.post('/ct/permissions/role-batch-save', { roleId, permissions })
 }
+
+// 读取角色人员批量授权数据（员工清单 + 当前已授权员工 ID）。
+export function getRoleStaffAuth(roleId) {
+  return http.get(`/ct/roles/${roleId}/staff-auth`)
+}
+
+// 批量保存角色人员授权：提交该角色最终保留的员工 ID 集合。
+export function saveRoleStaffAuth(roleId, staffIds) {
+  return http.post(`/ct/roles/${roleId}/staff-auth`, { staffIds })
+}

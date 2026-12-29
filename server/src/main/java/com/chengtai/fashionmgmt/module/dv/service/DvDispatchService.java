@@ -15,4 +15,6 @@ public interface DvDispatchService extends IService<DvDispatch> {
     DvDispatch confirmPickup(Long id);
     DvDispatch confirmDeliver(Long id);
     DvDispatch complete(Long id, Map<String, Object> body);
+    /** 调度目标可选项：全部启用公司及公司下部门/班组，支持跨公司调度。 */
+    Map<String, Object> listTargetOptions();
 }

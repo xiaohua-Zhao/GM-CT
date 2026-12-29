@@ -8,7 +8,7 @@
         【说明】单据保存时整表替换：先逻辑删除旧行再按新行号插入；行号在同一单据内唯一。
     -->
 
-    <!-- 【公共列】其他订单明细全字段，别名 mi，主键别名为 id。 -->
+    <!-- 【公共列】其他事项明细全字段，别名 mi，主键别名为 id。 -->
     <sql id="ItemColumns">
         mi.ms_order_item_id AS id,
         mi.dept_id,
@@ -27,7 +27,7 @@
         mi.updated_at
     </sql>
 
-    <!-- 用途：按其他订单 ID 查未删除明细，按行号升序（整单取数，须等值匹配）。 -->
+    <!-- 用途：按其他事项 ID 查未删除明细，按行号升序（整单取数，须等值匹配）。 -->
     <select id="listByMsOrderId" resultType="com.chengtai.fashionmgmt.module.ms.entity.MsOrderItem">
         SELECT
         <include refid="ItemColumns"/>

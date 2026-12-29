@@ -334,7 +334,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
                 .eq("reimburse_id", id).orderByAsc("acted_at", "log_id"));
     }
 
-    /** 查询订单/采购单/其他订单弹框候选项。 */
+    /** 查询订单/采购单/其他事项弹框候选项。 */
     public List<FinReimburseRelationOption> relationOptions(Integer relatedType, String keyword) {
         if (relatedType == null || relatedType < 1 || relatedType > 3) {
             throw new BusinessValidationException("关联单据类型不合法");

@@ -26,11 +26,11 @@ public class AuthWebConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(jwtAuthInterceptor)
                 .addPathPatterns("/api/**")
-                .excludePathPatterns("/api/auth/login", "/api/health")
+                .excludePathPatterns("/api/auth/login", "/api/auth/register", "/api/auth/register/pinyin", "/api/health")
                 .order(1);
         registry.addInterceptor(authorizationInterceptor)
                 .addPathPatterns("/api/**")
-                .excludePathPatterns("/api/auth/login", "/api/health")
+                .excludePathPatterns("/api/auth/login", "/api/auth/register", "/api/auth/register/pinyin", "/api/health")
                 .order(2);
     }
 

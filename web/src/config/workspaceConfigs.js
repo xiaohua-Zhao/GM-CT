@@ -68,55 +68,69 @@ const taskStageDefinitions = [
 
 const extraBusinessConfigs = [
   {
-    key: 'misc-orders', path: '/misc-orders', title: '其他订单', api: '/ms/orders', keywordField: 'miscNo',
-    autoCodeField: 'miscNo', codeBizType: 'MISC', createLabel: '新增其他订单',
-    description: '维护设备采购、固定资产、装修、消防年检和日常费用',
+    key: 'misc-orders', path: '/misc-orders', title: '其他事项', api: '/ms/orders', keywordField: 'miscNo',
+    autoCodeField: 'miscNo', codeBizType: 'MISC', createLabel: '新增其他事项',
+    description: '统一事项台账：消防年检、采购设备计划、年度固定消费（房租等）、风险异常事项及财务单据关联',
     lookupKeys: ['units', 'suppliers', 'staffs', 'depts'],
+    filters: [
+      { prop: 'matterType', label: '事项类型', type: 'select', options: 'ENUM:MATTER_TYPE', placeholder: '全部事项类型' },
+      { prop: 'fixedExpense', label: '年度固定消费', type: 'select', options: [{ label: '是', value: 1 }, { label: '否', value: 0 }], placeholder: '全部' },
+      { prop: 'riskLevel', label: '风险等级', type: 'select', options: 'ENUM:MATTER_RISK_LEVEL', placeholder: '全部风险等级' },
+      { prop: 'status', label: '事项状态', type: 'select', options: 'ENUM:MS_ORDER_STATUS', placeholder: '全部状态' }
+    ],
+    rowActions: [
+      { key: 'matterRelations', text: '关联单据', btn: 'primary' }
+    ],
+    operationWidth: 300,
     columns: [
-      { prop: 'miscNo', label: '其他单号', width: 150 }, { prop: 'title', label: '事由', minWidth: 180 },
-      { prop: 'companyName', label: '所属公司', width: 120 },
-      { prop: 'orderType', label: '单据类型', width: 110, type: 'option', options: 'DICT:MISC_ORDER_TYPE' },
-      { prop: 'refNo', label: '关联单号', width: 140 },
-      { prop: 'supplierId', label: '供应商', width: 145, type: 'lookup', lookup: 'suppliers' },
-      { prop: 'applicantId', label: '申请人', width: 120, type: 'lookup', lookup: 'staffs' },
-      { prop: 'deptId', label: '申请部门', width: 130, type: 'lookup', lookup: 'depts' },
+      { prop: 'miscNo', label: '事项单号', width: 150 },
+      { prop: 'matterType', label: '事项类型', width: 145, type: 'option', options: 'ENUM:MATTER_TYPE' },
+      { prop: 'title', label: '事项名称/事由', minWidth: 190 },
+      { prop: 'companyName', label: '所属公司', width: 115 },
+      { prop: 'deptId', label: '申请部门', width: 125, type: 'lookup', lookup: 'depts' },
+      { prop: 'applicantId', label: '申请人', width: 110, type: 'lookup', lookup: 'staffs' },
       { prop: 'applyDate', label: '申请日期', width: 110 },
+      { prop: 'fixedExpense', label: '固定消费', width: 90, type: 'yesNo' },
+      { prop: 'recurCycle', label: '周期', width: 85, type: 'option', options: 'ENUM:MATTER_RECUR_CYCLE' },
+      { prop: 'nextDueDate', label: '到期/缴费日', width: 120 },
+      { prop: 'reminderLabel', label: '到期/风险提醒', width: 165 },
+      { prop: 'riskLevel', label: '风险等级', width: 95, type: 'option', options: 'ENUM:MATTER_RISK_LEVEL' },
       { prop: 'amount', label: '金额', width: 110, type: 'money' },
       { prop: 'amountTax', label: '价税合计', width: 110, type: 'money' },
-      { prop: 'status', label: '状态', width: 100, type: 'option', options: 'ENUM:MS_ORDER_STATUS' },
-      { prop: 'updatedAt', label: '更新时间', width: 160, type: 'datetime' }
+      { prop: 'viewerLabel', label: '可见人员', width: 150 },
+      { prop: 'status', label: '状态', width: 95, type: 'option', options: 'ENUM:MS_ORDER_STATUS' }
     ],
     fields: [
-      { prop: 'miscNo', label: '其他单号', type: 'input' },
-      { prop: 'title', label: '事由', type: 'input', required: true },
-      { prop: 'orderType', label: '单据类型', type: 'select', options: 'DICT:MISC_ORDER_TYPE', default: 1 },
-      { prop: 'refType', label: '关联类型', type: 'select', options: 'DICT:MISC_REF_TYPE', default: 0 },
-      { prop: 'refNo', label: '关联单号', type: 'input' },
-      { prop: 'unitId', label: '往来单位', type: 'number' },
-      { prop: 'supplierId', label: '供应商', type: 'number' },
-      { prop: 'applicantId', label: '申请人', type: 'number' },
-      { prop: 'deptId', label: '申请部门', type: 'number' },
+      { prop: 'miscNo', label: '事项单号', type: 'input' },
+      { prop: 'matterType', label: '事项类型', type: 'select', options: 'ENUM:MATTER_TYPE', default: 5, required: true },
+      { prop: 'title', label: '事项名称/事由', type: 'input', required: true },
+      { prop: 'deptId', label: '申请部门', type: 'lookup', lookup: 'depts' },
+      { prop: 'applicantId', label: '申请人', type: 'lookup', lookup: 'staffs' },
       { prop: 'applyDate', label: '申请日期', type: 'date', required: true },
-      { prop: 'contractNo', label: '合同或发票号', type: 'input' },
+      { prop: 'fixedExpense', label: '是否年度固定消费', type: 'select', options: [{ label: '否', value: 0 }, { label: '是', value: 1 }], default: 0, disabled: true },
+      { prop: 'recurCycle', label: '固定消费周期', type: 'select', options: 'ENUM:MATTER_RECUR_CYCLE', default: 0, visibleWhen: form => Number(form.matterType) === 3 },
+      { prop: 'nextDueDate', label: '下次到期/缴费日期', type: 'date' },
       { prop: 'amount', label: '不含税金额', type: 'number', default: 0, precision: 2 },
       { prop: 'taxRate', label: '税率', type: 'number', default: 0.13, precision: 4 },
       { prop: 'amountTax', label: '价税合计', type: 'number', default: 0, precision: 2 },
-      { prop: 'payDatePlan', label: '预计付款日期', type: 'date' },
-      { prop: 'expectDate', label: '预计完成日期', type: 'date' },
-      { prop: 'finishDate', label: '实际完成日期', type: 'date' },
-      { prop: 'nextDueDate', label: '下次到期日期', type: 'date' },
+      { prop: 'supplierId', label: '供应商', type: 'lookup', lookup: 'suppliers' },
+      { prop: 'refType', label: '内部关联类型', type: 'select', options: 'DICT:MISC_REF_TYPE', default: 0 },
+      { prop: 'refNo', label: '内部关联单号', type: 'input' },
+      { prop: 'contractNo', label: '合同或发票号', type: 'input' },
       { prop: 'certNo', label: '证书或验收单号', type: 'input' },
-      { prop: 'status', label: '单据状态', type: 'select', options: 'ENUM:MS_ORDER_STATUS', default: 1 },
-      { prop: 'attachCount', label: '附件数量', type: 'number', default: 0 },
+      { prop: 'riskLevel', label: '风险等级', type: 'select', options: 'ENUM:MATTER_RISK_LEVEL', default: 0, required: true, visibleWhen: form => Number(form.matterType) === 4 },
+      { prop: 'riskDesc', label: '风险/异常说明', type: 'textarea', required: true, visibleWhen: form => Number(form.matterType) === 4 },
+      { prop: 'status', label: '事项状态', type: 'select', options: 'ENUM:MS_ORDER_STATUS', default: 1 },
+      { prop: 'viewerIds', label: '可见人员（留空=所有有权限管理人员可见）', type: 'lookup', lookup: 'staffs', multiple: true },
       { prop: 'remark', label: '备注', type: 'textarea' }
     ]
   },
   {
-    key: 'misc-order-items', path: '/misc-order-items', title: '其他订单明细', api: '/ms/order-items',
+    key: 'misc-order-items', path: '/misc-order-items', title: '其他事项明细', api: '/ms/order-items',
     keywordField: 'itemName', lookupKeys: ['miscOrders', 'depts'],
-    description: '维护其他订单项目、规格、数量、单价和固定资产标识',
+    description: '维护其他事项项目、规格、数量、单价和固定资产标识',
     columns: [
-      { prop: 'msOrderId', label: '其他订单', width: 170, type: 'lookup', lookup: 'miscOrders' },
+      { prop: 'msOrderId', label: '其他事项', width: 170, type: 'lookup', lookup: 'miscOrders' },
       { prop: 'seqNo', label: '行号', width: 75 }, { prop: 'itemName', label: '项目名称', minWidth: 170 },
       { prop: 'spec', label: '规格型号', width: 140 }, { prop: 'unit', label: '单位', width: 75 },
       { prop: 'qty', label: '数量', width: 90 }, { prop: 'price', label: '单价', width: 100, type: 'money' },
@@ -125,7 +139,7 @@ const extraBusinessConfigs = [
       { prop: 'useDeptId', label: '使用部门', width: 130, type: 'lookup', lookup: 'depts' }
     ],
     fields: [
-      { prop: 'msOrderId', label: '其他订单', type: 'number', required: true },
+      { prop: 'msOrderId', label: '其他事项', type: 'number', required: true },
       { prop: 'deptId', label: '归属部门', type: 'number' },
       { prop: 'seqNo', label: '行号', type: 'number' },
       { prop: 'itemName', label: '项目名称', type: 'input', required: true },
@@ -387,7 +401,7 @@ const columnOverrides = {
     { prop: 'staffName', label: '姓名', width: 105 },
     { prop: 'loginName', label: '登录名', width: 115 },
     { prop: 'gender', label: '性别', width: 75, type: 'option', options: 'DICT:GENDER' },
-    // 员工状态为枚举（1 试用 / 2 在职 / 3 离职 / 4 停用），不能用通用启停列渲染
+    // 员工状态为枚举（0 未启用 / 1 试用 / 2 在职 / 3 离职 / 4 停用），不能用通用启停列渲染
     { prop: 'status', label: '状态', width: 90, type: 'option', options: 'ENUM:STAFF_STATUS' },
     { prop: 'phone', label: '电话', width: 130 },
     { prop: 'deptId', label: '所属部门', width: 130, type: 'lookup', lookup: 'depts' },
@@ -659,10 +673,10 @@ export const workspaceDefinitions = {
     ]
   },
   misc: {
-    title: '其他订单管理',
+    title: '其他事项管理',
     description: '维护采购、设备、固定资产、装修、消防年检和日常费用',
     tabs: [
-      { key: 'misc-orders', label: '其他订单', icon: 'Tickets' },
+      { key: 'misc-orders', label: '其他事项', icon: 'Tickets' },
       { key: 'misc-order-items', label: '订单明细', icon: 'List' }
     ]
   },

@@ -19,6 +19,7 @@ public class LoginUserInfo {
     private String staffCode;
     private String staffName;
     private String loginName;
+    private Integer status; // 员工状态：0 未启用、1 试用、2 在职、3 离职、4 停用
     private Long deptId;
     private String deptName;
     private String post;

@@ -18,9 +18,11 @@
         </el-col>
         <el-col :span="12">
           <el-form-item label="目标部门">
-            <el-select v-model="form.toDeptId" filterable clearable :disabled="!form.toFactoryId" placeholder="请选择目标部门/组" style="width: 100%">
-              <el-option v-for="item in targetDeptOptions" :key="item.id" :label="item.deptName" :value="item.id" />
-            </el-select>
+            <div class="picker-field">
+              <el-input :model-value="targetDeptDisplay" readonly placeholder="请选择目标部门/组" />
+              <el-button v-if="form.toDeptId" @click="clearTargetDept">清空</el-button>
+              <el-button @click="deptDialogVisible = true">选择</el-button>
+            </div>
           </el-form-item>
         </el-col>
         <el-col :span="12">
@@ -71,19 +73,33 @@
       <el-button type="primary" :loading="saving" @click="submit">保存调度</el-button>
     </template>
   </el-dialog>
+
+  <LookupPickerDialog
+    v-model="deptDialogVisible"
+    title="选择目标部门"
+    :rows="targetDeptPickerRows"
+    :columns="targetDeptColumns"
+    :filters="targetDeptFilters"
+    :selected-key="form.toDeptId"
+    @confirm="confirmTargetDept"
+  />
 </template>
 
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { loadLookupData } from '../api/lookups'
-import { createDispatch } from '../api/deviceOps'
+import { createDispatch, getDispatchTargetOptions } from '../api/deviceOps'
 import { isEmployedStaffStatus } from '../constants/business'
+import LookupPickerDialog from './LookupPickerDialog.vue'
 
 const emit = defineEmits(['saved'])
 const visible = ref(false)
 const saving = ref(false)
 const depts = ref([])
+const targetCompanies = ref([])
+const targetDepts = ref([])
+const deptDialogVisible = ref(false)
 const staffOptions = ref([])
 const driverOptions = ref([])
 const loaded = ref(false)
@@ -97,23 +113,41 @@ const form = reactive({
   repairerId: null, toKeeperId: null, remark: ''
 })
 
-const factoryOptions = computed(() => depts.value.filter(item => Number(item.deptType) === 2))
+const factoryOptions = computed(() => targetCompanies.value.length
+  ? targetCompanies.value
+  : depts.value.filter(item => Number(item.deptType) === 2))
 const deptMap = computed(() => new Map(depts.value.map(item => [Number(item.id), item])))
-const targetDeptOptions = computed(() => {
-  const rootId = Number(form.toFactoryId || 0)
-  if (!rootId) return []
-  const descendants = []
-  for (const item of depts.value) {
-    if (Number(item.id) === rootId) continue
-    let parentId = Number(item.parentId || 0)
-    let guard = 0
-    while (parentId && guard++ < 10) {
-      if (parentId === rootId) { descendants.push(item); break }
-      parentId = Number(deptMap.value.get(parentId)?.parentId || 0)
-    }
+const knownDeptMap = computed(() => {
+  const map = new Map()
+  for (const item of [...depts.value, ...targetCompanies.value, ...targetDepts.value]) {
+    if (item?.id != null) map.set(Number(item.id), item)
   }
-  return descendants
+  return map
 })
+const companyNameMap = computed(() => new Map(factoryOptions.value.map(item => [Number(item.id), item.deptName])))
+const targetDeptDisplay = computed(() => {
+  const dept = knownDeptMap.value.get(Number(form.toDeptId))
+  if (!dept) return ''
+  const companyName = companyNameMap.value.get(Number(dept.companyId)) || ''
+  return [companyName, dept.deptCode, dept.deptName].filter(Boolean).join(' / ')
+})
+const targetDeptPickerRows = computed(() => targetDepts.value.map(item => ({
+  ...item,
+  companyName: companyNameMap.value.get(Number(item.companyId)) || ''
+})))
+const targetDeptColumns = [
+  { prop: 'deptCode', label: '部门编码', width: 140 },
+  { prop: 'deptName', label: '部门名称', minWidth: 180 },
+  { prop: 'companyName', label: '所属公司', width: 160 }
+]
+const targetDeptFilters = computed(() => [
+  {
+    prop: 'companyId', label: '公司', type: 'select', placeholder: '全部公司',
+    options: factoryOptions.value.map(item => ({ value: item.id, label: item.deptName }))
+  },
+  { prop: 'deptCode', label: '部门编码', placeholder: '请输入部门编码模糊查询' },
+  { prop: 'deptName', label: '部门名称', placeholder: '请输入部门名称模糊查询' }
+])
 
 function staffLabel(item) {
   return item.staffName + (item.staffCode ? '（' + item.staffCode + '）' : '')
@@ -134,12 +168,22 @@ function findRootFactory(deptId) {
 
 async function ensureLookups() {
   if (loaded.value) return
-  const [deptRows, staffRows, driverRows] = await Promise.all([
+  const [deptRows, staffRows, driverRows, targetResponse] = await Promise.all([
     loadLookupData('depts').catch(() => []),
     loadLookupData('staffs').catch(() => []),
-    loadLookupData('staffs', { roleCode: 'DRIVER' }).catch(() => [])
+    loadLookupData('staffs', { roleCode: 'DRIVER' }).catch(() => []),
+    getDispatchTargetOptions().catch(() => null)
   ])
   depts.value = deptRows || []
+  const targetData = targetResponse?.data?.code === 0 ? targetResponse.data.data : null
+  if (targetData) {
+    targetCompanies.value = targetData.companies || []
+    targetDepts.value = targetData.depts || []
+  } else {
+    // 兼容旧接口：至少保留当前公司下的公司和部门，避免弹框完全不可用。
+    targetCompanies.value = depts.value.filter(item => Number(item.deptType) === 2)
+    targetDepts.value = depts.value.filter(item => [3, 4].includes(Number(item.deptType)))
+  }
   // 后端员工下拉已按当前公司过滤；员工可选状态统一为 1 试用 + 2 在职，避免只筛某一种状态。
   staffOptions.value = (staffRows || []).filter(item => isEmployedStaffStatus(item.status ?? 1))
   driverOptions.value = (driverRows || []).filter(item => isEmployedStaffStatus(item.status ?? 1))
@@ -166,10 +210,22 @@ async function open(row) {
 }
 
 function onFactoryChange() {
+  if (!form.toDeptId) return
+  const dept = knownDeptMap.value.get(Number(form.toDeptId))
+  if (!dept || Number(dept.companyId) !== Number(form.toFactoryId)) form.toDeptId = null
+}
+function clearTargetDept() {
   form.toDeptId = null
+}
+function confirmTargetDept(row) {
+  form.toDeptId = row.id
+  if (row.companyId) form.toFactoryId = row.companyId
+  deptDialogVisible.value = false
 }
 
 async function submit() {
+  const selectedDept = knownDeptMap.value.get(Number(form.toDeptId))
+  if (selectedDept?.companyId) form.toFactoryId = selectedDept.companyId
   if (!form.toFactoryId && !form.toDeptId && !form.toLocation?.trim()) {
     ElMessage.warning('请填写调度地方')
     return
@@ -215,5 +271,14 @@ defineExpose({ open })
   border-radius: 6px;
   color: #4b5563;
   font-size: 13px;
+}
+.picker-field {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+.picker-field :deep(.el-input) {
+  flex: 1;
+  min-width: 0;
 }
 </style>

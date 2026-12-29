@@ -16,7 +16,7 @@ public final class ApiPermissionRules {
 
     /** 登录前/系统级公开接口：任意方法直接放行。 */
     private static final List<String> PUBLIC_EXACT_APIS = List.of(
-            "/api/health", "/api/auth/login", "/api/auth/me", "/api/auth/logout", "/api/auth/password",
+            "/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/register/pinyin", "/api/auth/me", "/api/auth/logout", "/api/auth/password",
             "/api/sys/options", "/api/files/upload", "/api/files",
             "/api/ct/depts/options", "/api/ct/staffs/options"
     );
@@ -130,7 +130,7 @@ public final class ApiPermissionRules {
         // 裁剪报工已并入「我的报工」页面，权限口径与工人自助报工保持一致
         add(rules, "/api/pl/cut/**", "/wage?tab=wage-reports");
         add(rules, "/api/pl/**", "/production");
-        // 质检、发货、其他订单、委外
+        // 质检、发货、其他事项、委外
         add(rules, "/api/qc/**", "/quality");
         add(rules, "/api/sh/**", "/shipping");
         add(rules, "/api/ms/orders/**", "/misc?tab=misc-orders");

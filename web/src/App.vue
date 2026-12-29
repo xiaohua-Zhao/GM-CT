@@ -108,7 +108,7 @@ function handleCompanyChange(value) {
   setSelectedCompanyId(value)
   window.location.reload()
 }
-const isPublicPage = computed(() => route.meta.public === true)
+const isPublicPage = computed(() => route.meta.public === true || route.meta.bare === true)
 const activeTabKey = computed(() => route.path)
 const activeViewKey = computed(() => route.path)
 // 重新拉取当前用户和权限：权限变更后菜单、页签、按钮会立即重新计算，不用重新登录。
@@ -149,7 +149,7 @@ const allMenuGroups = [
     items: [
       { label: '订单管理', path: '/orders', icon: Document },
       { label: '采购管理', path: '/purchases', icon: Goods },
-      { label: '其他订单', path: '/misc', icon: Tickets },
+      { label: '其他事项', path: '/misc', icon: Tickets },
       { label: '成品发货', path: '/shipping', icon: Connection },
       { label: '外部加工', path: '/outsourcing', icon: Connection }
     ]
@@ -274,7 +274,7 @@ function closeOtherTabs() {
 
 watch(() => route.fullPath, () => {
   currentUser.value = getStoredUser()
-  if (route.meta.public) pageTabs.value = []
+  if (route.meta.public || route.meta.bare) pageTabs.value = []
   else syncPageTab(route)
 }, { immediate: true })
 

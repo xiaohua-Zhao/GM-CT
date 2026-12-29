@@ -1,6 +1,7 @@
 package com.chengtai.fashionmgmt.module.auth.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chengtai.fashionmgmt.module.auth.config.AuthLogProperties;
 import com.chengtai.fashionmgmt.module.auth.config.JwtProperties;
 import com.chengtai.fashionmgmt.module.auth.dto.LoginRequest;
@@ -8,6 +9,8 @@ import com.chengtai.fashionmgmt.module.auth.dto.LoginResponse;
 import com.chengtai.fashionmgmt.module.auth.dto.LoginUserInfo;
 import com.chengtai.fashionmgmt.module.auth.dto.PasswordChangeRequest;
 import com.chengtai.fashionmgmt.module.auth.dto.PasswordResetRequest;
+import com.chengtai.fashionmgmt.module.auth.dto.RegisterRequest;
+import com.chengtai.fashionmgmt.module.auth.dto.RegisterResponse;
 import com.chengtai.fashionmgmt.module.auth.exception.AuthException;
 import com.chengtai.fashionmgmt.module.auth.filter.AuthTraceFilter;
 import com.chengtai.fashionmgmt.module.auth.jwt.JwtService;
@@ -26,8 +29,11 @@ import com.chengtai.fashionmgmt.module.ct.mapper.CtRoleMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffMapper;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtStaffRoleMapper;
 import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
+import com.chengtai.fashionmgmt.module.ct.service.CtStaffService;
 import com.chengtai.fashionmgmt.module.sys.entity.SysLoginLog;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysLoginLogMapper;
+import com.chengtai.fashionmgmt.module.sys.service.CodeGeneratorService;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +54,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -58,6 +65,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final Pattern REGISTER_LOGIN_NAME_PATTERN = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_.-]{2,49}$");
+    private static final Pattern REGISTER_PHONE_PATTERN = Pattern.compile("^1[3-9]\\d{9}$");
+    private static final Pattern REGISTER_ID_CARD_PATTERN = Pattern.compile(
+            "^(?:[1-9]\\d{5}(?:18|19|20)\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])\\d{3}[\\dXx]|\\d{15})$");
 
     private final CtStaffMapper staffMapper;
     private final CtDeptMapper deptMapper;
@@ -72,6 +83,70 @@ public class AuthServiceImpl implements AuthService {
     private final AuthLogProperties authLogProperties;
     private final AuthorizationService authorizationService;
     private final CompanyService companyService;
+    private final CodeGeneratorService codeGeneratorService;
+    private final CtStaffService staffService;
+
+    /** 注册登录名默认值：直接复用人员管理的姓名转拼音逻辑。 */
+    @Override
+    public String previewRegisterLoginName(String name) {
+        return staffService.previewPinyin(name);
+    }
+
+    /**
+     * 自助注册员工账号：初始状态为未启用，不分配部门和角色，待管理员在人员管理中启用并授权。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public RegisterResponse register(RegisterRequest request) {
+        String staffName = request.getStaffName() == null ? "" : request.getStaffName().trim();
+        String phone = request.getPhone() == null ? "" : request.getPhone().trim();
+        String idCard = request.getIdCard() == null ? "" : request.getIdCard().trim().toUpperCase();
+        String loginName = request.getLoginName() == null ? "" : request.getLoginName().trim();
+        if (staffName.length() < 2 || staffName.length() > 50) {
+            throw new BusinessValidationException("姓名长度需为2-50个字符");
+        }
+        if (!StringUtils.hasText(loginName)) {
+            loginName = previewRegisterLoginName(staffName);
+        }
+        if (!REGISTER_PHONE_PATTERN.matcher(phone).matches()) {
+            throw new BusinessValidationException("请输入正确的11位手机号");
+        }
+        if (!REGISTER_ID_CARD_PATTERN.matcher(idCard).matches()) {
+            throw new BusinessValidationException("身份证号格式不正确，应为15位或18位身份证号");
+        }
+        if (!REGISTER_LOGIN_NAME_PATTERN.matcher(loginName).matches()) {
+            throw new BusinessValidationException("登录名需为3-50位字母、数字、下划线、点或短横线，且以字母或数字开头");
+        }
+        if (staffMapper.selectCount(new QueryWrapper<CtStaff>().eq("login_name", loginName)) > 0) {
+            throw new BusinessValidationException("登录名已存在，请更换其他登录名");
+        }
+        if (staffMapper.selectCount(new QueryWrapper<CtStaff>().eq("phone", phone)) > 0) {
+            throw new BusinessValidationException("该手机号已注册，请直接登录或更换手机号");
+        }
+        if (staffMapper.selectCount(new QueryWrapper<CtStaff>().eq("id_card", idCard)) > 0) {
+            throw new BusinessValidationException("该身份证号已登记，请联系管理员或更换身份证号");
+        }
+        if (request.getPassword() == null || !request.getPassword().equals(request.getConfirmPassword())) {
+            throw new BusinessValidationException("两次输入的密码不一致");
+        }
+        validateNewPassword(request.getPassword());
+
+        CtStaff staff = new CtStaff();
+        staff.setStaffCode(codeGeneratorService.generate("STAFF").getPreviewCode());
+        staff.setStaffName(staffName);
+        staff.setLoginName(loginName);
+        staff.setPhone(phone);
+        staff.setIdCard(idCard);
+        staff.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        staff.setStatus(BizEnums.StaffStatus.UNENABLED.getCode());
+        staff.setSalaryType(1);
+        staff.setRemark("自助注册，待管理员在人员管理中分配部门和角色并启用");
+        staffMapper.insert(staff);
+        log.info("[AUTH][REGISTER] staffId={} staffCode={} loginName={} status={}",
+                staff.getId(), staff.getStaffCode(), staff.getLoginName(), staff.getStatus());
+        return new RegisterResponse(staff.getId(), staff.getStaffCode(), staff.getStaffName(),
+                staff.getLoginName(), staff.getStatus());
+    }
 
     /**
      * 校验账号、密码和员工状态，成功后生成 JWT 并记录登录日志。
@@ -110,7 +185,7 @@ public class AuthServiceImpl implements AuthService {
         }
         if (!isActive(staff.getStatus())) {
             failLogin(staff.getId(), staff.getStaffCode(), loginName, "AUTH_ACCOUNT_DISABLED", "员工状态不可登录", httpRequest, startNanos);
-            throw new AuthException("当前账号已被停用或离职");
+            throw new AuthException("当前账号已停用或已离职，请联系管理员处理");
         }
         if (!StringUtils.hasText(staff.getPasswordHash())) {
             failLogin(staff.getId(), staff.getStaffCode(), loginName, "AUTH_PASSWORD_NOT_SET", "尚未设置登录密码", httpRequest, startNanos);
@@ -213,10 +288,10 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 判断员工状态是否为启用状态。
+     * 判断员工状态是否允许登录：未启用账号允许登录，但权限由 AuthorizationService 返回空集合，不能查看任何页面。
      */
     private boolean isActive(Integer status) {
-        return com.chengtai.fashionmgmt.common.enums.BizEnums.StaffStatus.isEmployed(status);
+        return com.chengtai.fashionmgmt.common.enums.BizEnums.StaffStatus.canLogin(status);
     }
 
     /**
@@ -248,6 +323,7 @@ public class AuthServiceImpl implements AuthService {
                 .staffCode(staff.getStaffCode())
                 .staffName(staff.getStaffName())
                 .loginName(staff.getLoginName())
+                .status(staff.getStatus())
                 .deptId(staff.getDeptId())
                 .deptName(deptName)
                 .post(staff.getPost())

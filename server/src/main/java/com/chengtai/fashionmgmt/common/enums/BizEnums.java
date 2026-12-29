@@ -488,7 +488,60 @@ public final class BizEnums {
         }
     }
 
-    /** 其他订单状态。 */
+    /** 其他事项类型。 */
+    public enum MatterType implements CodeEnum {
+        FIRE_INSPECTION(1, "消防/年检"),
+        PURCHASE_EQUIPMENT(2, "采购/设备采购计划"),
+        FIXED_EXPENSE(3, "年度固定消费"),
+        RISK_EXCEPTION(4, "风险/异常事项"),
+        OTHER(5, "其他事项");
+
+        private final int value;
+        private final String text;
+
+        MatterType(int value, String text) { this.value = value; this.text = text; }
+        @Override public int code() { return value; }
+        @Override public String label() { return text; }
+        @Override public int getCode() { return value; }
+        @Override public String getLabel() { return text; }
+    }
+
+    /** 其他事项重复周期（年度固定消费等）。 */
+    public enum MatterRecurCycle implements CodeEnum {
+        NONE(0, "不重复"),
+        YEARLY(1, "每年"),
+        HALF_YEARLY(2, "每半年"),
+        QUARTERLY(3, "每季度"),
+        MONTHLY(4, "每月");
+
+        private final int value;
+        private final String text;
+
+        MatterRecurCycle(int value, String text) { this.value = value; this.text = text; }
+        @Override public int code() { return value; }
+        @Override public String label() { return text; }
+        @Override public int getCode() { return value; }
+        @Override public String getLabel() { return text; }
+    }
+
+    /** 其他事项风险等级。 */
+    public enum MatterRiskLevel implements CodeEnum {
+        NONE(0, "无风险"),
+        LOW(1, "低风险"),
+        MEDIUM(2, "中风险"),
+        HIGH(3, "高风险");
+
+        private final int value;
+        private final String text;
+
+        MatterRiskLevel(int value, String text) { this.value = value; this.text = text; }
+        @Override public int code() { return value; }
+        @Override public String label() { return text; }
+        @Override public int getCode() { return value; }
+        @Override public String getLabel() { return text; }
+    }
+
+    /** 其他事项状态。 */
     public enum MsOrderStatus implements CodeEnum {
         DRAFT(1, "草稿"),
         APPROVING(2, "审批中"),
@@ -1034,6 +1087,7 @@ public final class BizEnums {
 
     /** 员工状态。 */
     public enum StaffStatus implements CodeEnum {
+        UNENABLED(0, "未启用"),
         PROBATION(1, "试用"),
         ACTIVE(2, "在职"),
         RESIGNED(3, "离职"),
@@ -1042,6 +1096,11 @@ public final class BizEnums {
         /** 是否属于可参与业务选择/操作的在册员工（试用 + 在职）。 */
         public static boolean isEmployed(Integer status) {
             return PROBATION.matches(status) || ACTIVE.matches(status);
+        }
+
+        /** 是否允许登录：未启用账号可登录查看待启用提示，但不能获得任何页面权限；离职、停用禁止登录。 */
+        public static boolean canLogin(Integer status) {
+            return UNENABLED.matches(status) || isEmployed(status);
         }
 
         private final int value;
@@ -2112,7 +2171,7 @@ public final class BizEnums {
     public enum ReimburseRelatedType implements CodeEnum {
         ORDER(1, "订单"),
         PURCHASE(2, "采购单"),
-        OTHER_ORDER(3, "其他订单");
+        OTHER_ORDER(3, "其他事项");
 
         private final int value;
         private final String text;

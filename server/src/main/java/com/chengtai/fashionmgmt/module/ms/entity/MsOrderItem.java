@@ -9,7 +9,7 @@ import lombok.EqualsAndHashCode;
 
 import java.math.BigDecimal;
 
-/** 其他订单明细实体，对应表 ct_gm.t_ms_order_item。 */
+/** 其他事项明细实体，对应表 ct_gm.t_ms_order_item。 */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("ct_gm.t_ms_order_item")
@@ -18,7 +18,7 @@ public class MsOrderItem extends BaseEntity {
     private Long id;
 
     private Long deptId; // 归属部门
-    private Long msOrderId; // 其他订单ID
+    private Long msOrderId; // 其他事项ID
     private Integer seqNo; // 行号
     private String itemName; // 项目名称
     private String spec; // 规格型号

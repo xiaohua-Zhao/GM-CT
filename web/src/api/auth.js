@@ -5,6 +5,16 @@ export function login(data) {
   return http.post('/auth/login', data)
 }
 
+// 员工自助注册账号，注册后为未启用状态，需管理员在人员管理中绑定部门和角色。
+export function registerAccount(data) {
+  return http.post('/auth/register', data)
+}
+
+// 注册登录名默认值：根据姓名返回拼音。
+export function previewRegisterLoginName(name) {
+  return http.get('/auth/register/pinyin', { params: { name } })
+}
+
 // 调用后端接口获取当前 JWT 对应的登录用户信息。
 export function getCurrentUser() {
   return http.get('/auth/me')

@@ -68,7 +68,7 @@ public class JwtAuthInterceptor implements HandlerInterceptor {
         try {
             Long staffId = jwtService.parseLoginToken(token);
             CtStaff staff = staffMapper.selectById(staffId);
-            if (staff == null || !com.chengtai.fashionmgmt.common.enums.BizEnums.StaffStatus.isEmployed(staff.getStatus())) {
+            if (staff == null || !com.chengtai.fashionmgmt.common.enums.BizEnums.StaffStatus.canLogin(staff.getStatus())) {
                 log.warn("[AUTH][ACCOUNT_DISABLED_AFTER_LOGIN] staffId={} staffCode={} uri={} method={} ip={}",
                         staffId, staff == null ? null : staff.getStaffCode(),
                         request.getRequestURI(), request.getMethod(), clientIp(request));

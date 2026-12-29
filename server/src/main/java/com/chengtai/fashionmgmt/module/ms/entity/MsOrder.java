@@ -9,7 +9,7 @@ import lombok.EqualsAndHashCode;
 
 import java.math.BigDecimal;
 
-/** 其他订单实体，对应表 ct_gm.t_ms_order。 */
+/** 其他事项实体，对应表 ct_gm.t_ms_order。 */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("ct_gm.t_ms_order")
@@ -20,9 +20,14 @@ public class MsOrder extends BaseEntity implements com.chengtai.fashionmgmt.comm
     @TableId(value = "ms_order_id", type = IdType.AUTO)
     private Long id;
 
-    private String miscNo; // 其他单号
-    private String title; // 事由
-    private Integer orderType; // 单据类型
+    private String miscNo; // 其他事项单号
+    private String title; // 事项名称/事由
+    private Integer matterType; // 事项类型：1消防/年检 2采购/设备采购计划 3年度固定消费 4风险/异常事项 5其他事项
+    private Integer fixedExpense; // 是否年度固定消费 0否 1是
+    private Integer recurCycle; // 重复周期 0不重复 1每年 2每半年 3每季度 4每月
+    private Integer riskLevel; // 风险等级 0无 1低 2中 3高
+    private String riskDesc; // 风险/异常说明
+    private Integer orderType; // 兼容旧字段：细分类型
     private Integer refType; // 关联类型
     private String refNo; // 关联单号
     private Long unitId; // 往来单位
@@ -42,4 +47,14 @@ public class MsOrder extends BaseEntity implements com.chengtai.fashionmgmt.comm
     private Integer status; // 单据状态
     private Integer attachCount; // 附件数量
     private String remark; // 备注
+    private Long createdBy; // 创建人ID
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private java.util.List<Long> viewerIds; // 可见人员ID集合，空表示所有有查看权限人员可见
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String viewerLabel; // 列表展示：可见范围
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String reminderLabel; // 列表展示：到期/风险提醒
 }

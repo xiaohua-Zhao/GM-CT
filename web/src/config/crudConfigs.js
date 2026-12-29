@@ -1,4 +1,4 @@
-import { isEmployedStaffStatus } from '../constants/business'
+import { STAFF_STATUS, isEmployedStaffStatus } from '../constants/business'
 
 const commonColumns = [
   { prop: 'status', label: '状态', width: 90, type: 'status' },
@@ -64,9 +64,10 @@ export const crudConfigs = [
       { prop: 'status', label: '员工状态', type: 'select', options: 'ENUM:STAFF_STATUS', placeholder: '全部状态' }
     ],
     rowActions: [
+      { key: 'activate', text: '启动', btn: 'success', visible: row => Number(row.status) === STAFF_STATUS.UNENABLED },
       { key: 'roles', text: '角色', btn: 'warning', adminOnly: true },
       { key: 'resign', text: '离职', btn: 'danger', visible: row => isEmployedStaffStatus(row.status) }
-    ], operationWidth: 250,
+    ], operationWidth: 320,
     columns: [
       { prop: 'staffCode', label: '工号', width: 110 }, { prop: 'staffName', label: '姓名', width: 110 },
       { prop: 'loginName', label: '登录名', width: 120 }, { prop: 'gender', label: '性别', width: 80, type: 'option', options: 'DICT:GENDER' },
@@ -86,7 +87,7 @@ export const crudConfigs = [
       { prop: 'gender', label: '性别', type: 'select', options: 'DICT:GENDER' },
       { prop: 'phone', label: '电话', type: 'input' },
       { prop: 'deptIds', label: '所属部门', type: 'lookup', lookup: 'depts', multiple: true },
-      { prop: 'roleIds', label: '角色', type: 'lookup', lookup: 'roles', multiple: true, adminOnly: true },
+      { prop: 'roleIds', label: '角色', type: 'lookup', lookup: 'roles', multiple: true, adminOnly: true, enabledWhen: form => Number(form.status) !== 0 },
       { prop: 'salaryType', label: '工资构成', type: 'select', options: SALARY_TYPE_OPTIONS, default: 1 },
       { prop: 'salary', label: '工资', type: 'number', precision: 2, enabledWhen: form => Number(form.salaryType) === 1 },
       { prop: 'status', label: '状态', type: 'select', options: 'ENUM:STAFF_STATUS', default: 1 },
@@ -97,7 +98,10 @@ export const crudConfigs = [
   },
   {    key: 'roles', path: '/ct/roles', title: '角色管理', group: '组织权限',
     api: '/ct/roles', keywordField: 'roleName', description: '操作 t_ct_role，维护角色和授权范围',
-    rowActions: [{ key: 'permission', text: '权限', btn: 'warning' }], operationWidth: 190,
+    rowActions: [
+      { key: 'permission', text: '权限', btn: 'warning' },
+      { key: 'staffAuth', text: '人员授权', btn: 'primary' }
+    ], operationWidth: 270,
     columns: [
       { prop: 'roleCode', label: '角色编码', width: 140 }, { prop: 'roleName', label: '角色名称', width: 140 },
       { prop: 'roleType', label: '类型', width: 80 }, { prop: 'authScope', label: '授权范围', width: 130, type: 'option', options: AUTH_SCOPE_OPTIONS },

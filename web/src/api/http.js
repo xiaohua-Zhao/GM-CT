@@ -38,7 +38,8 @@ http.interceptors.response.use(
     const requestId = error.response?.headers?.['x-request-id']
     if (requestId) window.sessionStorage.setItem(REQUEST_ID_KEY, requestId)
     error.requestId = requestId || window.sessionStorage.getItem(REQUEST_ID_KEY)
-    if (error.response?.status === 401 && window.location.pathname !== '/login') {
+    const publicPage = window.location.pathname === '/login' || window.location.pathname === '/register'
+    if (error.response?.status === 401 && !publicPage) {
       clearAuth()
       const redirect = window.location.pathname + window.location.search
       window.location.replace('/login?redirect=' + encodeURIComponent(redirect))

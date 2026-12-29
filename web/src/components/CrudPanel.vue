@@ -271,12 +271,25 @@
           </div>
 
           <el-select
+            v-else-if="isDeviceFactoryField(field)"
+            v-model="form[field.prop]"
+            filterable
+            :disabled="isFieldDisabled(field) || !isAllCompaniesLogin"
+            placeholder="请选择归属分厂"
+            style="width: 100%"
+            @change="onFieldChange(field, $event)"
+          >
+            <el-option v-for="item in deviceFactoryOptions" :key="item.id" :label="item.name" :value="item.id" />
+          </el-select>
+
+          <el-select
             v-else-if="field.type === 'company'"
             v-model="form[field.prop]"
             filterable
             :disabled="isFieldDisabled(field) || !isAllCompaniesLogin || !!editingId"
             placeholder="请选择所属公司"
             style="width: 100%"
+            @change="onFieldChange(field, $event)"
           >
             <el-option v-for="item in formCompanyOptions" :key="item.id" :label="item.name" :value="item.id" />
           </el-select>
@@ -290,7 +303,7 @@
             :multiple="!!field.multiple"
             collapse-tags
             collapse-tags-tooltip
-            :disabled="isFieldDisabled(field)"
+            :disabled="isFieldDisabled(field) || (isDeviceDeptField(field) && !form.factoryId)"
             :loading="lookupLoading"
             :placeholder="lookupFieldPlaceholder(field)"
             style="width: 100%"
@@ -368,6 +381,9 @@
       </div>
     </el-form>
     <!-- 员工档案：角色、部门以独立两行展示，点击弹出勾选框（与列表“角色”操作一致） -->
+    <div v-if="config.key === 'staffs' && Number(form.status) === 0" class="staff-unenabled-tip">
+      该账号为「未启用」状态，暂时不能授权角色；请先将员工状态改为试用或在职，再绑定部门和角色，保存后员工即可登录。
+    </div>
     <div v-if="staffRelationRows.length" class="staff-relation-block">
       <div v-for="field in staffRelationRows" :key="field.prop" class="staff-relation-row">
         <span class="staff-relation-label">{{ field.label }}</span>
@@ -541,6 +557,11 @@
     :permissions="lookupRecords('permissions')"
     @saved="afterRelationSaved"
   />
+  <RoleStaffAuthDialog
+    v-model="roleStaffAuthVisible"
+    :role="activeRole"
+    @saved="afterRelationSaved"
+  />
   <StaffRoleDialog
     v-model="staffRoleVisible"
     :staff="activeStaff"
@@ -574,6 +595,7 @@
   />
   <DeviceDispatchDialog v-if="config.key === 'devices'" ref="deviceDispatchDialogRef" @saved="load" />
   <DeviceRepairDialog v-if="config.key === 'devices'" ref="deviceRepairDialogRef" @saved="load" />
+  <MatterRelationDialog v-if="config.key === 'misc-orders'" ref="matterRelationDialogRef" @saved="load" />
 </template>
 
 <script setup>
@@ -596,6 +618,7 @@ import {
   idLookupMap, loadLookupData, lookupLabel, optionLabel as lookupOptionLabel
 } from '../api/lookups'
 import RolePermissionDialog from './RolePermissionDialog.vue'
+import RoleStaffAuthDialog from './RoleStaffAuthDialog.vue'
 import FinPlanRelationDialog from './FinPlanRelationDialog.vue'
 import FinSettleActionDialog from './FinSettleActionDialog.vue'
 import FinAdjustDialog from './FinAdjustDialog.vue'
@@ -610,6 +633,7 @@ import MultiCheckDialog from './MultiCheckDialog.vue'
 import BankAccountEditor from './BankAccountEditor.vue'
 import DeviceDispatchDialog from './DeviceDispatchDialog.vue'
 import DeviceRepairDialog from './DeviceRepairDialog.vue'
+import MatterRelationDialog from './MatterRelationDialog.vue'
 import LookupPickerDialog from './LookupPickerDialog.vue'
 import RowQrDialog from './RowQrDialog.vue'
 import { getPermissions, getStoredUser, hasPermission } from '../utils/auth'
@@ -646,12 +670,23 @@ function defaultCompanyId() {
   if (homeCompanyId > 0) return homeCompanyId
   return formCompanyOptions.length ? Number(formCompanyOptions[0].id) : null
 }
-const visibleFormFields = computed(() => (props.config.fields || [])
-  .filter(field => !field.adminOnly || isAdminUser())
-  // 新增时隐藏借用/归还等后续业务字段，编辑时再展示以支持修改。
-  .filter(field => !(field.hideOnCreate && !editingId.value))
-  // 员工的所属部门/角色改为编辑弹窗下方独立两行，不再占表单网格
-  .filter(field => !isStaffRelationField(field)))
+const visibleFormFields = computed(() => {
+  const fields = (props.config.fields || [])
+    .filter(field => !field.adminOnly || isAdminUser())
+    // 新增时隐藏借用/归还等后续业务字段，编辑时再展示以支持修改。
+    .filter(field => !(field.hideOnCreate && !editingId.value))
+    // 按当前表单值动态显示/隐藏字段，例如其他事项仅固定消费显示周期、仅风险事项显示风险等级和说明。
+    .filter(field => !field.visibleWhen || field.visibleWhen(form))
+    // 员工的所属部门/角色改为编辑弹窗下方独立两行，不再占表单网格
+    .filter(field => !isStaffRelationField(field))
+  if (props.config.key !== 'devices') return fields
+  // 设备台账：归属分厂已代表所属公司，隐藏重复的“所属公司”，并按先选分厂再选归属部门的顺序置顶。
+  const deviceFields = fields.filter(field => field.prop !== 'companyId')
+  const factoryField = deviceFields.filter(field => field.prop === 'factoryId')
+  const deptField = deviceFields.filter(field => field.prop === 'deptId')
+  const restFields = deviceFields.filter(field => !['factoryId', 'deptId'].includes(field.prop))
+  return [...factoryField, ...deptField, ...restFields]
+})
 
 // 员工编辑弹窗下方固定的两行关联配置：角色、部门（按权限决定角色行是否显示）。
 const staffRelationRows = computed(() => {
@@ -682,6 +717,7 @@ const lookupLoading = ref(false)
 const lookupQuery = ref('')
 const dialogVisible = ref(false)
 const permissionVisible = ref(false)
+const roleStaffAuthVisible = ref(false)
 const staffRoleVisible = ref(false)
 const editingId = ref(null)
 const activeRole = ref(null)
@@ -712,6 +748,7 @@ const finSettleTarget = ref(null)
 const form = reactive({})
 const deviceDispatchDialogRef = ref(null)
 const deviceRepairDialogRef = ref(null)
+const matterRelationDialogRef = ref(null)
 const lookups = reactive({})
 const deptLeaderPickerVisible = ref(false)
 const deptLeaderColumns = [
@@ -794,7 +831,7 @@ const entityNames = {
   styles: '款式', processes: '工序', materials: '物料',
   'style-processes': '款式工序', 'style-materials': '款式用料', attachments: '附件',
   orders: '订单', 'order-items': '订单明细', 'purchase-orders': '采购订单', 'purchase-items': '采购明细',
-  'misc-orders': '其他订单', 'misc-order-items': '其他订单明细',
+  'misc-orders': '其他事项', 'misc-order-items': '其他事项明细',
   'prod-plans': '生产计划', 'prod-tasks': '工序任务', 'cutting-tasks': '裁剪任务', 'sewing-tasks': '缝制任务', 'trimming-tasks': '剪线任务', 'ironing-tasks': '整烫任务',
   'packing-tasks': '包装任务', 'qc-tasks': '质检任务'
 }
@@ -1021,8 +1058,10 @@ const rowHandlers = {
   edit: openEdit,
   qr: row => openRowQr(row),
   permission: openRolePermission,
+  staffAuth: openRoleStaffAuth,
   roles: openStaffRoles,
   resetPassword,
+  activate: activateStaff,
   resign: resignStaff,
   confirmFinanceFlow: row => confirmFinanceFlow(row),
   confirmStockFlow: row => confirmStockFlow(row),
@@ -1047,6 +1086,7 @@ const rowHandlers = {
   settleItems: openSettleItems,
   deviceDispatch: row => deviceDispatchDialogRef.value?.open(row),
   deviceRepair: row => deviceRepairDialogRef.value?.open(row),
+  matterRelations: row => matterRelationDialogRef.value?.open(row),
   remove
 }
 
@@ -1370,7 +1410,7 @@ const fieldLabelMap = {
   supplierId: '默认供应商', uploaderId: '上传人', salesmanId: '业务员',
   ownerId: '所属对象', bizId: '业务单据ID', deptPath: '部门路径', orderNo: '订单号',
   orderId: '订单', poId: '采购订单', buyerId: '采购员', prodPlanId: '生产计划',
-  styleCode: '款号快照', msOrderId: '其他订单', applicantId: '申请人', useDeptId: '使用部门',
+  styleCode: '款号快照', msOrderId: '其他事项', applicantId: '申请人', useDeptId: '使用部门',
   plannerId: '计划人', releaseBy: '下达人', issuedBy: '下发人', claimedBy: '领取人',
   qcInspectorId: '质检员'
 }
@@ -1386,7 +1426,10 @@ const lookupKeys = computed(() => {
 })
 
 // 返回表单字段的显示标签，未配置时回退为字段属性名。
-const fieldLabel = field => fieldLabelMap[field.prop] || field.label.replace(/ID$/, '')
+const fieldLabel = field => {
+  if (props.config.key === 'devices' && field.prop === 'deptId') return '归属部门'
+  return fieldLabelMap[field.prop] || field.label.replace(/ID$/, '')
+}
 // 判断字段是否为后台自动生成的业务编码：优先取配置的 autoCodeField；
 // 未配置时，若模块有编码业务类型且表单里只有一个 *Code/*No 字段，也按自动编码处理。
 const isAutoCodeField = field => {
@@ -1406,6 +1449,34 @@ const isFieldDisabled = field => {
   return (disabledFieldsByKey[props.config.key] || []).includes(field.prop)
 }
 const isDeptLeaderField = field => props.config.key === 'depts' && field.prop === 'leaderStaffId'
+const isDeviceFactoryField = field => props.config.key === 'devices' && field.prop === 'factoryId'
+const isDeviceDeptField = field => props.config.key === 'devices' && field.prop === 'deptId'
+// 判断部门是否属于指定分厂（公司根节点）：公司根节点自身不算“分厂下面的部门”。
+function deptBelongsToFactory(dept, factoryId) {
+  const rootId = Number(factoryId || 0)
+  if (!rootId || !dept || Number(dept.deptType) === 2) return false
+  const depts = lookupRecords('depts')
+  const seen = new Set()
+  let current = dept
+  while (current && !seen.has(Number(current.id))) {
+    if (Number(current.id) === rootId) return true
+    seen.add(Number(current.id))
+    const parentId = Number(current.parentId || 0)
+    if (!parentId) break
+    current = depts.find(item => Number(item.id) === parentId)
+  }
+  return Number(dept.companyId || 0) === rootId
+}
+const deviceFactoryOptions = computed(() => formCompanyOptions.map(item => ({ id: Number(item.id), name: item.name })))
+function deviceFactoryDefault(row) {
+  if (!isAllCompaniesLogin) return defaultCompanyId()
+  const allowed = deviceFactoryOptions.value.map(item => Number(item.id))
+  const factoryId = Number(row?.factoryId || 0)
+  if (allowed.includes(factoryId)) return factoryId
+  const companyId = Number(row?.companyId || 0)
+  if (allowed.includes(companyId)) return companyId
+  return defaultCompanyId()
+}
 function selectDeptLeader(staff) {
   form.leaderStaffId = staff?.id ?? null
 }
@@ -1594,6 +1665,10 @@ function lookupItems(field) {
     items = [...items].sort((a, b) => (Number(a.deptLevel) || 0) - (Number(b.deptLevel) || 0)
       || String(a.deptCode || '').localeCompare(String(b.deptCode || '')))
   }
+  if (isDeviceDeptField(field)) {
+    // 设备归属部门只能选择当前归属分厂下面的部门/班组，且必须先选归属分厂。
+    items = items.filter(item => deptBelongsToFactory(item, form.factoryId))
+  }
   const query = lookupQuery.value.trim().toLowerCase()
   if (query) {
     items = items.filter(item => lookupSearchText(key, item).toLowerCase().includes(query))
@@ -1753,10 +1828,22 @@ function splitMultiValue(value) {
 function resetForm(row) {
   Object.keys(form).forEach(key => delete form[key])
   props.config.fields.forEach(field => {
-    const defaultValue = field.type === 'company'
-      ? defaultCompanyId()
-      : (typeof field.default === 'function' ? field.default() : field.default)
-    const raw = row?.[field.prop] ?? defaultValue ?? null
+    let raw
+    if (isDeviceFactoryField(field)) {
+      raw = deviceFactoryDefault(row)
+    } else if (isDeviceDeptField(field)) {
+      // 编辑回填时，历史部门若不属于当前归属分厂则清空，避免保存非法关系。
+      const rowDept = lookupRecords('depts').find(item => Number(item.id) === Number(row?.deptId))
+      const factoryId = row?.deptId ? (Number(row.factoryId || row.companyId || 0) || defaultCompanyId()) : null
+      raw = row?.deptId && (!isAllCompaniesLogin || deptBelongsToFactory(rowDept, factoryId))
+        ? row.deptId
+        : null
+    } else {
+      const defaultValue = field.type === 'company'
+        ? defaultCompanyId()
+        : (typeof field.default === 'function' ? field.default() : field.default)
+      raw = row?.[field.prop] ?? defaultValue ?? null
+    }
     form[field.prop] = field.multiple ? splitMultiValue(raw) : raw
   })
   Object.assign(form, props.config.fixedValues || {})
@@ -1904,10 +1991,33 @@ function openRolePermission(row) {
   activeRole.value = row
   permissionVisible.value = true
 }
+// 打开角色人员批量授权弹窗。
+function openRoleStaffAuth(row) {
+  activeRole.value = row
+  roleStaffAuthVisible.value = true
+}
 // 打开员工多角色关联配置弹窗。
 function openStaffRoles(row) {
   activeStaff.value = row
   staffRoleVisible.value = true
+}
+// 启动未启用账号：二次确认后调用后台接口，状态由未启用变为试用。
+async function activateStaff(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确认启动员工「${row.staffName}」的账号吗？启动后状态变为试用，员工可登录系统；未分配页面权限前无法查看任何业务页面。`,
+      '启动账号',
+      { type: 'warning', confirmButtonText: '确认启动', cancelButtonText: '取消' }
+    )
+    const response = await http.post(`/ct/staffs/${row.id}/activate`)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '启动账号失败')
+    ElMessage.success('账号已启动，员工状态已变为试用')
+    await Promise.all([loadReferences(), load()])
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error(error?.response?.data?.message || error.message || '启动账号失败')
+    }
+  }
 }
 // 办理离职：二次确认后调用后台接口，状态改为离职并冻结部门、角色和权限关系。
 async function resignStaff(row) {
@@ -1945,6 +2055,17 @@ async function fillStaffLoginName() {
 }
 // 处理字段联动变化，并自动刷新关联选项。
 function onFieldChange(field, value) {
+  // 设备所属公司与归属分厂保持一致（归属分厂只能是公司级）；切换分厂后清掉不属于新分厂的部门。
+  if (props.config.key === 'devices' && ['companyId', 'factoryId'].includes(field.prop)) {
+    if (value) {
+      form.companyId = value
+      form.factoryId = value
+      if (form.deptId) {
+        const currentDept = lookupRecords('depts').find(item => Number(item.id) === Number(form.deptId))
+        if (!deptBelongsToFactory(currentDept, value)) form.deptId = null
+      }
+    }
+  }
   if (field.prop === 'subjectType') form.subjectId = null
   if (field.prop === 'ownerType') form.ownerId = null
   // 工资构成切到计件工时清空工资（计件工按报工核算，不填固定工资）
@@ -1952,6 +2073,21 @@ function onFieldChange(field, value) {
   if (props.config.key === 'staffs') {
     if (field.prop === 'status' && Number(value) === 3 && !form.leaveDate) form.leaveDate = localTodayText()
     if (field.prop === 'staffName') fillStaffLoginName()
+  }
+  // 其他事项：年度固定消费自动勾选并默认按年重复；切到其他类型取消固定消费；风险类型切换时清理风险等级。
+  if (props.config.key === 'misc-orders' && field.prop === 'matterType') {
+    const type = Number(value)
+    if (type === 3) {
+      form.fixedExpense = 1
+      if (!Number(form.recurCycle)) form.recurCycle = 1
+    } else {
+      form.fixedExpense = 0
+      form.recurCycle = 0
+    }
+    if (type !== 4) {
+      form.riskLevel = 0
+      form.riskDesc = ''
+    }
   }
 }
 // 角色或员工关联保存后刷新当前列表展示。
@@ -1995,6 +2131,12 @@ async function save() {
   const wasEditing = Boolean(editingId.value)
   // 多选字段提交前把数组拼回逗号分隔字符串，与库内 varchar 存储保持一致。
   const payload = { ...form }
+  // 设备台账的归属分厂即所属公司：指定公司视图取当前公司；全部公司视图取所选公司根节点。
+  if (props.config.key === 'devices') {
+    const companyId = isAllCompaniesLogin ? (form.factoryId || form.companyId) : defaultCompanyId()
+    payload.companyId = companyId
+    payload.factoryId = companyId
+  }
   // 非管理员不提交角色字段，避免携带旧值误触发后端角色授权校验。
   if (!isAdminUser()) delete payload.roleIds
   props.config.fields.forEach(field => {
@@ -2198,6 +2340,18 @@ onMounted(async () => {
   border: 1px solid #e4e7ed;
   border-radius: 8px;
   background: #fafbfc;
+}
+
+/* 自助注册账号处于未启用状态时，提示管理员先改状态再授权角色。 */
+.staff-unenabled-tip {
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border: 1px solid #f3d8a6;
+  border-radius: 8px;
+  background: #fff8eb;
+  color: #9a5b00;
+  font-size: 13px;
+  line-height: 1.6;
 }
 .staff-relation-row {
   display: flex;

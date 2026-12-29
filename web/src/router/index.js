@@ -3,6 +3,8 @@ import HomeView from '../views/HomeView.vue'
 import WorkspaceView from '../views/WorkspaceView.vue'
 import OrderListView from '../views/OrderListView.vue'
 import LoginView from '../views/LoginView.vue'
+import RegisterView from '../views/RegisterView.vue'
+import AccountUnenabledView from '../views/AccountUnenabledView.vue'
 import OrderCreateView from '../views/OrderCreateView.vue'
 import OrderDetailView from '../views/OrderDetailView.vue'
 import PurchaseCreateView from '../views/PurchaseCreateView.vue'
@@ -20,7 +22,7 @@ import OutsourcingView from '../views/OutsourcingView.vue'
 import OcDetailView from '../views/OcDetailView.vue'
 import { crudConfigs } from '../config/crudConfigs'
 import { workspacePathForKey } from '../config/workspaceConfigs'
-import { isAuthenticated, getToken } from '../utils/auth'
+import { isAuthenticated, getStoredUser, getToken } from '../utils/auth'
 import { syncCurrentUserPermissions } from '../utils/authSync'
 import { canAccessRoute, defaultWorkspaceTab } from '../utils/permissions'
 
@@ -31,6 +33,8 @@ const legacyRoutes = crudConfigs.map(config => ({
 
 const routes = [
   { path: '/login', name: 'login', component: LoginView, meta: { public: true, title: '登录' } },
+  { path: '/register', name: 'register', component: RegisterView, meta: { public: true, title: '注册账号' } },
+  { path: '/account-unenabled', name: 'account-unenabled', component: AccountUnenabledView, meta: { bare: true, title: '账号未启用' } },
   { path: '/', name: 'home', component: HomeView, meta: { title: '首页看板' } },
   { path: '/orders', name: 'orders', component: OrderListView, meta: { title: '订单管理' } },
   { path: '/orders/new', name: 'order-create', component: OrderCreateView, meta: { title: '新增订单' } },
@@ -58,7 +62,7 @@ const routes = [
   { path: '/production/packing', name: 'production-packing', component: ModuleView, props: { workspace: 'production', configKey: 'packing-tasks' }, meta: { title: '包装任务' } },
   { path: '/production/qc', name: 'production-qc', component: ModuleView, props: { workspace: 'production', configKey: 'qc-tasks' }, meta: { title: '质检任务' } },
   { path: '/production/tasks', name: 'production-tasks', component: ModuleView, props: { workspace: 'production', configKey: 'prod-tasks' }, meta: { title: '全部工序任务' } },
-  { path: '/misc', name: 'misc', component: WorkspaceView, props: { workspace: 'misc' }, meta: { title: '其他订单管理' } },
+  { path: '/misc', name: 'misc', component: WorkspaceView, props: { workspace: 'misc' }, meta: { title: '其他事项管理' } },
   { path: '/finance', name: 'finance', component: WorkspaceView, props: { workspace: 'finance' }, meta: { title: '财务管理' } },
   { path: '/finance-reimbursements', name: 'finance-reimbursements', component: ReimbursementView, meta: { title: '报账单管理' } },
   { path: '/public-accounts', name: 'public-accounts', component: CompanyAccountsView, meta: { title: '公共账户' } },
@@ -91,7 +95,7 @@ router.beforeEach(async to => {
   if (to.path === '/finance' && to.query.tab === 'finance-accounts') return { path: '/public-accounts' }
   const authenticated = isAuthenticated()
   if (to.meta.public) {
-    if (to.path === '/login' && authenticated) return '/'
+    if ((to.path === '/login' || to.path === '/register') && authenticated) return '/'
     return true
   }
   if (!authenticated) {
@@ -102,6 +106,11 @@ router.beforeEach(async to => {
     await syncCurrentUserPermissions()
     syncedToken = token
   }
+  // 未启用账号允许登录，但不能进入任何业务页面，统一停留在待启用提示页。
+  const user = getStoredUser()
+  const unenabled = Number(user?.status) === 0
+  if (to.path === '/account-unenabled') return unenabled ? true : '/'
+  if (unenabled) return '/account-unenabled'
   const fallbackTab = defaultWorkspaceTab(to.path)
   if (fallbackTab && !to.query.tab) {
     return { path: to.path, query: { ...to.query, tab: fallbackTab } }

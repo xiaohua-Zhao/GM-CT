@@ -22,4 +22,5 @@ public class CtStaffRole extends BaseEntity {
     private Integer grantType = 1; // 授予方式
     private Integer status = 1; // 关系状态
     private String remark; // 备注
+    private Integer isDel = 0; // 逻辑删除：0 正常，1 已删
 }

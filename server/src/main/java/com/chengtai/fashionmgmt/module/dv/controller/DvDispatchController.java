@@ -28,6 +28,11 @@ public class DvDispatchController {
         return Result.success(service.pageRecords(current, Math.min(size, 200), keyword, deliveryStatus, repairStatus, companyId));
     }
 
+    @GetMapping("/target-options")
+    public Result<Map<String, Object>> targetOptions() {
+        return Result.success(service.listTargetOptions());
+    }
+
     @GetMapping("/{id}")
     public Result<DvDispatch> detail(@PathVariable Long id) {
         return Result.success(service.findDetail(id));

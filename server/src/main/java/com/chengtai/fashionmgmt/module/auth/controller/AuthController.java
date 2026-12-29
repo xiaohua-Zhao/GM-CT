@@ -6,6 +6,8 @@ import com.chengtai.fashionmgmt.module.auth.dto.LoginRequest;
 import com.chengtai.fashionmgmt.module.auth.dto.LoginResponse;
 import com.chengtai.fashionmgmt.module.auth.dto.LoginUserInfo;
 import com.chengtai.fashionmgmt.module.auth.dto.PasswordChangeRequest;
+import com.chengtai.fashionmgmt.module.auth.dto.RegisterRequest;
+import com.chengtai.fashionmgmt.module.auth.dto.RegisterResponse;
 import com.chengtai.fashionmgmt.module.auth.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -31,6 +34,24 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AuthController {
     private final AuthService authService;
+
+    /**
+     * 注册登录名预览：根据姓名返回拼音，作为登录名默认值。
+     */
+    @Operation(summary = "注册登录名拼音预览", description = "根据姓名生成注册登录名默认值")
+    @GetMapping("/register/pinyin")
+    public Result<String> registerPinyin(@RequestParam(required = false) String name) {
+        return Result.success(authService.previewRegisterLoginName(name));
+    }
+
+    /**
+     * 员工自助注册：创建未启用状态账号，需管理员在人员管理中绑定部门和角色后启用。
+     */
+    @Operation(summary = "员工注册", description = "自助注册员工账号，初始为未启用状态，不分配部门和角色")
+    @PostMapping("/register")
+    public Result<RegisterResponse> register(@Valid @RequestBody RegisterRequest request) {
+        return Result.success("注册成功，请联系管理员在人员管理中分配部门和角色并启用账号", authService.register(request));
+    }
 
     /**
      * 登录接口：接收账号密码并返回 JWT 和登录用户信息。

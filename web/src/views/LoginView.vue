@@ -25,6 +25,15 @@
           <p>用一套系统，管好订单、生产、库存与财务</p>
         </div>
 
+        <el-alert
+          v-if="registeredNotice"
+          class="login-register-alert"
+          type="success"
+          show-icon
+          :closable="false"
+          title="账号注册成功，请联系管理员在人员管理中绑定部门和角色并启用账号"
+        />
+
         <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @keyup.enter="submit">
           <el-form-item label="登录账号" prop="loginName">
             <el-input v-model="form.loginName" size="large" clearable autocomplete="username" placeholder="登录名 / 手机号 / 姓名 / 身份证号">
@@ -47,6 +56,11 @@
             登 录
           </el-button>
         </el-form>
+
+        <div class="login-register-row">
+          <span>还没有账号？</span>
+          <el-button link type="primary" @click="router.push('/register')">注册账号</el-button>
+        </div>
 
         <div class="login-footer">
           <span>成泰服饰管理系统</span>
@@ -73,7 +87,9 @@ const router = useRouter()
 const formRef = ref(null)
 const loading = ref(false)
 const remember = ref(true)
-const form = reactive({ loginName: '', password: '' })
+const registeredNotice = ref(route.query.registered === '1')
+const initialLoginName = typeof route.query.loginName === 'string' ? route.query.loginName : ''
+const form = reactive({ loginName: initialLoginName, password: '' })
 const rules = {
   loginName: [{ required: true, message: '请输入登录账号', trigger: 'blur' }],
   password: [{ required: true, message: '请输入登录密码', trigger: 'blur' }]
@@ -91,6 +107,11 @@ async function submit() {
     if (!payload?.accessToken) throw new Error(response.data?.message || '登录失败')
     saveAuth(payload, remember.value)
     await loadOptions(true)
+    if (Number(payload.user?.status) === 0) {
+      ElMessage.warning('登录成功，但账号尚未启用，暂时无法查看任何页面')
+      await router.replace('/account-unenabled')
+      return
+    }
     ElMessage.success('登录成功')
     const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
       ? route.query.redirect
@@ -103,3 +124,16 @@ async function submit() {
   }
 }
 </script>
+
+<style scoped>
+.login-register-alert { margin-bottom: 16px; }
+.login-register-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  margin: 14px 0 4px;
+  color: #8a97a8;
+  font-size: 12.5px;
+}
+</style>

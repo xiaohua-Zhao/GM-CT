@@ -6,6 +6,9 @@ export function getDispatchPage(params) {
 export function createDispatch(data) {
   return http.post('/dv/dispatches', data)
 }
+export function getDispatchTargetOptions() {
+  return http.get('/dv/dispatches/target-options')
+}
 export function dispatchAction(id, action, data) {
   return http.post(`/dv/dispatches/${id}/${action}`, data || {})
 }

@@ -164,10 +164,10 @@ public class AuthorizationService {
         return result;
     }
 
-    /** 查询员工当前有效的页面动作权限集合，例如 /orders:view。 */
+    /** 查询员工当前有效的页面动作权限集合，例如 /orders:view。未启用、离职、停用账号一律没有任何页面权限。 */
     public Set<String> permissions(Long staffId) {
         CtStaff staff = staffMapper.selectById(staffId);
-        if (staff == null) return Collections.emptySet();
+        if (staff == null || !BizEnums.StaffStatus.isEmployed(staff.getStatus())) return Collections.emptySet();
         List<CtRole> roles = effectiveRoles(staffId);
         if (roles.stream().anyMatch(role -> Constants.RoleCode.ADMIN.equals(role.getRoleCode()))) {
             return Set.of(WILDCARD + ":" + WILDCARD);

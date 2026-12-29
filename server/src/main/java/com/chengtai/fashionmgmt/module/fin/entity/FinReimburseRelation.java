@@ -7,7 +7,7 @@ import com.chengtai.fashionmgmt.common.LogicEntity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
-/** 报账单与订单/采购单/其他订单的多对多关系。 */
+/** 报账单与订单/采购单/其他事项的多对多关系。 */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("ct_gm.t_fin_reimburse_relation")

@@ -357,7 +357,7 @@ const statusOptions = computed(() => enumOptions('REIMBURSE_STATUS'))
 const typeOptions = computed(() => dictOptions('REIMBURSE_TYPE'))
 const payMethodOptions = computed(() => dictOptions('PAY_METHOD'))
 const relationTypeOptions = [
-  { value: 1, label: '订单' }, { value: 2, label: '采购单' }, { value: 3, label: '其他订单' }
+  { value: 1, label: '订单' }, { value: 2, label: '采购单' }, { value: 3, label: '其他事项' }
 ]
 const formVisible = ref(false)
 const editingId = ref(null)
