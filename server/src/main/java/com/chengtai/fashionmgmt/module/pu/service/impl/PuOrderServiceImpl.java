@@ -1,5 +1,8 @@
 package com.chengtai.fashionmgmt.module.pu.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessLogJson;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
@@ -29,6 +32,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /** 采购订单业务服务，保存和修改均使用自定义 SQL。 */
@@ -46,6 +50,51 @@ public class PuOrderServiceImpl extends AbstractBaseService<PuOrderMapper, PuOrd
     private final CodeGeneratorService codeGeneratorService;
     private final CompanyService companyService;
     private final BusinessLogJson logJson;
+
+    /** 采购订单列表分页：支持采购单号、供应商、状态、关联订单、采购类型和采购日期区间筛选。 */
+    @Override
+    public IPage<PuOrder> pageOrders(long current, long size, String keyword, String keywordColumn, Map<String, Object> filters) {
+        QueryWrapper<PuOrder> query = new QueryWrapper<>();
+        if (StringUtils.hasText(keyword)) query.like(keywordColumn, keyword.trim());
+        Long supplierId = filterLong(filters, "supplierId");
+        if (supplierId != null) query.eq("supplier_id", supplierId);
+        Integer status = filterInt(filters, "status");
+        if (status != null) query.eq("status", status);
+        Long orderId = filterLong(filters, "orderId");
+        if (orderId != null) query.eq("order_id", orderId);
+        Integer poType = filterInt(filters, "poType");
+        if (poType != null) query.eq("po_type", poType);
+        String poDateStart = filterText(filters, "poDateStart");
+        if (poDateStart != null) query.ge("po_date", poDateStart);
+        String poDateEnd = filterText(filters, "poDateEnd");
+        if (poDateEnd != null) query.le("po_date", poDateEnd);
+        if (dataScopeService != null) dataScopeService.apply(query, getEntityClass());
+        query.orderByDesc("created_at");
+        IPage<PuOrder> result = page(new Page<>(current, size), query);
+        if (companyService != null) companyService.fillCompanyNames(result.getRecords());
+        return result;
+    }
+
+    private String filterText(Map<String, Object> filters, String key) {
+        if (filters == null || filters.get(key) == null) return null;
+        String value = String.valueOf(filters.get(key)).trim();
+        return value.isEmpty() ? null : value;
+    }
+
+    private Long filterLong(Map<String, Object> filters, String key) {
+        String text = filterText(filters, key);
+        if (text == null) return null;
+        try {
+            return Long.valueOf(text);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private Integer filterInt(Map<String, Object> filters, String key) {
+        Long value = filterLong(filters, key);
+        return value == null ? null : value.intValue();
+    }
 
     /** 查询采购单可关联订单：评审可做且尚未进入生产中。 */
     @Override

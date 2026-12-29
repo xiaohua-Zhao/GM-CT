@@ -36,7 +36,9 @@ public class CodeTargetRegistry {
             Map.entry("WAREHOUSE", new Target("ct_gm.t_st_warehouse", "wh_code")),
             Map.entry("STOCK_FLOW", new Target("ct_gm.t_st_flow", "flow_no")),
             Map.entry("DEVICE", new Target("ct_gm.t_dv_device", "device_no")),
-            Map.entry("DEVICE_LOG", new Target("ct_gm.t_dv_device_log", "log_no"))
+            Map.entry("DEVICE_LOG", new Target("ct_gm.t_dv_device_log", "log_no")),
+            Map.entry("DEVICE_DISPATCH", new Target("ct_gm.t_dv_dispatch", "dispatch_no")),
+            Map.entry("DEVICE_REPAIR", new Target("ct_gm.t_dv_repair", "repair_no"))
     );
 
     private final JdbcTemplate jdbcTemplate;

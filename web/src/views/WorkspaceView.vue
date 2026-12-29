@@ -34,7 +34,7 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Box, Collection, Connection, CreditCard, Document, Files, Goods, Grid, Key,
-  List, OfficeBuilding, Postcard, SetUp, Tickets, User, UserFilled
+  List, OfficeBuilding, Postcard, SetUp, Tickets, Tools, User, UserFilled
 } from '@element-plus/icons-vue'
 import CrudPanel from '../components/CrudPanel.vue'
 import CodeRulePanel from '../components/CodeRulePanel.vue'
@@ -45,6 +45,8 @@ import ReimbursementView from './ReimbursementView.vue'
 import FinanceWageView from './FinanceWageView.vue'
 import SysConfigView from './SysConfigView.vue'
 import ApprovalFlowView from './ApprovalFlowView.vue'
+import DeviceDispatchRecordsView from './DeviceDispatchRecordsView.vue'
+import DeviceRepairRecordsView from './DeviceRepairRecordsView.vue'
 import { getWorkspaceConfig, workspaceDefinitions } from '../config/workspaceConfigs'
 import { allowedWorkspaceTabs } from '../utils/permissions'
 
@@ -60,7 +62,9 @@ const customViews = {
   'finance-reimbursements': ReimbursementView,
   'finance-wage-bills': FinanceWageView,
   'sys-config': SysConfigView,
-  'approval-flows': ApprovalFlowView
+  'approval-flows': ApprovalFlowView,
+  'device-dispatches': DeviceDispatchRecordsView,
+  'device-repairs': DeviceRepairRecordsView
 }
 
 const route = useRoute()
@@ -77,7 +81,7 @@ const activeConfig = computed(() => getWorkspaceConfig(props.workspace, activeKe
 const customView = computed(() => customViews[activeKey.value] || null)
 const iconMap = {
   Box, Collection, Connection, CreditCard, Document, Files, Goods, Grid, Key,
-  List, OfficeBuilding, Postcard, SetUp, Tickets, User, UserFilled
+  List, OfficeBuilding, Postcard, SetUp, Tickets, Tools, User, UserFilled
 }
 
 // 切换工作区内当前显示的业务模块页签。

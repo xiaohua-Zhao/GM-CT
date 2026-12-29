@@ -2,9 +2,12 @@ package com.chengtai.fashionmgmt.module.ct.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.ForbiddenException;
+import com.chengtai.fashionmgmt.common.enums.BizEnums;
 import com.chengtai.fashionmgmt.module.auth.context.CompanyContext;
 import com.chengtai.fashionmgmt.module.auth.context.LoginUserContext;
 import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
@@ -66,9 +69,10 @@ public class CtStaffServiceImpl extends AbstractBaseService<CtStaffMapper, CtSta
 
     @Override
     public List<CtStaff> listLookupOptions() {
-        // 下拉候选包含试用和在职员工（状态 1/2），离职、停用员工不参与业务选择。
+        // 业务下拉可选员工统一为试用(1) + 在职(2)，离职、停用员工不参与业务选择。
         QueryWrapper<CtStaff> query = new QueryWrapper<>();
-        query.in("status", 1, 2).eq("is_del", 0).orderByAsc("staff_code", "staff_id");
+        query.in("status", BizEnums.StaffStatus.PROBATION.getCode(), BizEnums.StaffStatus.ACTIVE.getCode())
+                .eq("is_del", 0).orderByAsc("staff_code", "staff_id");
         List<CtStaff> staffs = list(query);
         Long filterCompanyId = CompanyContext.available() ? CompanyContext.filterCompanyId() : null;
         if (filterCompanyId == null) return staffs;
@@ -78,6 +82,38 @@ public class CtStaffServiceImpl extends AbstractBaseService<CtStaffMapper, CtSta
         return staffs.stream()
                 .filter(staff -> filterCompanyId.equals(deptCompanyMap.get(staff.getDeptId())))
                 .toList();
+    }
+
+    @Override
+    public IPage<CtStaff> pageStaffs(long current, long size, String keyword, String keywordColumn, Integer status) {
+        QueryWrapper<CtStaff> query = new QueryWrapper<>();
+        if (StringUtils.hasText(keyword)) query.like(keywordColumn, keyword.trim());
+        if (status != null) query.eq("status", status);
+        if (dataScopeService != null) dataScopeService.apply(query, CtStaff.class);
+        query.orderByDesc("created_at");
+        IPage<CtStaff> result = page(new Page<>(current, size), query);
+        if (companyService != null) companyService.fillCompanyNames(result.getRecords());
+        return result;
+    }
+
+    @Override
+    public List<CtStaff> listLookupOptionsByRole(String roleCode) {
+        if (!StringUtils.hasText(roleCode)) return List.of();
+        CtRole role = roleMapper.selectOne(new QueryWrapper<CtRole>()
+                .eq("role_code", roleCode.trim())
+                .eq("status", 1)
+                .eq("is_del", 0)
+                .last("limit 1"));
+        if (role == null) return List.of();
+        List<CtStaffRole> relations = staffRoleMapper.selectList(new QueryWrapper<CtStaffRole>()
+                .eq("role_id", role.getId())
+                .eq("status", 1)
+                .eq("is_del", 0));
+        if (relations.isEmpty()) return List.of();
+        Set<Long> staffIds = relations.stream().map(CtStaffRole::getStaffId)
+                .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        if (staffIds.isEmpty()) return List.of();
+        return listLookupOptions().stream().filter(staff -> staffIds.contains(staff.getId())).toList();
     }
 
     /**
@@ -170,12 +206,12 @@ public class CtStaffServiceImpl extends AbstractBaseService<CtStaffMapper, CtSta
         if (dataScopeService != null && !dataScopeService.canAccess(staff)) {
             throw new ForbiddenException("无权操作该员工");
         }
-        if (Integer.valueOf(3).equals(staff.getStatus())) {
+        if (BizEnums.StaffStatus.RESIGNED.matches(staff.getStatus())) {
             throw new BusinessValidationException("该员工已是离职状态，无需重复操作");
         }
         CtStaff update = new CtStaff();
         update.setId(id);
-        update.setStatus(3);
+        update.setStatus(BizEnums.StaffStatus.RESIGNED.getCode());
         update.setLeaveDate(LocalDate.now().toString());
         super.update(update);
         disableRelations(id);
@@ -392,7 +428,7 @@ public class CtStaffServiceImpl extends AbstractBaseService<CtStaffMapper, CtSta
 
     /** 员工状态 3 离职、4 停用视为不再生效。 */
     private boolean isInactiveStatus(Integer status) {
-        return status != null && (status == 3 || status == 4);
+        return BizEnums.StaffStatus.RESIGNED.matches(status) || BizEnums.StaffStatus.DISABLED.matches(status);
     }
 
     /**

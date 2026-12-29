@@ -3,6 +3,7 @@ package com.chengtai.fashionmgmt.module.ct.controller;
 import com.chengtai.fashionmgmt.common.CodeAwareCrudController;
 import com.chengtai.fashionmgmt.common.BaseService;
 import com.chengtai.fashionmgmt.common.Result;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.chengtai.fashionmgmt.module.ct.dto.CtStaffOption;
 import com.chengtai.fashionmgmt.module.ct.entity.CtStaff;
 import com.chengtai.fashionmgmt.module.ct.service.CtStaffService;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /** 人员管理接口，调用链：Controller -> Service -> Mapper -> t_ct_staff。 */
 @Tag(name = "人员管理")
@@ -57,10 +59,33 @@ public class CtStaffController extends CodeAwareCrudController<CtStaff> {
     @Override
     protected String keywordField() { return "staff_name"; }
 
+    /** 人员列表分页：额外支持员工状态下拉筛选，状态值直接取 STAFF_STATUS 枚举值。 */
+    @Override
+    protected IPage<CtStaff> pageData(long current, long size, String keyword, Integer stage, Map<String, Object> filters) {
+        Integer status = parseStatus(filters);
+        return service.pageStaffs(current, size, keyword, keywordField(), status);
+    }
+
+    private Integer parseStatus(Map<String, Object> filters) {
+        if (filters == null) return null;
+        Object value = filters.get("status");
+        if (value == null) return null;
+        String text = String.valueOf(value).trim();
+        if (!org.springframework.util.StringUtils.hasText(text)) return null;
+        try {
+            return Integer.valueOf(text);
+        } catch (NumberFormatException error) {
+            return null;
+        }
+    }
+
     /** 业务表单员工下拉选项：登录后可用，仅返回姓名/工号/部门等展示字段，按当前公司上下文过滤。 */
     @GetMapping("/options")
-    public Result<List<CtStaffOption>> options() {
-        List<CtStaffOption> result = service.listLookupOptions().stream()
+    public Result<List<CtStaffOption>> options(@RequestParam(required = false) String roleCode) {
+        List<CtStaff> staffs = org.springframework.util.StringUtils.hasText(roleCode)
+                ? service.listLookupOptionsByRole(roleCode)
+                : service.listLookupOptions();
+        List<CtStaffOption> result = staffs.stream()
                 .map(staff -> new CtStaffOption(staff.getId(), staff.getStaffCode(), staff.getStaffName(),
                         staff.getDeptId(), staff.getPost(), staff.getStatus()))
                 .toList();

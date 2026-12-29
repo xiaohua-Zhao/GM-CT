@@ -8,6 +8,10 @@ import java.util.List;
 
 /** 采购订单服务接口。 */
 public interface PuOrderService extends BaseService<PuOrder> {
+    /** 采购订单列表分页：支持采购单号、供应商、状态、关联订单、采购类型和采购日期区间筛选。 */
+    com.baomidou.mybatisplus.core.metadata.IPage<PuOrder> pageOrders(long current, long size, String keyword,
+                                                                   String keywordColumn, java.util.Map<String, Object> filters);
+
     /** 查询采购单可关联订单：评审可做且尚未进入生产中。 */
     List<OdOrder> listEligibleOrders(String customerKeyword, String orderNoKeyword, String orderNameKeyword);
 

@@ -152,7 +152,9 @@ public class OcOutService {
         order.setDeptId(deptId);
         order.setOutNo(codeGeneratorService.generate("OC_OUT").getPreviewCode());
         order.setOrderId(request.getOrderId());
-        order.setOrderNo(request.getOrderNo());
+        order.setOrderNo(StringUtils.hasText(request.getOrderNo())
+                ? request.getOrderNo()
+                : (sourceOrder == null ? null : sourceOrder.getOrderNo()));
         order.setSupplierId(request.getSupplierId());
         order.setOutType(request.getOutType() == null ? 1 : request.getOutType());
         order.setProcessStage(request.getProcessStage());
@@ -345,6 +347,9 @@ public class OcOutService {
         if (order.getSupplierId() != null) {
             SysSupplier supplier = supplierMapper.selectById(order.getSupplierId());
             order.setSupplierName(supplier == null ? null : supplier.getSupName());
+            order.setSupplierContact(supplier == null ? null : supplier.getContact());
+            order.setSupplierPhone(supplier == null ? null : supplier.getPhone());
+            order.setSupplierAddress(supplier == null ? null : supplier.getAddress());
         }
         List<OcOutItem> items = itemMapper.selectList(new QueryWrapper<OcOutItem>()
                 .eq("out_order_id", order.getId()).orderByAsc("out_item_id"));

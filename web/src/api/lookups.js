@@ -97,13 +97,14 @@ export const idLookupMap = {
   sourceFlowId: 'financeFlows'
 }
 
-// 加载指定业务字典的关联下拉选项，最多获取 1000 条。
-export async function loadLookupData(key) {
+// 加载指定业务字典的关联下拉选项，最多获取 1000 条；params 可传接口筛选条件（如 roleCode）。
+export async function loadLookupData(key, params = {}) {
   const definition = lookupDefinitions[key]
   if (!definition) return []
+  const query = { current: 1, size: 1000, ...params }
   const response = definition.direct
-    ? await http.get(definition.api, { params: { current: 1, size: 1000 } })
-    : await getPage(definition.api, { current: 1, size: 1000 })
+    ? await http.get(definition.api, { params: query })
+    : await getPage(definition.api, query)
   const payload = response.data
   if (payload?.code !== 0) throw new Error(payload?.message || '加载关联数据失败')
   return definition.direct ? (payload?.data || []) : (payload?.data?.records || [])

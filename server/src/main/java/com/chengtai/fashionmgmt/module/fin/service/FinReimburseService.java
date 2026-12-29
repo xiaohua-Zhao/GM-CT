@@ -882,7 +882,7 @@ public class FinReimburseService extends AbstractBaseService<FinReimburseMapper,
             throw new BusinessValidationException("只有审批中的报账单可以改派");
         }
         CtStaff staff = staffMapper.selectById(request.getStaffId());
-        if (staff == null || (!Objects.equals(staff.getStatus(), 1) && !Objects.equals(staff.getStatus(), 2))) {
+        if (staff == null || !BizEnums.StaffStatus.isEmployed(staff.getStatus())) {
             throw new BusinessValidationException("改派人员不存在或已停用");
         }
         FinReimburseApproval current = approvalRuntime.pending(approvalStore, id, existing.getCurrentSeq());

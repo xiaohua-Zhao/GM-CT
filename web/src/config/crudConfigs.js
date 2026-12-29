@@ -1,3 +1,5 @@
+import { isEmployedStaffStatus } from '../constants/business'
+
 const commonColumns = [
   { prop: 'status', label: '状态', width: 90, type: 'status' },
   { prop: 'updatedAt', label: '更新时间', width: 170 }
@@ -58,9 +60,12 @@ export const crudConfigs = [
   },
   {    key: 'staffs', path: '/ct/staffs', title: '人员管理', group: '组织权限',
     api: '/ct/staffs', keywordField: 'staffName', description: '操作 t_ct_staff，维护工号、岗位和部门',
+    filters: [
+      { prop: 'status', label: '员工状态', type: 'select', options: 'ENUM:STAFF_STATUS', placeholder: '全部状态' }
+    ],
     rowActions: [
       { key: 'roles', text: '角色', btn: 'warning', adminOnly: true },
-      { key: 'resign', text: '离职', btn: 'danger', visible: row => [1, 2].includes(Number(row.status)) }
+      { key: 'resign', text: '离职', btn: 'danger', visible: row => isEmployedStaffStatus(row.status) }
     ], operationWidth: 250,
     columns: [
       { prop: 'staffCode', label: '工号', width: 110 }, { prop: 'staffName', label: '姓名', width: 110 },

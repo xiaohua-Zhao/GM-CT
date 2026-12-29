@@ -40,6 +40,14 @@ export const FIN_FLOW_STATUS = Object.freeze({ WAIT_AUDIT: 1, AUDITED: 2, VOID: 
 export const FIN_FLOW_SETTLE_STATUS = Object.freeze({ UNSETTLED: 0, PART: 1, SETTLED: 2, OVERDUE: 3 })
 export const REIMBURSE_ATTACH_CATEGORIES = Object.freeze(['报账附件', '发票', '账单/对账单', '付款凭证', '其他'])
 
+// 员工状态必须与后端 BizEnums.StaffStatus 同步：1 试用、2 在职、3 离职、4 停用。
+// “可参与业务选择/操作”的员工同时包含试用(1)和在职(2)，禁止再只用 status === 1 判断。
+export const STAFF_STATUS = Object.freeze({ PROBATION: 1, ACTIVE: 2, RESIGNED: 3, DISABLED: 4 })
+export const EMPLOYED_STAFF_STATUSES = Object.freeze([STAFF_STATUS.PROBATION, STAFF_STATUS.ACTIVE])
+export function isEmployedStaffStatus(status) {
+  return EMPLOYED_STAFF_STATUSES.includes(Number(status))
+}
+
 // 角色授权范围（4 项互斥单选）：前端统一读写 authScope，后端 CtRoleService 换算为 data_scope + cross_company。
 // 数值必须与后端 CtRole.AUTH_SCOPE_* 常量保持一致。
 export const AUTH_SCOPE = Object.freeze({ ALL_COMPANY: 1, COMPANY_ALL: 2, DEPT_SUB: 3, SELF: 4 })

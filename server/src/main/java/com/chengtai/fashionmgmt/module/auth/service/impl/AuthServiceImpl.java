@@ -216,7 +216,7 @@ public class AuthServiceImpl implements AuthService {
      * 判断员工状态是否为启用状态。
      */
     private boolean isActive(Integer status) {
-        return Objects.equals(status, 1) || Objects.equals(status, 2);
+        return com.chengtai.fashionmgmt.common.enums.BizEnums.StaffStatus.isEmployed(status);
     }
 
     /**

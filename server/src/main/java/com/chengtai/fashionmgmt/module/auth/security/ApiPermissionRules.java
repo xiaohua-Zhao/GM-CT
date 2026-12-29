@@ -165,6 +165,8 @@ public final class ApiPermissionRules {
         // 设备
         add(rules, "/api/dv/devices/**", "/equipment?tab=devices");
         add(rules, "/api/dv/device-logs/**", "/equipment?tab=device-logs");
+        add(rules, "/api/dv/dispatches/**", "/equipment?tab=device-dispatches");
+        add(rules, "/api/dv/repairs/**", "/equipment?tab=device-repairs");
     }
 
     private static void add(List<ApiRule> rules, String pattern, String resource) {

@@ -964,7 +964,9 @@ public final class BizEnums {
         IDLE(2, "闲置"),
         REPAIRING(3, "维修"),
         LENT(4, "借出"),
-        SCRAPPED(5, "报废");
+        SCRAPPED(5, "报废"),
+        DISPATCHING(6, "调度中"),
+        REPAIR_REPORTED(7, "报修");
 
         private final int value;
         private final String text;
@@ -1036,6 +1038,11 @@ public final class BizEnums {
         ACTIVE(2, "在职"),
         RESIGNED(3, "离职"),
         DISABLED(4, "停用");
+
+        /** 是否属于可参与业务选择/操作的在册员工（试用 + 在职）。 */
+        public static boolean isEmployed(Integer status) {
+            return PROBATION.matches(status) || ACTIVE.matches(status);
+        }
 
         private final int value;
         private final String text;

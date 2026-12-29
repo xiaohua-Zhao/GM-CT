@@ -138,16 +138,17 @@
     <el-table ref="tableRef" v-loading="loading" :data="rows" row-key="id" border :empty-text="config.emptyText || '暂无数据，点击右上角新增'" :row-class-name="rowClassName" @selection-change="onRowSelectionChange">
       <el-table-column v-if="config.selectable" type="selection" width="46" :selectable="rowSelectable" />
       <el-table-column
-        v-for="column in config.columns"
+        v-for="column in visibleColumns"
         :key="column.prop"
         :prop="column.prop"
         :label="column.label"
-        :width="column.width"
-        :min-width="column.minWidth"
+        :width="column.fixedWidth ? column.width : undefined"
+        :min-width="column.minWidth || column.width || 100"
         show-overflow-tooltip
       >
         <template #default="{ row }">
-          <el-tag v-if="column.type === 'status'" :type="row[column.prop] === 1 ? 'success' : 'info'" effect="light">
+          <span v-if="column.when && !column.when(row)">—</span>
+          <el-tag v-else-if="column.type === 'status'" :type="row[column.prop] === 1 ? 'success' : 'info'" effect="light">
             {{ row[column.prop] === 1 ? '启用' : '停用' }}
           </el-tag>
           <el-tag v-else-if="column.type === 'yesNo'" :type="row[column.prop] === 1 ? 'success' : 'info'" effect="light">
@@ -194,13 +195,16 @@
 
       <el-table-column v-if="!config.hideOperation" label="操作" fixed="right" :width="operationWidth" align="center">
         <template #default="{ row }">
-          <el-button
-            v-for="action in rowActions(row)"
-            :key="action.key"
-            link
-            :type="action.btn"
-            @click="rowHandlers[action.key] && rowHandlers[action.key](row)"
-          >{{ action.text }}</el-button>
+          <div class="operation-group">
+            <button
+              v-for="action in rowActions(row)"
+              :key="action.key"
+              type="button"
+              class="operation-chip"
+              :class="'is-' + (action.btn || 'primary')"
+              @click.stop="rowHandlers[action.key] && rowHandlers[action.key](row)"
+            >{{ action.text }}</button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
@@ -568,6 +572,8 @@
     :rows="qrRows"
     :payload="qrPayload"
   />
+  <DeviceDispatchDialog v-if="config.key === 'devices'" ref="deviceDispatchDialogRef" @saved="load" />
+  <DeviceRepairDialog v-if="config.key === 'devices'" ref="deviceRepairDialogRef" @saved="load" />
 </template>
 
 <script setup>
@@ -602,6 +608,8 @@ import FinSettleItemsDialog from './FinSettleItemsDialog.vue'
 import StaffRoleDialog from './StaffRoleDialog.vue'
 import MultiCheckDialog from './MultiCheckDialog.vue'
 import BankAccountEditor from './BankAccountEditor.vue'
+import DeviceDispatchDialog from './DeviceDispatchDialog.vue'
+import DeviceRepairDialog from './DeviceRepairDialog.vue'
 import LookupPickerDialog from './LookupPickerDialog.vue'
 import RowQrDialog from './RowQrDialog.vue'
 import { getPermissions, getStoredUser, hasPermission } from '../utils/auth'
@@ -702,6 +710,8 @@ const finLedgerCreateType = ref(1)
 const finSettleItemsVisible = ref(false)
 const finSettleTarget = ref(null)
 const form = reactive({})
+const deviceDispatchDialogRef = ref(null)
+const deviceRepairDialogRef = ref(null)
 const lookups = reactive({})
 const deptLeaderPickerVisible = ref(false)
 const deptLeaderColumns = [
@@ -790,8 +800,27 @@ const entityNames = {
 }
 const entityName = computed(() => entityNames[props.config.key] || props.config.title.replace('管理', ''))
 const createButtonLabel = computed(() => props.config.createLabel || '新增' + entityName.value)
-const operationWidth = computed(() => props.config.operationWidth
-  ?? (props.config.detailPath ? 165 : (isStageTaskPanel.value ? 400 : 135)))
+const visibleColumns = computed(() => {
+  const columns = props.config.columns || []
+  const records = rows.value || []
+  return columns.filter(column => {
+    if (!column.when) return true
+    return records.some(row => {
+      try { return !!column.when(row) } catch { return false }
+    })
+  })
+})
+const operationWidth = computed(() => {
+  if (props.config.operationWidth) return props.config.operationWidth
+  if (props.config.detailPath) return 165
+  if (isStageTaskPanel.value) return 400
+  const actionCount = (props.config.detailPath ? 1 : 0)
+    + (props.config.hideEdit ? 0 : 1)
+    + (props.config.hideDelete ? 0 : 1)
+    + ((props.config.rowActions || []).length)
+    + (Array.isArray(props.config.qrFields) && props.config.qrFields.length ? 1 : 0)
+  return Math.max(135, actionCount * 44 + 28)
+})
 
 // ===== 报工流水确认 / 工资单按订单生成 =====
 const isWageReportPanel = computed(() => props.config.key === 'wage-reports')
@@ -1016,6 +1045,8 @@ const rowHandlers = {
   settleConfirm: row => confirmSettle(row),
   settleVoid: row => voidSettle(row),
   settleItems: openSettleItems,
+  deviceDispatch: row => deviceDispatchDialogRef.value?.open(row),
+  deviceRepair: row => deviceRepairDialogRef.value?.open(row),
   remove
 }
 
@@ -2345,4 +2376,13 @@ onMounted(async () => {
 .ledger-summary-overdue strong {
   color: var(--el-color-danger);
 }
+.operation-group{display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;max-width:100%}
+.operation-chip{height:25px;line-height:23px;padding:0 8px;border-radius:6px;border:1px solid transparent;font-size:12px;font-weight:500;cursor:pointer;background:#f5f7fa;color:#5b6b80;transition:all .16s ease;white-space:nowrap}
+.operation-chip:hover{transform:translateY(-1px);filter:brightness(.98)}
+.operation-chip:active{transform:translateY(0)}
+.operation-chip.is-primary{color:#2563c9;background:#eef5ff;border-color:#d9e8ff}
+.operation-chip.is-warning{color:#b36b00;background:#fff7e8;border-color:#ffe2b8}
+.operation-chip.is-danger{color:#d14343;background:#fff1f1;border-color:#ffd6d6}
+.operation-chip.is-success{color:#1f8f5f;background:#ecfaf3;border-color:#c8f0de}
+.operation-chip.is-info{color:#4b6b88;background:#eef5f9;border-color:#d7e7f1}
 </style>

@@ -57,7 +57,7 @@ public class AuthorizationService {
     /** 读取员工直接角色和沿部门树继承的角色，按角色ID去重。 */
     public List<CtRole> effectiveRoles(Long staffId) {
         CtStaff staff = staffMapper.selectById(staffId);
-        if (staff == null || (!Objects.equals(staff.getStatus(), 1) && !Objects.equals(staff.getStatus(), 2))) {
+        if (staff == null || !BizEnums.StaffStatus.isEmployed(staff.getStatus())) {
             return Collections.emptyList();
         }
         Set<Long> roleIds = new LinkedHashSet<>();
@@ -103,7 +103,7 @@ public class AuthorizationService {
     public Map<Long, List<CtRole>> effectiveRolesBatch(List<Long> staffIds) {
         if (staffIds == null || staffIds.isEmpty()) return Collections.emptyMap();
         List<CtStaff> staffs = staffMapper.selectBatchIds(staffIds).stream()
-                .filter(staff -> Objects.equals(staff.getStatus(), 1) || Objects.equals(staff.getStatus(), 2))
+                .filter(staff -> BizEnums.StaffStatus.isEmployed(staff.getStatus()))
                 .toList();
         if (staffs.isEmpty()) return Collections.emptyMap();
         List<Long> ids = staffs.stream().map(CtStaff::getId).toList();

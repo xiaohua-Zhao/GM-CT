@@ -39,4 +39,14 @@ public class DvDevice extends LogicEntity implements com.chengtai.fashionmgmt.co
     private String expectReturnDate; // 预计归还
     private String returnDate; // 实际归还
     private String remark; // 备注
+
+    /** 设备台账列表展示的当前运维信息（非表字段） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String reporterName; // 报修人
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String dispatcherName; // 调度师傅（司机）
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String dispatchNo; // 调度车次/调度单号
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String dispatchTarget; // 调度去向（指向目标调度部门）
 }

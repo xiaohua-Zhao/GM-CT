@@ -287,6 +287,13 @@ const businessConfigs = [
     ],
     description: '维护采购供应商、采购类型、金额和到货进度',
     lookupKeys: ['suppliers', 'staffs', 'depts', 'orders', 'prodPlans'],
+    filters: [
+      { prop: 'supplierId', label: '供应商', type: 'select', lookup: 'suppliers', placeholder: '请选择供应商' },
+      { prop: 'status', label: '状态', type: 'select', options: 'ENUM:PURCHASE_STATUS', placeholder: '请选择状态' },
+      { prop: 'orderId', label: '关联订单', type: 'select', lookup: 'orders', placeholder: '请选择关联订单' },
+      { prop: 'poType', label: '采购类型', type: 'select', options: 'DICT:PURCHASE_TYPE', placeholder: '请选择采购类型' },
+      { prop: 'poDateRange', label: '采购日期', type: 'daterange', startProp: 'poDateStart', endProp: 'poDateEnd' }
+    ],
     columns: [
       { prop: 'poNo', label: '采购单号', width: 150 }, { prop: 'companyName', label: '所属公司', width: 120 }, { prop: 'supplierId', label: '供应商', width: 160, type: 'lookup', lookup: 'suppliers' },
       { prop: 'status', label: '状态', width: 100, type: 'option', options: 'ENUM:PURCHASE_STATUS' },
@@ -296,7 +303,6 @@ const businessConfigs = [
       { prop: 'poDate', label: '采购日期', width: 110 }, { prop: 'expectArriveDate', label: '预计到货', width: 110 },
       { prop: 'qtyTotal', label: '采购数量', width: 95 }, { prop: 'amount', label: '采购金额', width: 110, type: 'money' },
       { prop: 'buyerId', label: '采购员', width: 120, type: 'lookup', lookup: 'staffs' },
-      { prop: 'currency', label: '币种', width: 75 },
       { prop: 'updatedAt', label: '更新时间', width: 160, type: 'datetime' }
     ],
     fields: [
@@ -317,7 +323,6 @@ const businessConfigs = [
       { prop: 'status', label: '采购状态', type: 'select', options: 'ENUM:PURCHASE_STATUS', default: 10 },
       { prop: 'stockInNo', label: '汇总入库单号', type: 'input' },
       { prop: 'buyerId', label: '采购员', type: 'number' },
-      { prop: 'currency', label: '币种', type: 'input', default: 'CNY' },
       { prop: 'auditBy', label: '审核人', type: 'number' },
       { prop: 'auditTime', label: '审核时间', type: 'input' },
       { prop: 'remark', label: '备注', type: 'textarea' }
@@ -701,7 +706,9 @@ export const workspaceDefinitions = {
     description: '统一维护设备台账和保养维修记录',
     tabs: [
       { key: 'devices', label: '设备台账', icon: 'SetUp' },
-      { key: 'device-logs', label: '保养维修', icon: 'Tickets' }
+      { key: 'device-logs', label: '保养维修', icon: 'Tickets' },
+      { key: 'device-dispatches', label: '调度记录', icon: 'Connection' },
+      { key: 'device-repairs', label: '报修记录', icon: 'Tools' }
     ]
   },
   basic: {

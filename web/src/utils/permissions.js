@@ -19,7 +19,7 @@ const WORKSPACE_TABS = {
   '/finance': ['finance-settles', 'finance-receivables', 'finance-payables', 'finance-reimbursements', 'finance-wage-bills', 'finance-flows', 'finance-plans', 'finance-invoices'],
   '/wage': ['wage-my-report', 'wage-report-entry', 'wage-reports', 'wage-bills', 'wage-batches', 'wage-payment-items'],
   '/warehouse': ['warehouses', 'stocks', 'stock-flows'],
-  '/equipment': ['devices', 'device-logs'],
+  '/equipment': ['devices', 'device-logs', 'device-dispatches', 'device-repairs'],
   '/basic': ['units', 'suppliers', 'banks', 'styles', 'processes', 'materials', 'style-processes', 'style-materials', 'attachments', 'sys-config', 'approval-flows', 'code-rules']
 }
 

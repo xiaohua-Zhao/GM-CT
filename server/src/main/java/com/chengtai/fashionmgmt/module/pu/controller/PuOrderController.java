@@ -114,6 +114,15 @@ public class PuOrderController extends BaseCrudController<PuOrder> {
     }
 
     /**
+     * 采购订单列表：支持采购单号关键字、供应商、状态、关联订单、采购类型和采购日期区间筛选。
+     */
+    @Override
+    protected com.baomidou.mybatisplus.core.metadata.IPage<PuOrder> pageData(
+            long current, long size, String keyword, Integer stage, java.util.Map<String, Object> filters) {
+        return service.pageOrders(current, size, keyword, keywordField(), filters);
+    }
+
+    /**
      * 返回采购订单模块的业务 Service，供通用 CRUD 基类完成分层调用。
      */
     @Override

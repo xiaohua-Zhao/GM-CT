@@ -401,9 +401,37 @@ public class OcInService {
         if (order.getUnitId() != null) {
             SysUnit unit = unitMapper.selectById(order.getUnitId());
             order.setUnitName(unit == null ? null : unit.getUnitName());
+            order.setUnitContact(unit == null ? null : unit.getContact());
+            order.setUnitPhone(unit == null ? null : unit.getPhone());
+            order.setUnitAddress(unit == null ? null : unit.getDeliveryAddr());
         }
         if (!StringUtils.hasText(order.getStyleName()) && order.getStyleId() != null) {
             order.setStyleName(resolveStyleName(order.getStyleId(), null));
+        }
+        if (order.getId() != null) {
+            List<OcInItem> items = itemMapper.selectList(new QueryWrapper<OcInItem>()
+                    .eq("in_order_id", order.getId()).orderByAsc("in_item_id"));
+            String processSummary = items.stream()
+                    .map(OcInItem::getProcessScope)
+                    .filter(StringUtils::hasText)
+                    .map(String::trim)
+                    .distinct()
+                    .collect(Collectors.joining("、"));
+            if (!StringUtils.hasText(processSummary)) {
+                processSummary = items.stream()
+                        .map(OcInItem::getItemName)
+                        .filter(StringUtils::hasText)
+                        .map(String::trim)
+                        .distinct()
+                        .collect(Collectors.joining("、"));
+            }
+            order.setProcessSummary(processSummary);
+            List<OcInMaterial> materials = materialMapper.selectList(new QueryWrapper<OcInMaterial>()
+                    .eq("in_order_id", order.getId()));
+            order.setMaterialQty(materials.stream()
+                    .map(OcInMaterial::getQtyReceived)
+                    .filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add));
         }
     }
 

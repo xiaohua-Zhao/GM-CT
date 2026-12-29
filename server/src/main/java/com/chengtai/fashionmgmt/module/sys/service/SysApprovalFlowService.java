@@ -652,7 +652,7 @@ public class SysApprovalFlowService extends AbstractBaseService<SysApprovalFlowM
     }
 
     private boolean isActive(CtStaff staff) {
-        return staff != null && (Objects.equals(staff.getStatus(), 1) || Objects.equals(staff.getStatus(), 2));
+        return staff != null && BizEnums.StaffStatus.isEmployed(staff.getStatus());
     }
 
     private Long currentUserId() {

@@ -9,6 +9,7 @@ export const createOutOrder = data => http.post(OUT, data)
 export const getOutOrderDetail = id => http.get(OUT + '/' + id)
 export const receiveOutOrder = (id, data) => http.post(OUT + '/' + id + '/receive', data)
 export const outWarehouseAction = (id, data) => http.post(OUT + '/' + id + '/warehouse', data)
+export const listStyleProcesses = styleId => http.get('/sys/style-processes/byStyle/' + styleId)
 
 // 受托加工
 export const listInOrders = params => http.get(IN + '/list', { params })

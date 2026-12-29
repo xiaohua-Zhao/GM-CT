@@ -150,7 +150,8 @@ const allMenuGroups = [
       { label: '订单管理', path: '/orders', icon: Document },
       { label: '采购管理', path: '/purchases', icon: Goods },
       { label: '其他订单', path: '/misc', icon: Tickets },
-      { label: '成品发货', path: '/shipping', icon: Connection }
+      { label: '成品发货', path: '/shipping', icon: Connection },
+      { label: '外部加工', path: '/outsourcing', icon: Connection }
     ]
   },
   {
@@ -165,8 +166,7 @@ const allMenuGroups = [
       { label: '剪线任务', path: '/production/trimming', icon: SetUp },
       { label: '整烫任务', path: '/production/ironing', icon: SetUp },
       { label: '包装任务', path: '/production/packing', icon: SetUp },
-      { label: '质检任务', path: '/production/qc', icon: SetUp },
-      { label: '委外受托加工', path: '/outsourcing', icon: Connection }
+      { label: '质检任务', path: '/production/qc', icon: SetUp }
     ]
   },
   {

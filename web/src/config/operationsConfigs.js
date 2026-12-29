@@ -1747,6 +1747,10 @@ export const operationsConfigs = [
     "autoCodeField": "deviceNo",
     "codeBizType": "DEVICE",
     "description": "维护设备档案、归属、保管人、借调和状态",
+    "rowActions": [
+      { "key": "deviceDispatch", "text": "调度", "btn": "primary" },
+      { "key": "deviceRepair", "text": "报修", "btn": "warning" }
+    ],
     "columns": [
       {
         "prop": "deviceNo",
@@ -1799,7 +1803,32 @@ export const operationsConfigs = [
       {
         "prop": "borrowDate",
         "label": "借调日期",
-        "width": 130
+        "width": 130,
+        "when": function (row) { return Number(row.status) === 4 }
+      },
+      {
+        "prop": "reporterName",
+        "label": "报修人",
+        "width": 95,
+        "when": function (row) { return Number(row.status) === 7 }
+      },
+      {
+        "prop": "dispatcherName",
+        "label": "调度师傅",
+        "width": 100,
+        "when": function (row) { return Number(row.status) === 6 }
+      },
+      {
+        "prop": "dispatchNo",
+        "label": "调度车次",
+        "width": 150,
+        "when": function (row) { return Number(row.status) === 6 }
+      },
+      {
+        "prop": "dispatchTarget",
+        "label": "调度部门",
+        "minWidth": 160,
+        "when": function (row) { return Number(row.status) === 6 }
       }
     ],
     "fields": [
@@ -1880,44 +1909,6 @@ export const operationsConfigs = [
         "label": "设备状态",
         "type": "select",
         "options": "ENUM:DEVICE_STATUS"
-      },
-      {
-        "prop": "borrowFactoryId",
-        "label": "借入分厂",
-        "type": "number",
-        "lookup": "depts",
-        "hideOnCreate": true
-      },
-      {
-        "prop": "borrowDeptId",
-        "label": "借入组",
-        "type": "number",
-        "lookup": "depts",
-        "hideOnCreate": true
-      },
-      {
-        "prop": "borrowDate",
-        "label": "借调日期",
-        "type": "date",
-        "hideOnCreate": true
-      },
-      {
-        "prop": "transportBy",
-        "label": "运输人",
-        "type": "input",
-        "hideOnCreate": true
-      },
-      {
-        "prop": "expectReturnDate",
-        "label": "预计归还",
-        "type": "date",
-        "hideOnCreate": true
-      },
-      {
-        "prop": "returnDate",
-        "label": "实际归还",
-        "type": "date",
-        "hideOnCreate": true
       },
       {
         "prop": "remark",

@@ -2,7 +2,7 @@
   <section class="purchase-detail-page" v-loading="loading">
     <div class="page-heading">
       <div>
-        <p class="page-breadcrumb">委外受托加工 / {{ isOut ? '委外加工详情' : '受托加工详情' }}</p>
+        <p class="page-breadcrumb">外部加工 / {{ isOut ? '委外加工详情' : '受托加工详情' }}</p>
         <h1 class="page-title">{{ orderNo || (isOut ? '委外加工详情' : '受托加工详情') }}
           <el-tag v-if="order.status != null" :type="statusTag(order.status)" size="small" style="margin-left:10px">{{ statusLabel(order.status) }}</el-tag>
         </h1>
@@ -29,11 +29,20 @@
       </div>
     </div>
 
+    <section v-if="Number(order.status) !== 6" class="content-panel detail-section">
+      <el-steps :active="stepActive" align-center finish-status="success">
+        <el-step v-for="label in stepLabels" :key="label" :title="label" />
+      </el-steps>
+    </section>
+
     <section class="content-panel detail-section">
       <div class="detail-title"><span>01</span><div><strong>基础信息</strong><small>{{ isOut ? '委外单、加工厂与回货进度' : '受托单、委托单位与交付进度' }}</small></div></div>
       <el-descriptions v-if="isOut" :column="3" border>
         <el-descriptions-item label="委外单号">{{ order.outNo || '—' }}</el-descriptions-item>
         <el-descriptions-item label="外协加工厂">{{ order.supplierName || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="联系人">{{ order.supplierContact || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="联系电话">{{ order.supplierPhone || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="供应商地址">{{ order.supplierAddress || '—' }}</el-descriptions-item>
         <el-descriptions-item label="来源订单">{{ order.orderNo || '—' }}</el-descriptions-item>
         <el-descriptions-item label="发出数量">{{ order.qtyOut ?? 0 }}</el-descriptions-item>
         <el-descriptions-item label="累计回货">{{ order.qtyBack ?? 0 }}</el-descriptions-item>
@@ -46,6 +55,9 @@
       <el-descriptions v-else :column="3" border>
         <el-descriptions-item label="受托单号">{{ order.inNo || '—' }}</el-descriptions-item>
         <el-descriptions-item label="委托单位">{{ order.unitName || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="联系人">{{ order.unitContact || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="联系电话">{{ order.unitPhone || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="客户地址">{{ order.unitAddress || '—' }}</el-descriptions-item>
         <el-descriptions-item label="客户单号">{{ order.clientNo || '—' }}</el-descriptions-item>
         <el-descriptions-item label="加工款式">{{ order.styleName || '—' }}</el-descriptions-item>
         <el-descriptions-item label="来料方式">{{ Number(order.materialSource) === 2 ? '我方采购' : '客供料' }}</el-descriptions-item>
@@ -263,6 +275,15 @@ const warehouses = ref([])
 const order = computed(() => detail.value.order || {})
 const orderNo = computed(() => isOut.value ? order.value.outNo : order.value.inNo)
 const processTotal = computed(() => (detail.value.processes || []).reduce((sum, row) => sum + Number(row.amount || 0), 0))
+const stepLabels = computed(() => isOut.value ? ['已下单', '已发料', '加工中', '回货完成'] : ['已接单', '来料收货', '加工中', '成品交付'])
+const stepActive = computed(() => {
+  const status = Number(order.value.status || 0)
+  if (status === 5) return stepLabels.value.length
+  if (status === 4) return 3
+  if (status === 3) return 2
+  if (status === 2) return 1
+  return 0
+})
 
 const OUT_STATUS = { 1: ['待发出', 'info'], 2: ['已发出', 'warning'], 3: ['加工中', 'primary'], 4: ['已回货', 'success'], 5: ['结算完成', 'success'], 6: ['取消', 'info'] }
 const IN_STATUS = { 1: ['待接单', 'info'], 2: ['已接单', 'warning'], 3: ['生产中', 'primary'], 4: ['已交付', 'success'], 5: ['结算完成', 'success'], 6: ['取消', 'info'] }

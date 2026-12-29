@@ -42,4 +42,14 @@ public class OcInOrder extends LogicEntity implements com.chengtai.fashionmgmt.c
 
     @TableField(exist = false)
     private String unitName;
+    @TableField(exist = false)
+    private String unitContact;
+    @TableField(exist = false)
+    private String unitPhone;
+    @TableField(exist = false)
+    private String unitAddress;
+    @TableField(exist = false)
+    private BigDecimal materialQty; // 客户来料累计收到数量（列表展示）
+    @TableField(exist = false)
+    private String processSummary; // 款式的加工范围汇总（列表展示）
 }

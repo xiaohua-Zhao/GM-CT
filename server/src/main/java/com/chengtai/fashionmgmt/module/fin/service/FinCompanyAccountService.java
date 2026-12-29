@@ -490,7 +490,7 @@ public class FinCompanyAccountService {
             throw new BusinessValidationException("只有审批中的调度申请可以改派");
         }
         CtStaff staff = staffMapper.selectById(request.getStaffId());
-        if (staff == null || (!Objects.equals(staff.getStatus(), 1) && !Objects.equals(staff.getStatus(), 2))) {
+        if (staff == null || !BizEnums.StaffStatus.isEmployed(staff.getStatus())) {
             throw new BusinessValidationException("改派人员不存在或已停用");
         }
         FinAccountTransferApproval current = approvalRuntime.pending(transferApprovalStore, id, existing.getCurrentSeq());
@@ -890,8 +890,7 @@ public class FinCompanyAccountService {
         CtStaff manager = staffMapper.selectById(request.getManagerId());
         if (manager == null) throw new BusinessValidationException("账户管理人员不存在");
         Integer staffStatus = manager.getStatus();
-        if (!Objects.equals(staffStatus, BizEnums.StaffStatus.PROBATION.getCode())
-                && !Objects.equals(staffStatus, BizEnums.StaffStatus.ACTIVE.getCode())) {
+        if (!BizEnums.StaffStatus.isEmployed(staffStatus)) {
             throw new BusinessValidationException("账户管理人员须为在职或试用员工");
         }
         BigDecimal opening = request.getOpeningBalance() == null ? BigDecimal.ZERO : request.getOpeningBalance();

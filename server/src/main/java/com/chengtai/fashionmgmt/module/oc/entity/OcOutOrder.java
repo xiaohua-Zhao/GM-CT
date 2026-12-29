@@ -43,5 +43,11 @@ public class OcOutOrder extends LogicEntity implements com.chengtai.fashionmgmt.
     @TableField(exist = false)
     private String supplierName;
     @TableField(exist = false)
+    private String supplierContact;
+    @TableField(exist = false)
+    private String supplierPhone;
+    @TableField(exist = false)
+    private String supplierAddress;
+    @TableField(exist = false)
     private String styleName;
 }

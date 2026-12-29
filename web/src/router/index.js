@@ -40,7 +40,7 @@ const routes = [
   { path: '/purchases/new', name: 'purchase-create', component: PurchaseCreateView, meta: { title: '新增采购订单' } },
   { path: '/purchases/:id', name: 'purchase-detail', component: PurchaseDetailView, meta: { title: '采购订单详情' } },
   { path: '/purchases/receipts', name: 'purchase-receipts', component: PurchaseReceiptView, meta: { title: '到货记录' } },
-  { path: '/outsourcing', name: 'outsourcing', component: OutsourcingView, meta: { title: '委外受托加工' } },
+  { path: '/outsourcing', name: 'outsourcing', component: OutsourcingView, meta: { title: '外部加工' } },
   { path: '/outsourcing/out/:id', name: 'outsourcing-out-detail', component: OcDetailView, props: { kind: 'out' }, meta: { title: '委外加工详情' } },
   { path: '/outsourcing/in/:id', name: 'outsourcing-in-detail', component: OcDetailView, props: { kind: 'in' }, meta: { title: '受托加工详情' } },
   { path: '/samples', name: 'samples', component: SampleView, meta: { title: '样衣管理' } },
