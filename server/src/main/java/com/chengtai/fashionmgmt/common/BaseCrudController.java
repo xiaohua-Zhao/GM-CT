@@ -76,9 +76,12 @@ public abstract class BaseCrudController<T extends BaseEntity> {
         return service().page(current, size, keyword, keywordField());
     }
 
-    /** 兼容带模块自定义筛选参数的子类分页查询。 */
+    /** 兼容带模块自定义筛选参数的子类分页查询；未覆写的模块走通用字段筛选。 */
     protected IPage<T> pageData(long current, long size, String keyword, Integer stage,
                                 Map<String, Object> filters) {
+        if (filters != null && !filters.isEmpty()) {
+            return service().pageWithFilters(current, size, keyword, keywordField(), filters);
+        }
         return pageData(current, size, keyword, stage);
     }
 

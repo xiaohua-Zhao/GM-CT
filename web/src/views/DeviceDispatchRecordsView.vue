@@ -8,13 +8,13 @@
     </div>
 
     <div class="table-toolbar">
-      <el-input v-model="query.keyword" class="search-input" clearable placeholder="搜索调度单号、设备编号、设备名称、司机" @keyup.enter="search" />
-      <el-select v-model="query.deliveryStatus" clearable placeholder="调度进度" style="width: 130px">
+      <el-input v-model="query.keyword" class="search-input" clearable placeholder="搜索调度单号、设备编号、设备名称、司机" @keyup.enter="search" @clear="search" />
+      <el-select v-model="query.deliveryStatus" clearable placeholder="调度进度" style="width: 130px" @change="search">
         <el-option label="待拉货" :value="10" />
         <el-option label="调度中" :value="20" />
         <el-option label="已送达" :value="30" />
       </el-select>
-      <el-select v-model="query.repairStatus" clearable placeholder="处理进度" style="width: 130px">
+      <el-select v-model="query.repairStatus" clearable placeholder="处理进度" style="width: 130px" @change="search">
         <el-option label="待领取" :value="10" />
         <el-option label="待维修" :value="20" />
         <el-option label="已完成" :value="30" />
@@ -24,7 +24,7 @@
       <div class="table-toolbar-actions"><span class="record-count">共 {{ total }} 条</span></div>
     </div>
 
-    <el-table v-loading="loading" :data="rows" row-key="id" border stripe empty-text="暂无调度记录，可在设备台账操作列点击“调度”创建">
+    <el-table v-loading="loading" :data="rows" row-key="id" border stripe :empty-text="emptyText">
       <el-table-column prop="dispatchNo" label="调度单号" width="155" />
       <el-table-column prop="companyName" label="所属公司" width="110" />
       <el-table-column label="设备" min-width="155" show-overflow-tooltip>
@@ -139,6 +139,9 @@ const total = ref(0)
 const current = ref(1)
 const size = ref(20)
 const query = reactive({ keyword: '', deliveryStatus: null, repairStatus: null })
+const emptyText = computed(() => (String(query.keyword || '').trim() || query.deliveryStatus != null || query.repairStatus != null)
+  ? '没有符合条件的调度记录，可调整筛选或点击「重置」'
+  : '暂无调度记录，可在设备台账操作列点击“调度”创建')
 const staffOptions = ref([])
 
 const transferVisible = ref(false)

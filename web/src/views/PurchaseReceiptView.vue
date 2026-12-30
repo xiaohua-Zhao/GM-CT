@@ -12,20 +12,20 @@
     </div>
 
     <section class="content-panel filter-panel">
-      <el-input v-model="filter.keyword" clearable placeholder="到货单号 / 采购单号 / 供应商" style="width:230px" @keyup.enter="search" />
-      <el-select v-model="filter.status" clearable placeholder="到货单状态" style="width:150px">
+      <el-input v-model="filter.keyword" clearable placeholder="到货单号 / 采购单号 / 供应商" style="width:230px" @keyup.enter="search" @clear="search" />
+      <el-select v-model="filter.status" clearable placeholder="到货单状态" style="width:150px" @change="search">
         <el-option v-for="item in receiptStatusOptions" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
-      <el-select v-model="filter.supplierId" clearable filterable placeholder="供应商" style="width:190px">
+      <el-select v-model="filter.supplierId" clearable filterable placeholder="供应商" style="width:190px" @change="search">
         <el-option v-for="item in suppliers" :key="item.id" :label="item.supName || item.supCode" :value="item.id" />
       </el-select>
-      <el-date-picker v-model="filter.dateRange" type="daterange" value-format="YYYY-MM-DD" start-placeholder="到货开始日期" end-placeholder="到货结束日期" style="width:270px" />
+      <el-date-picker v-model="filter.dateRange" type="daterange" value-format="YYYY-MM-DD" start-placeholder="到货开始日期" end-placeholder="到货结束日期" style="width:270px" @change="search" />
       <el-button type="primary" plain @click="search">查询</el-button>
       <el-button @click="resetFilter">重置</el-button>
     </section>
 
     <section class="content-panel table-panel">
-      <el-table v-loading="loading" :data="rows" border stripe>
+      <el-table v-loading="loading" :data="rows" border stripe :empty-text="emptyText">
         <el-table-column prop="receiptNo" label="到货单号" width="155" fixed="left" />
         <el-table-column prop="poNo" label="采购单号" width="150" />
         <el-table-column prop="supplierName" label="供应商" min-width="160" show-overflow-tooltip />
@@ -74,6 +74,9 @@ const suppliers = ref([])
 const filter = reactive({ keyword: '', status: null, supplierId: null, dateRange: null })
 const canApprove = computed(() => hasPermission('/purchases?tab=purchase-receipts', PERMISSION_ACTION.APPROVE))
 const receiptStatusOptions = computed(() => enumOptions('RECEIPT_STATUS'))
+const emptyText = computed(() => (String(filter.keyword || '').trim() || filter.status != null || filter.supplierId != null || (Array.isArray(filter.dateRange) && filter.dateRange.length === 2))
+  ? '没有符合条件的到货记录，可调整筛选或点击「重置」'
+  : '暂无到货记录，可在采购订单详情中登记到货')
 
 async function load() {
   loading.value = true

@@ -20,6 +20,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -39,6 +40,20 @@ public class SysBankServiceImpl extends AbstractBaseService<SysBankMapper, SysBa
         QueryWrapper<SysBank> query = new QueryWrapper<>();
         query.in("owner_type", 1, 2).eq("is_del", 0);
         if (StringUtils.hasText(keyword)) query.like(keywordColumn, keyword.trim());
+        if (dataScopeService != null) dataScopeService.apply(query, getEntityClass());
+        query.orderByDesc("created_at");
+        long pageNo = current <= 0 ? 1 : current;
+        long pageSize = size <= 0 ? 10 : Math.min(size, 200);
+        return page(new Page<>(pageNo, pageSize), query);
+    }
+
+    /** 通用银行账户带筛选条件分页：同样只查询单位/供应商名下账户。 */
+    @Override
+    public IPage<SysBank> pageWithFilters(long current, long size, String keyword, String keywordColumn, Map<String, Object> filters) {
+        QueryWrapper<SysBank> query = new QueryWrapper<>();
+        query.in("owner_type", 1, 2).eq("is_del", 0);
+        if (StringUtils.hasText(keyword)) query.like(keywordColumn, keyword.trim());
+        applyFilters(query, filters);
         if (dataScopeService != null) dataScopeService.apply(query, getEntityClass());
         query.orderByDesc("created_at");
         long pageNo = current <= 0 ? 1 : current;

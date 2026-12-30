@@ -7,7 +7,7 @@
       </div>
       <div class="panel-heading-actions">
         <el-button @click="goFlows">去登记收支</el-button>
-        <el-button type="primary" :loading="loading" @click="openAccountDialog()">＋ 新增公司账户</el-button>
+        <el-button v-if="canAddAccount" type="primary" :loading="loading" @click="openAccountDialog()">＋ 新增公司账户</el-button>
       </div>
     </div>
 
@@ -102,10 +102,10 @@
         <div class="account-foot">
           <span class="account-remark" :title="acc.remark || ''">{{ acc.remark || '暂无备注' }}</span>
           <div class="account-ops">
-            <el-button link type="primary" :disabled="Number(acc.status) !== 1" @click="openTransferDialog(acc)">申请调度</el-button>
+            <el-button v-if="canAddAccount" link type="primary" :disabled="Number(acc.status) !== 1" @click="openTransferDialog(acc)">申请调度</el-button>
             <el-button link type="primary" @click="openFlows(acc, '', '')">查看流水</el-button>
-            <el-button link type="primary" @click="openAccountDialog(acc)">编辑</el-button>
-            <el-button link type="danger" @click="removeAccount(acc)">删除</el-button>
+            <el-button v-if="canEditAccount" link type="primary" @click="openAccountDialog(acc)">编辑</el-button>
+            <el-button v-if="canDeleteAccount" link type="danger" @click="removeAccount(acc)">删除</el-button>
           </div>
         </div>
       </article>
@@ -573,7 +573,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getStoredUser } from '../utils/auth'
+import { getStoredUser, hasPermission } from '../utils/auth'
+import { PERMISSION_ACTION } from '../constants/business'
 import { getSelectableCompanies } from '../utils/company'
 import LookupPickerDialog from '../components/LookupPickerDialog.vue'
 import {
@@ -584,6 +585,10 @@ import {
 } from '../api/companyAccounts'
 
 const router = useRouter()
+// 新增公司账户调用 POST /fin/company-accounts，资源归属公共账户页面。
+const canAddAccount = computed(() => hasPermission('/public-accounts', PERMISSION_ACTION.ADD))
+const canEditAccount = computed(() => hasPermission('/public-accounts', PERMISSION_ACTION.EDIT))
+const canDeleteAccount = computed(() => hasPermission('/public-accounts', PERMISSION_ACTION.DELETE))
 const storedUser = getStoredUser()
 const loading = ref(false)
 const saving = ref(false)

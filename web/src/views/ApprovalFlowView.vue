@@ -6,19 +6,19 @@
         <p>配置报账、公共账户等业务单据的审批节点（整条流按角色/按人员，或节点自定义混合配置）；刚创建的审批流为初始状态，启动后才能被单据选用。</p>
       </div>
       <div class="panel-heading-actions">
-        <el-button type="primary" @click="openCreate">新增审批流</el-button>
+        <el-button v-if="canAdd" type="primary" @click="openCreate">新增审批流</el-button>
       </div>
     </div>
 
     <div class="table-toolbar">
-      <el-input v-model="query.keyword" class="search-input" clearable placeholder="搜索审批编码、审批流程名称" @keyup.enter="search" />
-      <el-select v-model="query.flowType" clearable placeholder="使用类型" style="width: 140px">
+      <el-input v-model="query.keyword" class="search-input" clearable placeholder="搜索审批编码、审批流程名称" @keyup.enter="search" @clear="search" />
+      <el-select v-model="query.flowType" clearable placeholder="使用类型" style="width: 140px" @change="search">
         <el-option v-for="item in bizTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
-      <el-select v-model="query.status" clearable placeholder="状态" style="width: 130px">
+      <el-select v-model="query.status" clearable placeholder="状态" style="width: 130px" @change="search">
         <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
-      <el-select v-if="isAllCompaniesView" v-model="query.companyId" clearable placeholder="所属公司" style="width: 150px">
+      <el-select v-if="isAllCompaniesView" v-model="query.companyId" clearable placeholder="所属公司" style="width: 150px" @change="search">
         <el-option v-for="item in formCompanyOptions" :key="item.id" :label="item.name" :value="Number(item.id)" />
       </el-select>
       <el-button type="primary" plain @click="search">查询</el-button>
@@ -26,7 +26,7 @@
       <div class="table-toolbar-actions"><span class="record-count">共 {{ total }} 条</span></div>
     </div>
 
-    <el-table v-loading="loading" :data="rows" row-key="id" border stripe empty-text="暂无审批流，点击右上角“新增审批流”开始配置">
+    <el-table v-loading="loading" :data="rows" row-key="id" border stripe :empty-text="emptyText">
       <el-table-column prop="flowCode" label="审批流程编码" width="170" />
       <el-table-column prop="flowName" label="审批流程名称" min-width="150" show-overflow-tooltip />
       <el-table-column label="使用类型" width="100" align="center">
@@ -93,10 +93,10 @@
       <el-table-column label="操作" fixed="right" width="250" align="center">
         <template #default="{ row }">
           <div class="flow-actions">
-            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button v-if="row.status !== 1" link type="success" @click="enableRow(row)">{{ row.status === 0 ? '启动' : '启用' }}</el-button>
-            <el-button v-if="row.status === 1" link type="warning" @click="disableRow(row)">停用</el-button>
-            <el-button v-if="row.status !== 1" link type="danger" @click="removeRow(row)">删除</el-button>
+            <el-button v-if="canEdit" link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button v-if="row.status !== 1 && canEdit" link type="success" @click="enableRow(row)">{{ row.status === 0 ? '启动' : '启用' }}</el-button>
+            <el-button v-if="row.status === 1 && canEdit" link type="warning" @click="disableRow(row)">停用</el-button>
+            <el-button v-if="row.status !== 1 && canDelete" link type="danger" @click="removeRow(row)">删除</el-button>
           </div>
         </template>
       </el-table-column>
@@ -216,7 +216,8 @@ import {
   deleteApprovalFlow, enableApprovalFlow, disableApprovalFlow
 } from '../api/approvalFlows'
 import LookupPickerDialog from '../components/LookupPickerDialog.vue'
-import { getStoredUser } from '../utils/auth'
+import { hasPermission, getStoredUser } from '../utils/auth'
+import { PERMISSION_ACTION } from '../constants/business'
 import { getSelectableCompanies, getSelectedCompanyId, isCrossCompanyUser } from '../utils/company'
 
 // 当前登录人与公司上下文：审批流按公司归属，跨公司用户在「全部公司」视图可按公司筛选。
@@ -240,6 +241,12 @@ const total = ref(0)
 const current = ref(1)
 const size = ref(10)
 const query = reactive({ keyword: '', flowType: null, status: null, companyId: null })
+const canAdd = computed(() => hasPermission('/basic?tab=approval-flows', PERMISSION_ACTION.ADD))
+const canEdit = computed(() => hasPermission('/basic?tab=approval-flows', PERMISSION_ACTION.EDIT))
+const canDelete = computed(() => hasPermission('/basic?tab=approval-flows', PERMISSION_ACTION.DELETE))
+const emptyText = computed(() => (String(query.keyword || '').trim() || query.flowType != null || query.status != null || query.companyId != null)
+  ? '没有符合条件的审批流，可调整筛选或点击「重置」'
+  : '暂无审批流，点击右上角“新增审批流”开始配置')
 const options = reactive({ roles: [], staffs: [] })
 const bizTypeOptions = computed(() => dictOptions('APPROVAL_BIZ_TYPE'))
 const statusOptions = computed(() => enumOptions('APPROVAL_FLOW_STATUS'))

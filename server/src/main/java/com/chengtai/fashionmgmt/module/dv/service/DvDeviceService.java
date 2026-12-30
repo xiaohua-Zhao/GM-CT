@@ -21,6 +21,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** 设备台账业务服务：分页时补充当前报修人与调度展示信息。 */
 @Service
@@ -95,6 +96,16 @@ private final CtDeptMapper deptMapper;
     @Override
     public IPage<DvDevice> page(long current, long size, String keyword, String keywordColumn) {
         IPage<DvDevice> result = super.page(current, size, keyword, keywordColumn);
+        for (DvDevice device : result.getRecords()) {
+            enrich(device);
+        }
+        return result;
+    }
+
+    /** 带筛选条件分页时同样补充报修人与调度展示信息。 */
+    @Override
+    public IPage<DvDevice> pageWithFilters(long current, long size, String keyword, String keywordColumn, Map<String, Object> filters) {
+        IPage<DvDevice> result = super.pageWithFilters(current, size, keyword, keywordColumn, filters);
         for (DvDevice device : result.getRecords()) {
             enrich(device);
         }

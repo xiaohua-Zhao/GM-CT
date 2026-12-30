@@ -28,8 +28,9 @@
           v-model="keyword"
           class="search-input"
           clearable
-          :placeholder="config.searchPlaceholder || ('搜索' + config.title)"
+          :placeholder="keywordPlaceholder"
           @keyup.enter="search"
+          @clear="search"
         />
       </div>
       <template v-for="field in config.filters || []" :key="field.prop">
@@ -41,6 +42,7 @@
             clearable
             filterable
             :placeholder="field.placeholder || ('请选择' + field.label)"
+            @change="search"
           >
             <el-option
               v-for="option in filterOptions(field)"
@@ -58,6 +60,7 @@
             clearable
             :placeholder="field.placeholder || ('请输入' + field.label)"
             @keyup.enter="search"
+            @clear="search"
           />
         </div>
         <div v-else-if="field.type === 'daterange'" class="filter-field">
@@ -71,6 +74,7 @@
             start-placeholder="开始日期"
             end-placeholder="结束日期"
             unlink-panels
+            @change="search"
           />
         </div>
         <el-switch
@@ -78,6 +82,7 @@
           v-model="filterValues[field.prop]"
           :active-text="field.label"
           class="ledger-switch"
+          @change="search"
         />
       </template>
       <div class="filter-actions">
@@ -135,7 +140,7 @@
       </div>
     </div>
 
-    <el-table ref="tableRef" v-loading="loading" :data="rows" row-key="id" border :empty-text="config.emptyText || '暂无数据，点击右上角新增'" :row-class-name="rowClassName" @selection-change="onRowSelectionChange">
+    <el-table ref="tableRef" v-loading="loading" :data="rows" row-key="id" border :empty-text="emptyText" :row-class-name="rowClassName" @selection-change="onRowSelectionChange">
       <el-table-column v-if="config.selectable" type="selection" width="46" :selectable="rowSelectable" />
       <el-table-column
         v-for="column in visibleColumns"
@@ -649,7 +654,12 @@ const route = useRoute()
 const currentResource = computed(() => permissionResource(route.path, route.query))
 const canAction = action => hasPermission(currentResource.value, action)
 // 顶部批量按钮同样按配置的动作权限控制，未配置 permission 的按钮保持默认展示。
-const canToolbarAction = btn => !btn.permission || canAction(btn.permission)
+const canToolbarAction = btn => {
+  if (!btn.permission) return true
+  const resource = btn.resource ? btn.resource : currentResource.value
+  const actions = Array.isArray(btn.permission) ? btn.permission : [btn.permission]
+  return actions.some(action => hasPermission(resource, action))
+}
 // 仅系统管理员角色可以授权员工角色；前端隐藏无权限字段，后端仍会二次校验。
 const isAdminUser = () => {
   const roles = getStoredUser()?.roles || []
@@ -709,6 +719,28 @@ const size = ref(10)
 const keyword = ref('')
 const loading = ref(false)
 const filterValues = reactive({})
+// 关键字搜索实际匹配的字段名：配置里 keywordField 可能是下划线或驼峰，统一转成列文案提示用户。
+const keywordColumnLabel = computed(() => {
+  const raw = String(props.config.keywordField || '')
+  if (!raw) return ''
+  const camel = raw.replace(/_([a-z])/g, (_, ch) => ch.toUpperCase())
+  const column = (props.config.columns || []).find(item => item.prop === camel || item.prop === raw)
+  return column?.label || props.config.keywordLabel || ''
+})
+const keywordPlaceholder = computed(() => props.config.searchPlaceholder
+  || (keywordColumnLabel.value ? '按' + keywordColumnLabel.value + '搜索' : '搜索' + props.config.title))
+// 当前是否带有任一查询条件：有条件下空表提示“没有符合条件的数据”，无条件用模块默认空文案。
+const hasActiveFilter = computed(() => String(keyword.value || '').trim() !== ''
+  || (props.config.filters || []).some(field => {
+    const value = filterValues[field.prop]
+    if (Array.isArray(value)) return value.some(item => item !== '' && item !== null && item !== undefined)
+    if (typeof value === 'boolean') return value
+    return value !== '' && value !== null && value !== undefined
+  }))
+const emptyText = computed(() => {
+  if (hasActiveFilter.value) return '没有符合条件的数据，可调整筛选或点击「重置」'
+  return props.config.emptyText || '暂无数据，点击右上角新增'
+})
 const summary = ref(null)
 const summaryLoading = ref(false)
 const saving = ref(false)
@@ -1037,9 +1069,16 @@ function rowActions(row) {
   if (props.config.key === 'finance-flows' && canAction(PERMISSION_ACTION.APPROVE) && Number(row.status) === FIN_FLOW_STATUS.WAIT_AUDIT && [FIN_FLOW_TYPE.RECEIPT, FIN_FLOW_TYPE.PAYMENT].includes(Number(row.flowType))) {
     list.push({ key: 'confirmFinanceFlow', text: '确认核销', btn: 'success' })
   }
-  for (const action of (canAction(rowActionPermission.value) ? props.config.rowActions || [] : [])) {
+  // 行操作可按动作单独声明 permission / resource，未声明时沿用模块级 rowActionPermission。
+  const actionAllowed = action => {
+    const resource = action.resource || currentResource.value
+    const permission = action.permission || rowActionPermission.value
+    return hasPermission(resource, permission)
+  }
+  for (const action of (props.config.rowActions || [])) {
     if (action.visible && !action.visible(row)) continue
     if (action.adminOnly && !isAdminUser()) continue
+    if (!actionAllowed(action)) continue
     list.push({ key: action.key, text: typeof action.text === 'function' ? action.text(row) : action.text, btn: action.btn || 'primary' })
   }
   if (isStageTaskPanel.value) {
@@ -1422,6 +1461,10 @@ const lookupKeys = computed(() => {
     const key = idLookupMap[field.prop]
     if (key) keys.add(key)
   })
+  // 筛选项配置了 lookup 时同样需要加载对应下拉数据
+  ;(props.config.filters || []).forEach(filter => {
+    if (filter && filter.lookup) keys.add(filter.lookup)
+  })
   return [...keys]
 })
 
@@ -1782,21 +1825,25 @@ async function loadSummary() {
   }
 }
 
-// 按当前分页、关键字和筛选条件加载模块列表数据。
+// 按当前分页、关键字和筛选条件加载模块列表数据；用递增序号丢弃过期响应，避免快速切换筛选时旧数据覆盖新数据。
+let loadSeq = 0
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   let loaded = false
   try {
     const response = await getPage(props.config.api, queryParams(true))
+    if (seq !== loadSeq) return
     const payload = response.data
     if (payload?.code !== 0) throw new Error(payload?.message || '查询失败')
     rows.value = payload?.data?.records || []
     total.value = payload?.data?.total || 0
     loaded = true
   } catch (error) {
+    if (seq !== loadSeq) return
     ElMessage.error(error?.response?.data?.message || error.message || '查询失败')
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
   // 汇总单独异步加载，即使汇总接口异常或较慢也不影响列表展示。
   if (loaded) {

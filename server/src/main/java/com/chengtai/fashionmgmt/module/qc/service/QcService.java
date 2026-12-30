@@ -1,5 +1,6 @@
 package com.chengtai.fashionmgmt.module.qc.service;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.chengtai.fashionmgmt.common.AbstractBaseService;
 import com.chengtai.fashionmgmt.common.BusinessValidationException;
 import com.chengtai.fashionmgmt.common.ForbiddenException;
@@ -38,6 +39,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /** 生产质检、缺陷记录、返修处理和成品入库。 */
 @Slf4j
@@ -56,6 +58,32 @@ public class QcService extends AbstractBaseService<QcRecordMapper, QcRecord> {
     private final StFlowService flowService;
     private final CodeGeneratorService codeGeneratorService;
     private final DataScopeService dataScopeService;
+
+    /** 质检分页补充订单号与工序任务号，避免列表直接展示原始 ID。 */
+    @Override
+    public IPage<QcRecord> page(long current, long size, String keyword, String keywordColumn) {
+        return fillDisplay(super.page(current, size, keyword, keywordColumn));
+    }
+
+    /** 带筛选条件分页时同样补充订单号与工序任务号。 */
+    @Override
+    public IPage<QcRecord> pageWithFilters(long current, long size, String keyword, String keywordColumn, Map<String, Object> filters) {
+        return fillDisplay(super.pageWithFilters(current, size, keyword, keywordColumn, filters));
+    }
+
+    private IPage<QcRecord> fillDisplay(IPage<QcRecord> page) {
+        for (QcRecord record : page.getRecords()) {
+            if (record.getOrderId() != null) {
+                OdOrder order = orderMapper.selectById(record.getOrderId());
+                if (order != null) record.setOrderNo(order.getOrderNo());
+            }
+            if (record.getTaskId() != null) {
+                PlTask task = taskMapper.selectById(record.getTaskId());
+                if (task != null) record.setTaskNo(task.getTaskNo());
+            }
+        }
+        return page;
+    }
 
     public List<QcDefect> defects() {
         return defectMapper.listEnabled();

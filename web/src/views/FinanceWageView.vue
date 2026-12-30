@@ -54,7 +54,7 @@
           <span class="section-title">管理人员工资单</span>
           <span class="section-sub">基础工资取自员工档案，绩效手动填写；点“保存绩效”自动生成本期工资单</span>
         </div>
-        <el-button type="primary" :loading="saving" :disabled="!management.length" @click="savePerformance">保存绩效</el-button>
+        <el-button type="primary" :loading="saving" :disabled="!management.length || !canEditWage" @click="savePerformance">保存绩效</el-button>
       </div>
       <el-table v-loading="loading" :data="management" row-key="staffId" border stripe
                 show-summary :summary-method="mgmtSummary"
@@ -89,8 +89,8 @@
         </el-table-column>
         <el-table-column label="操作" fixed="right" width="140" align="center">
           <template #default="{ row }">
-            <el-button v-if="row.billId && Number(row.status) === 1" link type="primary" @click="confirmBill(row)">核对确认</el-button>
-            <el-button v-if="Number(row.status) === 6" link type="success" @click="payBill(row)">确认发放</el-button>
+            <el-button v-if="row.billId && Number(row.status) === 1 && canApproveWage" link type="primary" @click="confirmBill(row)">核对确认</el-button>
+            <el-button v-if="Number(row.status) === 6 && canEditWage" link type="success" @click="payBill(row)">确认发放</el-button>
             <span v-if="!(row.billId && Number(row.status) === 1) && Number(row.status) !== 6" class="muted">—</span>
           </template>
         </el-table-column>
@@ -141,8 +141,8 @@
         <el-table-column label="操作" fixed="right" width="200" align="center">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row)">查看详细</el-button>
-            <el-button v-if="Number(row.status) === 4" link type="primary" @click="confirmBill(row)">核对确认</el-button>
-            <el-button v-if="Number(row.status) === 6" link type="success" @click="payBill(row)">确认发放</el-button>
+            <el-button v-if="Number(row.status) === 4 && canApproveWage" link type="primary" @click="confirmBill(row)">核对确认</el-button>
+            <el-button v-if="Number(row.status) === 6 && canEditWage" link type="success" @click="payBill(row)">确认发放</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -238,12 +238,17 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getFinanceWageOverview, saveFinanceWagePerformance,
   confirmFinanceWageBills, payFinanceWageBills, getFinanceWageWorkerDetail
 } from '../api/financeWages'
+import { hasPermission } from '../utils/auth'
+import { PERMISSION_ACTION } from '../constants/business'
+
+const canEditWage = computed(() => hasPermission('/finance?tab=finance-wage-bills', PERMISSION_ACTION.EDIT))
+const canApproveWage = computed(() => hasPermission('/finance?tab=finance-wage-bills', PERMISSION_ACTION.APPROVE))
 
 const loading = ref(false)
 const saving = ref(false)

@@ -9,12 +9,17 @@ export const operationsConfigs = [
     "autoCodeField": "settleNo",
     "codeBizType": "FIN_SETTLE",
     "description": "和客户、供应商对账时才用；确认后跟踪收付款，平时收款付款不依赖它",
+    "filters": [
+      { "prop": "settleType", "label": "结算类型", "type": "select", "options": "DICT:SETTLE_TYPE", "placeholder": "全部类型" },
+      { "prop": "status", "label": "状态", "type": "select", "options": "ENUM:FIN_SETTLE_STATUS", "placeholder": "全部状态" },
+      { "prop": "settleDate", "label": "结算日期", "type": "daterange" }
+    ],
     "hideDelete": true,
     "operationWidth": 180,
     "rowActions": [
-      { "key": "settleConfirm", "text": "确认", "btn": "success", "visible": row => Number(row.status) === 1 },
-      { "key": "settleItems", "text": "明细", "btn": "info" },
-      { "key": "settleVoid", "text": "作废", "btn": "danger", "visible": row => Number(row.status) !== 5 }
+      { "key": "settleConfirm", "text": "确认", "btn": "success", "permission": "approve", "visible": row => Number(row.status) === 1 },
+      { "key": "settleItems", "text": "明细", "btn": "info", "permission": "view" },
+      { "key": "settleVoid", "text": "作废", "btn": "danger", "permission": "approve", "visible": row => Number(row.status) !== 5 }
     ],
     "columns": [
       {
@@ -181,9 +186,16 @@ export const operationsConfigs = [
     "autoCodeField": "flowNo",
     "codeBizType": "FIN_FLOW",
     "description": "收款、付款、费用支出、其他收入统一登记；支持一笔款项核销多张应收应付单据并实时预览账户余额",
+    "fixedFilters": { "scope": "flows" },
+    "filters": [
+      { "prop": "flowType", "label": "流水类型", "type": "select", "options": "DICT:FIN_FLOW_TYPE", "placeholder": "全部类型" },
+      { "prop": "settleStatus", "label": "结清状态", "type": "select", "options": "ENUM:FIN_FLOW_SETTLE_STATUS", "placeholder": "全部状态" },
+      { "prop": "status", "label": "审核状态", "type": "select", "options": "ENUM:FIN_FLOW_STATUS", "placeholder": "全部状态" },
+      { "prop": "bizDate", "label": "业务日期", "type": "daterange" }
+    ],
     "hideAdd": true,
     "toolbarActions": [
-      { "key": "quickCreate", "text": "新增资金流水", "btn": "primary" }
+      { "key": "quickCreate", "text": "新增资金流水", "btn": "primary", "permission": "edit" }
     ],
     "operationWidth": 240,
     "rowActions": [
@@ -191,6 +203,7 @@ export const operationsConfigs = [
         "key": "flowRelations",
         "text": "关联计划",
         "btn": "warning",
+        "permission": "view",
         "visible": row => [1, 2].includes(Number(row.flowType))
       }
     ],
@@ -404,18 +417,18 @@ export const operationsConfigs = [
     "summaryApi": "/fin/receivables/summary",
     "selectable": true,
     "toolbarActions": [
-      { "key": "financeBatchInvoice", "text": "生成发票", "btn": "primary", "plain": true },
-      { "key": "financeReceivableCreate", "text": "新增应收", "btn": "primary" }
+      { "key": "financeBatchInvoice", "text": "生成发票", "btn": "primary", "plain": true, "permission": "edit" },
+      { "key": "financeReceivableCreate", "text": "新增应收", "btn": "primary", "permission": "add" }
     ],
     "hideAdd": true,
     "hideEdit": true,
     "hideDelete": true,
     "operationWidth": 220,
     "rowActions": [
-      { "key": "financeReceipt", "text": "收款", "btn": "success" },
-      { "key": "financeInvoice", "text": "开票", "btn": "primary" },
-      { "key": "financeAdjust", "text": "调整", "btn": "warning" },
-      { "key": "financeDetail", "text": "明细", "btn": "info" }
+      { "key": "financeReceipt", "text": "收款", "btn": "success", "permission": "edit" },
+      { "key": "financeInvoice", "text": "开票", "btn": "primary", "permission": "edit" },
+      { "key": "financeAdjust", "text": "调整", "btn": "warning", "permission": "edit" },
+      { "key": "financeDetail", "text": "明细", "btn": "info", "permission": "view" }
     ],
     "emptyText": "暂无应收数据",
     "filters": [
@@ -454,18 +467,18 @@ export const operationsConfigs = [
     "summaryApi": "/fin/payables/summary",
     "selectable": true,
     "toolbarActions": [
-      { "key": "financeBatchInvoice", "text": "生成发票", "btn": "primary", "plain": true },
-      { "key": "financePayableCreate", "text": "新增应付", "btn": "primary" }
+      { "key": "financeBatchInvoice", "text": "生成发票", "btn": "primary", "plain": true, "permission": "edit" },
+      { "key": "financePayableCreate", "text": "新增应付", "btn": "primary", "permission": "add" }
     ],
     "hideAdd": true,
     "hideEdit": true,
     "hideDelete": true,
     "operationWidth": 220,
     "rowActions": [
-      { "key": "financePayment", "text": "付款", "btn": "success" },
-      { "key": "financeInvoice", "text": "收票", "btn": "primary" },
-      { "key": "financeAdjust", "text": "调整", "btn": "warning" },
-      { "key": "financeDetail", "text": "明细", "btn": "info" }
+      { "key": "financePayment", "text": "付款", "btn": "success", "permission": "edit" },
+      { "key": "financeInvoice", "text": "收票", "btn": "primary", "permission": "edit" },
+      { "key": "financeAdjust", "text": "调整", "btn": "warning", "permission": "edit" },
+      { "key": "financeDetail", "text": "明细", "btn": "info", "permission": "view" }
     ],
     "emptyText": "暂无应付数据",
     "filters": [
@@ -511,9 +524,15 @@ export const operationsConfigs = [
       { "key": "rejectReport", "text": "退回", "btn": "warning", "visible": row => Number(row.status) === 1 },
       { "key": "revokeConfirmReport", "text": "撤销确认", "btn": "info", "visible": row => Number(row.status) === 2 }
     ],
-    "toolbarActions": [{ "key": "batchConfirmReports", "text": "批量确认", "btn": "success", "plain": true }],
+    "toolbarActions": [{ "key": "batchConfirmReports", "text": "批量确认", "btn": "success", "plain": true, "permission": "approve" }],
     "selectable": true,
-    "filters": [{ "prop": "status", "label": "报工状态", "type": "select", "options": "ENUM:PIECE_REPORT_STATUS" }],
+    "filters": [
+      { "prop": "status", "label": "报工状态", "type": "select", "options": "ENUM:PIECE_REPORT_STATUS", "placeholder": "全部状态" },
+      { "prop": "processStage", "label": "工序", "type": "select", "options": "ENUM:PROCESS_STAGE", "placeholder": "全部工序" },
+      { "prop": "deptId", "label": "部门", "type": "select", "lookup": "depts", "filterable": true, "placeholder": "全部部门" },
+      { "prop": "staffId", "label": "工人", "type": "select", "lookup": "staffs", "filterable": true, "placeholder": "全部工人" },
+      { "prop": "workDate", "label": "报工日期", "type": "daterange", "startProp": "dateFrom", "endProp": "dateTo" }
+    ],
     "columns": [
       {
         "prop": "reportNo",
@@ -700,11 +719,16 @@ export const operationsConfigs = [
     "autoCodeField": "billNo",
     "codeBizType": "WAGE_BILL",
     "description": "工资单：按订单结算生成后提交财务，计件工资只在这里累计",
+    "filters": [
+      { "prop": "status", "label": "状态", "type": "select", "options": "ENUM:WAGE_BILL_STATUS", "placeholder": "全部状态" },
+      { "prop": "period", "label": "工资月份", "type": "input", "placeholder": "如 2026-12" },
+      { "prop": "staffId", "label": "员工", "type": "select", "lookup": "staffs", "filterable": true, "placeholder": "全部员工" }
+    ],
     "selectable": true,
     "toolbarActions": [
-      { "key": "generateWageBillsByOrder", "text": "按订单生成工资单", "btn": "primary", "plain": true },
-      { "key": "submitWageBillsToFinance", "text": "提交财务", "btn": "success", "plain": true },
-      { "key": "generateWageBillsByMonth", "text": "按月上汇总", "btn": "warning", "plain": true }
+      { "key": "generateWageBillsByOrder", "text": "按订单生成工资单", "btn": "primary", "plain": true, "permission": "edit" },
+      { "key": "submitWageBillsToFinance", "text": "提交财务", "btn": "success", "plain": true, "permission": "edit" },
+      { "key": "generateWageBillsByMonth", "text": "按月上汇总", "btn": "warning", "plain": true, "permission": "edit" }
     ],
     "columns": [
       {
@@ -973,6 +997,10 @@ export const operationsConfigs = [
     "autoCodeField": "batchNo",
     "codeBizType": "WAGE_BATCH",
     "description": "维护工资发放申请、核对、批准和实发批次",
+    "filters": [
+      { "prop": "status", "label": "状态", "type": "select", "options": "ENUM:WAGE_BATCH_STATUS", "placeholder": "全部状态" },
+      { "prop": "period", "label": "工资月份", "type": "input", "placeholder": "如 2026-12" }
+    ],
     "columns": [
       {
         "prop": "batchNo",
@@ -1114,7 +1142,13 @@ export const operationsConfigs = [
     "title": "工资发放明细",
     "api": "/wg/payment-items",
     "keywordField": "remark",
+    "hideKeywordSearch": true,
     "description": "维护每张工资单在发放批次中的实发明细",
+    "filters": [
+      { "prop": "paymentBatchId", "label": "发放批次", "type": "select", "lookup": "wageBatches", "filterable": true, "placeholder": "全部批次" },
+      { "prop": "staffId", "label": "员工", "type": "select", "lookup": "staffs", "filterable": true, "placeholder": "全部员工" },
+      { "prop": "status", "label": "状态", "type": "select", "options": "ENUM:WAGE_ITEM_STATUS", "placeholder": "全部状态" }
+    ],
     "columns": [
       {
         "prop": "paymentBatchId",
@@ -1237,6 +1271,9 @@ export const operationsConfigs = [
     "autoCodeField": "whCode",
     "codeBizType": "WAREHOUSE",
     "description": "维护原料、辅料、成品、半成品和不良品仓库",
+    "filters": [
+      { "prop": "status", "label": "状态", "type": "select", "options": "ENUM:WAREHOUSE_STATUS", "placeholder": "全部状态" }
+    ],
     "columns": [
       {
         "prop": "whCode",
@@ -1330,6 +1367,10 @@ export const operationsConfigs = [
     "api": "/st/stocks",
     "keywordField": "item_name",
     "description": "维护材料与成品现存、占用、均价和安全库存",
+    "filters": [
+      { "prop": "warehouseId", "label": "仓库", "type": "select", "lookup": "warehouses", "filterable": true, "placeholder": "全部仓库" },
+      { "prop": "status", "label": "状态", "type": "select", "options": "ENUM:STOCK_STATUS", "placeholder": "全部状态" }
+    ],
     "columns": [
       {
         "prop": "warehouseId",
@@ -1505,6 +1546,13 @@ export const operationsConfigs = [
     "autoCodeField": "flowNo",
     "codeBizType": "STOCK_FLOW",
     "description": "维护材料与成品出入库、批次和来源信息",
+    "filters": [
+      { "prop": "warehouseId", "label": "仓库", "type": "select", "lookup": "warehouses", "filterable": true, "placeholder": "全部仓库" },
+      { "prop": "direction", "label": "方向", "type": "select", "options": "DICT:STOCK_DIRECTION", "placeholder": "全部方向" },
+      { "prop": "bizType", "label": "业务类型", "type": "select", "options": "DICT:STOCK_BIZ_TYPE", "placeholder": "全部业务类型" },
+      { "prop": "status", "label": "记账状态", "type": "select", "options": "ENUM:STOCK_FLOW_STATUS", "placeholder": "全部状态" },
+      { "prop": "flowDate", "label": "业务日期", "type": "daterange" }
+    ],
     "selectable": true,
     "rowActionPermission": "approve",
     "toolbarActions": [
@@ -1747,9 +1795,14 @@ export const operationsConfigs = [
     "autoCodeField": "deviceNo",
     "codeBizType": "DEVICE",
     "description": "维护设备档案、归属、保管人、借调和状态",
+    "filters": [
+      { "prop": "deviceType", "label": "设备类型", "type": "select", "options": "DICT:DEVICE_TYPE", "placeholder": "全部类型" },
+      { "prop": "deptId", "label": "归属部门", "type": "select", "lookup": "depts", "filterable": true, "placeholder": "全部部门" },
+      { "prop": "status", "label": "设备状态", "type": "select", "options": "ENUM:DEVICE_STATUS", "placeholder": "全部状态" }
+    ],
     "rowActions": [
-      { "key": "deviceDispatch", "text": "调度", "btn": "primary" },
-      { "key": "deviceRepair", "text": "报修", "btn": "warning" }
+      { "key": "deviceDispatch", "text": "调度", "btn": "primary", "permission": "add", "resource": "/equipment?tab=device-dispatches" },
+      { "key": "deviceRepair", "text": "报修", "btn": "warning", "permission": "add", "resource": "/equipment?tab=device-repairs" }
     ],
     "columns": [
       {
@@ -1926,6 +1979,12 @@ export const operationsConfigs = [
     "autoCodeField": "logNo",
     "codeBizType": "DEVICE_LOG",
     "description": "维护点检、保养、维修、借调和报废记录",
+    "filters": [
+      { "prop": "logType", "label": "记录类型", "type": "select", "options": "DICT:DEVICE_LOG_TYPE", "placeholder": "全部类型" },
+      { "prop": "deviceId", "label": "设备", "type": "select", "lookup": "devices", "filterable": true, "placeholder": "全部设备" },
+      { "prop": "status", "label": "状态", "type": "select", "options": "ENUM:DEVICE_LOG_STATUS", "placeholder": "全部状态" },
+      { "prop": "logDate", "label": "记录日期", "type": "daterange" }
+    ],
     "columns": [
       {
         "prop": "logNo",
@@ -2073,12 +2132,18 @@ export const operationsConfigs = [
     "autoCodeField": "planNo",
     "codeBizType": "FIN_PLAN",
     "description": "维护订单和采购单对应的收付款计划",
+    "filters": [
+      { "prop": "direction", "label": "收付方向", "type": "select", "options": "DICT:PLAN_DIRECTION", "placeholder": "全部方向" },
+      { "prop": "status", "label": "状态", "type": "select", "options": "ENUM:FIN_PLAN_STATUS", "placeholder": "全部状态" },
+      { "prop": "planDate", "label": "计划日期", "type": "daterange" }
+    ],
     "operationWidth": 260,
     "rowActions": [
       {
         "key": "planRelations",
         "text": "关联应收/应付",
-        "btn": "warning"
+        "btn": "warning",
+        "permission": "view"
       }
     ],
     "columns": [
@@ -2233,6 +2298,11 @@ export const operationsConfigs = [
     "api": "/fin/invoices",
     "keywordField": "invoice_no",
     "description": "维护销项、进项发票及订单、采购单、结算和流水关联",
+    "filters": [
+      { "prop": "invoiceType", "label": "发票类型", "type": "select", "options": "DICT:INVOICE_TYPE", "placeholder": "全部类型" },
+      { "prop": "status", "label": "状态", "type": "select", "options": "ENUM:FIN_INVOICE_STATUS", "placeholder": "全部状态" },
+      { "prop": "invoiceDate", "label": "开票日期", "type": "daterange" }
+    ],
     "columns": [
       {
         "prop": "invoiceNo",

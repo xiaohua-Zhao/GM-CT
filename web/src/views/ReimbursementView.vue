@@ -6,16 +6,16 @@
         <p>提交报账申请并选择审批流，递交后按审批流节点逐级审批；全部节点通过后由财务主管确认并生成付款流水。</p>
       </div>
       <div class="panel-heading-actions">
-        <el-button type="primary" @click="openCreate">新增报账单</el-button>
+        <el-button v-if="canAdd" type="primary" @click="openCreate">新增报账单</el-button>
       </div>
     </div>
 
     <div class="table-toolbar">
       <el-input v-model="query.keyword" class="search-input" clearable placeholder="搜索报账单号、事项、事由、报账人" @keyup.enter="search" />
-      <el-select v-model="query.status" clearable placeholder="状态" style="width: 140px">
+      <el-select v-model="query.status" clearable placeholder="状态" style="width: 140px" @change="search">
         <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
-      <el-select v-model="query.reimburseType" clearable placeholder="报销类型" style="width: 150px">
+      <el-select v-model="query.reimburseType" clearable placeholder="报销类型" style="width: 150px" @change="search">
         <el-option v-for="item in typeOptions" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
       <el-button type="primary" plain @click="search">查询</el-button>
@@ -23,7 +23,7 @@
       <div class="table-toolbar-actions"><span class="record-count">共 {{ total }} 条</span></div>
     </div>
 
-    <el-table v-loading="loading" :data="rows" row-key="id" border stripe empty-text="暂无报账数据">
+    <el-table v-loading="loading" :data="rows" row-key="id" border stripe :empty-text="emptyText">
       <el-table-column prop="reimburseNo" label="报账单号" width="145" />
       <el-table-column label="报销类型" width="115">
         <template #default="{ row }">{{ typeLabel(row.reimburseType) }}</template>
@@ -329,11 +329,11 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { uploadAttachment } from '../api/system'
 import { getCompanyAccountOptions } from '../api/companyAccounts'
 import { getApprovalFlowOptions } from '../api/approvalFlows'
-import { getStoredUser } from '../utils/auth'
+import { getStoredUser, hasPermission } from '../utils/auth'
 import { enumOptions, dictOptions } from '../utils/options'
 import FinFlowDetailDialog from '../components/FinFlowDetailDialog.vue'
 import LookupPickerDialog from '../components/LookupPickerDialog.vue'
-import { REIMBURSE_ATTACH_CATEGORIES } from '../constants/business'
+import { PERMISSION_ACTION, REIMBURSE_ATTACH_CATEGORIES } from '../constants/business'
 import {
   getReimbursements, getReimbursementInit, getReimbursementDetail, createReimbursement,
   updateReimbursement, deleteReimbursement, submitReimbursement, approveReimbursement,
@@ -351,6 +351,12 @@ const total = ref(0)
 const current = ref(1)
 const size = ref(10)
 const query = reactive({ keyword: '', status: null, reimburseType: null })
+// 报账单管理在左侧独立菜单和财务工作区各有一个入口，任一入口有新增权限即可新增。
+const canAdd = computed(() => hasPermission('/finance?tab=finance-reimbursements', PERMISSION_ACTION.ADD)
+  || hasPermission('/finance-reimbursements', PERMISSION_ACTION.ADD))
+const emptyText = computed(() => (String(query.keyword || '').trim() || query.status || query.reimburseType)
+  ? '没有符合条件的报账单，可调整筛选或点击「重置」'
+  : '暂无报账数据')
 const flowOptions = ref([])
 const banks = ref([])
 const statusOptions = computed(() => enumOptions('REIMBURSE_STATUS'))

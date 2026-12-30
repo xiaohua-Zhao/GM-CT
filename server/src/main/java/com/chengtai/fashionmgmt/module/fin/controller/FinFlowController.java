@@ -77,6 +77,10 @@ public class FinFlowController extends CodeAwareCrudController<FinFlow> {
     @Override
     protected IPage<FinFlow> pageData(long current, long size, String keyword, Integer stage,
                                       Map<String, Object> filters) {
+        // 资金流水列表固定带 scope=flows，走通用字段筛选（支持流水类型、结清状态、审核状态、业务日期区间）。
+        if (filters != null && "flows".equals(String.valueOf(filters.get("scope")))) {
+            return super.pageData(current, size, keyword, stage, filters);
+        }
         if (!FinFlowQuery.hasLedgerFilter(filters)) {
             return super.pageData(current, size, keyword, stage);
         }

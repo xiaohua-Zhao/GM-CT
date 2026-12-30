@@ -149,7 +149,7 @@
           <div><strong>收款计划</strong><small>计划只维护定金、中间款、尾款等安排，不代表已经发生收款</small></div>
           <div v-if="canManageReceiptPlans" class="detail-actions" style="margin-left:auto">
             <el-button type="primary" :loading="plansSaving" @click="saveAllReceiptPlans">保存收款计划</el-button>
-            <el-button type="primary" plain @click="openReceiptPlanCreate">新增收款计划</el-button>
+            <el-button v-if="canCreateReceiptPlan" type="primary" plain @click="openReceiptPlanCreate">新增收款计划</el-button>
           </div>
         </div>
         <el-alert title="收款计划与实际收款相互独立；实际收款进度以财务模块的应收和收款流水为准。" type="info" show-icon :closable="false" style="margin-bottom:12px" />
@@ -182,7 +182,7 @@
           </el-table-column>
           <el-table-column v-if="canManageReceiptPlans" label="操作" width="90" align="center" fixed="right">
             <template #default="{ row }">
-              <el-button link type="danger" @click="removeReceiptPlan(row)">删除</el-button>
+              <el-button v-if="canDeleteReceiptPlan" link type="danger" @click="removeReceiptPlan(row)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -218,7 +218,7 @@
             <el-table-column label="确认结果" width="100"><template #default="{ row }">{{ sampleConfirmText(row.confirmResult) }}</template></el-table-column>
             <el-table-column prop="sendDate" label="寄出日期" width="115" />
             <el-table-column prop="confirmDate" label="确认日期" width="115" />
-            <el-table-column label="操作" width="140"><template #default="{ row }"><el-button v-if="row.status === SAMPLE_STATUS.SENT || row.status === SAMPLE_STATUS.CONFIRMING" link type="success" @click="openSampleConfirm(row)">客户确认</el-button><el-button link @click="goSamples">查看全部</el-button></template></el-table-column>
+            <el-table-column label="操作" width="140"><template #default="{ row }"><el-button v-if="canConfirmSample && (row.status === SAMPLE_STATUS.SENT || row.status === SAMPLE_STATUS.CONFIRMING)" link type="success" @click="openSampleConfirm(row)">客户确认</el-button><el-button link @click="goSamples">查看全部</el-button></template></el-table-column>
           </el-table>
         </section>
       </el-tab-pane>
@@ -265,7 +265,7 @@
     </el-dialog>
 
     <el-dialog v-model="planManageVisible" title="生产计划" width="860px" destroy-on-close>
-      <div class="detail-section-heading"><div><strong>订单生产计划</strong><small>计划下达后订单进入生产中</small></div><el-button type="primary" plain @click="openPlanCreate">新增生产计划</el-button></div>
+      <div class="detail-section-heading"><div><strong>订单生产计划</strong><small>计划下达后订单进入生产中</small></div><el-button v-if="canCreatePlan" type="primary" plain @click="openPlanCreate">新增生产计划</el-button></div>
       <el-table :data="productionPlans" border stripe empty-text="暂无生产计划">
         <el-table-column prop="prodPlanNo" label="计划单号" width="160" />
         <el-table-column prop="prodQty" label="计划数量" width="110" />
@@ -372,9 +372,9 @@ import { auditOrder, closeOrderFlow, createOrderFlow, createOrderItem, createOrd
 import { confirmSample } from '../api/samples'
 import { loadLookupData } from '../api/lookups'
 import { dictOptions, enumOptions } from '../utils/options'
-import { getStoredUser } from '../utils/auth'
+import { hasPermission, getStoredUser } from '../utils/auth'
 import { getSelectableCompanies, getSelectedCompanyId } from '../utils/company'
-import { AUDIT_RESULT, FIN_FLOW_STATUS, ORDER_STATUS, SAMPLE_STATUS } from '../constants/business'
+import { AUDIT_RESULT, FIN_FLOW_STATUS, ORDER_STATUS, PERMISSION_ACTION, SAMPLE_STATUS } from '../constants/business'
 
 const props = defineProps({
   mode: { type: String, default: 'detail' },
@@ -458,17 +458,25 @@ const filteredDeptOptions = computed(() => {
     .sort((a, b) => (Number(a.deptLevel || 0) - Number(b.deptLevel || 0)) || (Number(a.sortNo || 0) - Number(b.sortNo || 0)) || (Number(a.id) - Number(b.id)))
 })
 const pageTitle = computed(() => isCreate.value ? '新增订单' : props.mode === 'edit' ? '编辑订单' : '订单详情')
-const formEditable = computed(() => isCreate.value || form.editable === true)
+const canAddOrder = computed(() => hasPermission('/orders', PERMISSION_ACTION.ADD))
+const canEditOrder = computed(() => hasPermission('/orders', PERMISSION_ACTION.EDIT))
+const canDeleteOrder = computed(() => hasPermission('/orders', PERMISSION_ACTION.DELETE))
+const canApproveOrder = computed(() => hasPermission('/orders', PERMISSION_ACTION.APPROVE))
+const canConfirmSample = computed(() => hasPermission('/samples', PERMISSION_ACTION.APPROVE))
+const canCreateReceiptPlan = computed(() => hasPermission('/finance?tab=finance-plans', PERMISSION_ACTION.ADD))
+const canDeleteReceiptPlan = computed(() => hasPermission('/finance?tab=finance-plans', PERMISSION_ACTION.DELETE))
+const formEditable = computed(() => isCreate.value ? canAddOrder.value : (form.editable === true && canEditOrder.value))
 // 订单详情页只要当前状态允许编辑，就直接开放编辑和保存，不再需要先点「编辑订单」。
-const itemEditable = computed(() => isCreate.value || form.editable === true)
-const canAudit = computed(() => !isCreate.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT].includes(form.status))
-const canMakeSamples = computed(() => !isCreate.value && form.status === ORDER_STATUS.AUDITED)
-const canCreatePlan = computed(() => !isCreate.value && form.status === ORDER_STATUS.SAMPLE_COMPLETED)
-const canMarkSampleCompleted = computed(() => !isCreate.value && [ORDER_STATUS.AUDITED, ORDER_STATUS.SAMPLE_GENERATING].includes(form.status))
-const canDelete = computed(() => !isCreate.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT, ORDER_STATUS.CLOSED].includes(form.status))
-const canManageReceiptPlans = computed(() => !isCreate.value && !!props.orderId && [ORDER_STATUS.INITIAL, ORDER_STATUS.AUDITED, ORDER_STATUS.SAMPLE_GENERATING, ORDER_STATUS.SAMPLE_COMPLETED, ORDER_STATUS.WAIT_PRODUCING, ORDER_STATUS.PRODUCING, ORDER_STATUS.PRODUCTION_COMPLETED].includes(form.status))
+const itemEditable = computed(() => formEditable.value)
+const canAudit = computed(() => !isCreate.value && canApproveOrder.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT].includes(form.status))
+const canMakeSamples = computed(() => !isCreate.value && canEditOrder.value && form.status === ORDER_STATUS.AUDITED)
+const canCreatePlan = computed(() => !isCreate.value && canEditOrder.value && form.status === ORDER_STATUS.SAMPLE_COMPLETED)
+const canMarkSampleCompleted = computed(() => !isCreate.value && canEditOrder.value && [ORDER_STATUS.AUDITED, ORDER_STATUS.SAMPLE_GENERATING].includes(form.status))
+const canDelete = computed(() => !isCreate.value && canDeleteOrder.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT, ORDER_STATUS.CLOSED].includes(form.status))
+const canManageReceiptPlans = computed(() => !isCreate.value && !!props.orderId && hasPermission('/finance?tab=finance-plans', PERMISSION_ACTION.EDIT)
+  && [ORDER_STATUS.INITIAL, ORDER_STATUS.AUDITED, ORDER_STATUS.SAMPLE_GENERATING, ORDER_STATUS.SAMPLE_COMPLETED, ORDER_STATUS.WAIT_PRODUCING, ORDER_STATUS.PRODUCING, ORDER_STATUS.PRODUCTION_COMPLETED].includes(form.status))
 const currentCustomerCode = computed(() => unitOptions.value.find(item => Number(item.id) === Number(form.unitId))?.unitCode || '')
-const canClose = computed(() => !isCreate.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT].includes(form.status))
+const canClose = computed(() => !isCreate.value && canApproveOrder.value && [ORDER_STATUS.INITIAL, ORDER_STATUS.REAUDIT].includes(form.status))
 // 主表税率下拉可选值（百分比）；form.taxRate 与明细行 taxRate 均按小数存储（13% => 0.13）。
 const taxRateOptions = [1, 3, 7, 9, 11, 13, 14]
 const taxRatePercent = computed({

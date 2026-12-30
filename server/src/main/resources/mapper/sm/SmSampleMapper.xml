@@ -57,6 +57,9 @@
         <if test="keyword != null and keyword != ''">
             AND s.${keywordColumn} LIKE CONCAT('%', #{keyword}, '%')
         </if>
+        <if test="status != null">
+            AND s.status = #{status}
+        </if>
         ORDER BY s.created_at DESC
     </select>
 

@@ -9,10 +9,10 @@
       <div class="page-actions">
         <el-button @click="router.push('/purchases')">返回采购列表</el-button>
         <el-button @click="loadAll">刷新</el-button>
-        <el-button v-if="isReviewStage && !order.reviewerId" type="primary" plain @click="openReviewSubmit">提交评审</el-button>
+        <el-button v-if="isReviewStage && !order.reviewerId && canApprovePurchase" type="primary" plain @click="openReviewSubmit">提交评审</el-button>
         <el-button v-if="canSelfApprove" type="success" @click="selfApprove">本人评审通过</el-button>
-        <el-button v-if="isReviewerMe" type="success" @click="reviewPass">评审通过</el-button>
-        <el-button v-if="isReviewerMe" type="danger" @click="openReviewReject">评审不通过</el-button>
+        <el-button v-if="isReviewerMe && canApprovePurchase" type="success" @click="reviewPass">评审通过</el-button>
+        <el-button v-if="isReviewerMe && canApprovePurchase" type="danger" @click="openReviewReject">评审不通过</el-button>
         <el-button v-if="canWithdraw" @click="withdrawReview">撤回评审</el-button>
         <el-button v-if="canArrive" type="success" @click="openArrive">到货</el-button>
         <el-button v-if="canFinishArrival" type="primary" plain @click="finishArrival">确认到货完成</el-button>
@@ -148,7 +148,7 @@
         <div class="detail-title compact"><span>03</span>
           <div><strong>采购明细</strong><small>维护物料、数量、价格和到货信息</small></div>
         </div>
-        <el-button type="primary" plain :disabled="!canEditItems" @click="openItemCreate">新增采购明细</el-button>
+        <el-button type="primary" plain :disabled="!canCreateItem" @click="openItemCreate">新增采购明细</el-button>
       </div>
       <el-table :data="items" border empty-text="暂无采购明细">
         <el-table-column label="材料编码" width="130"><template #default="{row}">{{ row.materialCode || materialCodeOf(row.materialId) }}</template></el-table-column>
@@ -167,8 +167,8 @@
         <el-table-column prop="arriveDate" label="行交期" width="105"/>
         <el-table-column label="操作" width="130" fixed="right">
           <template #default="{row}">
-            <el-button link type="primary" :disabled="!canEditItems" @click="openItemEdit(row)">编辑</el-button>
-            <el-button link type="danger" :disabled="!canEditItems || Number(row.qtyReceived || 0) > 0" @click="removeItem(row)">删除</el-button>
+            <el-button link type="primary" :disabled="!canUpdateItem" @click="openItemEdit(row)">编辑</el-button>
+            <el-button link type="danger" :disabled="!canRemoveItem || Number(row.qtyReceived || 0) > 0" @click="removeItem(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -193,7 +193,7 @@
         <el-table-column label="操作" width="160" fixed="right">
           <template #default="{row}">
             <el-button link type="primary" @click="openReceiptDetail(row)">查看明细</el-button>
-            <el-button v-if="Number(row.status) === RECEIPT_STATUS.WAIT_CHECK" link type="success" @click="confirmReceiptRow(row)">确认入库</el-button>
+            <el-button v-if="Number(row.status) === RECEIPT_STATUS.WAIT_CHECK" link type="success" :disabled="!canConfirmReceipt" @click="confirmReceiptRow(row)">确认入库</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -204,7 +204,7 @@
         <div class="detail-title compact"><span>05</span>
           <div><strong>付款计划</strong><small>计划只安排预付款、中间款、尾款等节点，不代表已经发生付款</small></div>
         </div>
-        <el-button type="primary" plain @click="openPlanCreate">新增付款计划</el-button>
+        <el-button type="primary" plain :disabled="!canCreatePlan" @click="openPlanCreate">新增付款计划</el-button>
       </div>
       <el-alert title="付款计划与实际付款相互独立；实际付款进度以财务模块的应付和付款流水为准。" type="info" show-icon :closable="false" style="margin-bottom:12px" />
       <el-table :data="plans" border empty-text="暂无付款计划">
@@ -220,8 +220,8 @@
         <el-table-column prop="remark" label="备注" min-width="150" show-overflow-tooltip />
         <el-table-column label="操作" width="130">
           <template #default="{row}">
-            <el-button link type="primary" @click="openPlanEdit(row)">编辑</el-button>
-            <el-button link type="danger" @click="removePlan(row)">删除</el-button>
+            <el-button link type="primary" :disabled="!canUpdatePlan" @click="openPlanEdit(row)">编辑</el-button>
+            <el-button link type="danger" :disabled="!canRemovePlan" @click="removePlan(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -431,8 +431,8 @@ import {useRoute, useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {loadLookupData, lookupDefinitions} from '../api/lookups'
 import {dictOptions, enumOptions} from '../utils/options'
-import {FIN_FLOW_STATUS, PURCHASE_ARRIVE_FINISH_MODE, PURCHASE_REVIEW_MODE, PURCHASE_STATUS, RECEIPT_STATUS} from '../constants/business'
-import {getStoredUser} from '../utils/auth'
+import {FIN_FLOW_STATUS, PERMISSION_ACTION, PURCHASE_ARRIVE_FINISH_MODE, PURCHASE_REVIEW_MODE, PURCHASE_STATUS, RECEIPT_STATUS} from '../constants/business'
+import {getStoredUser, hasPermission} from '../utils/auth'
 import LookupPickerDialog from '../components/LookupPickerDialog.vue'
 import ReceiptDetailDialog from '../components/ReceiptDetailDialog.vue'
 import {
@@ -532,13 +532,25 @@ const reviewerDisplay = computed(() => staffTextOf(order.reviewerId))
 const isReviewStage = computed(() => [PURCHASE_STATUS.WAIT_AUDIT, PURCHASE_STATUS.RE_AUDIT].includes(Number(order.status)))
 const isReviewerMe = computed(() => Number(order.status) === PURCHASE_STATUS.WAIT_AUDIT && order.reviewerId != null && Number(order.reviewerId) === Number(currentUser.value.id))
 const isOwner = computed(() => Number(currentUser.value.id) === Number(order.buyerId) || Number(currentUser.value.id) === Number(order.createdBy))
-const canSelfApprove = computed(() => isReviewStage.value && !order.reviewerId && isOwner.value)
-const canWithdraw = computed(() => Number(order.status) === PURCHASE_STATUS.WAIT_AUDIT && order.reviewerId != null && isOwner.value)
-const canArrive = computed(() => [PURCHASE_STATUS.AUDITED, PURCHASE_STATUS.PART_ARRIVED].includes(Number(order.status)) && !order.arriveFinishMode)
-const canFinishArrival = computed(() => Number(order.status) === PURCHASE_STATUS.PART_ARRIVED && !receipts.value.some(r => Number(r.status) === RECEIPT_STATUS.WAIT_CHECK))
-const canClose = computed(() => [PURCHASE_STATUS.WAIT_AUDIT, PURCHASE_STATUS.RE_AUDIT, PURCHASE_STATUS.AUDITED].includes(Number(order.status)) && receipts.value.length === 0)
+const canSelfApprove = computed(() => isReviewStage.value && !order.reviewerId && isOwner.value && canApprovePurchase.value)
+const canWithdraw = computed(() => Number(order.status) === PURCHASE_STATUS.WAIT_AUDIT && order.reviewerId != null && isOwner.value && canApprovePurchase.value)
+const canArrive = computed(() => [PURCHASE_STATUS.AUDITED, PURCHASE_STATUS.PART_ARRIVED].includes(Number(order.status)) && !order.arriveFinishMode && canCreateReceipt.value)
+const canFinishArrival = computed(() => Number(order.status) === PURCHASE_STATUS.PART_ARRIVED && !receipts.value.some(r => Number(r.status) === RECEIPT_STATUS.WAIT_CHECK) && canApprovePurchase.value)
+const canClose = computed(() => [PURCHASE_STATUS.WAIT_AUDIT, PURCHASE_STATUS.RE_AUDIT, PURCHASE_STATUS.AUDITED].includes(Number(order.status)) && receipts.value.length === 0 && canApprovePurchase.value)
 const canEditItems = computed(() => [PURCHASE_STATUS.WAIT_AUDIT, PURCHASE_STATUS.RE_AUDIT, PURCHASE_STATUS.AUDITED].includes(Number(order.status)))
-const canSaveOrder = computed(() => ![PURCHASE_STATUS.STORED, PURCHASE_STATUS.CLOSED].includes(Number(order.status)))
+const canSaveOrder = computed(() => ![PURCHASE_STATUS.STORED, PURCHASE_STATUS.CLOSED].includes(Number(order.status)) && canEditPurchase.value)
+// 操作按钮权限：与后端接口权限口径对齐，避免按钮可点但保存/提交时 403。
+const canEditPurchase = computed(() => hasPermission('/purchases', PERMISSION_ACTION.EDIT))
+const canApprovePurchase = computed(() => hasPermission('/purchases', PERMISSION_ACTION.APPROVE))
+const canCreateReceipt = computed(() => hasPermission('/purchases?tab=purchase-receipts', PERMISSION_ACTION.ADD))
+const canConfirmReceipt = computed(() => hasPermission('/purchases?tab=purchase-receipts', PERMISSION_ACTION.APPROVE))
+const canCreateItem = computed(() => canEditItems.value && hasPermission('/purchases', PERMISSION_ACTION.ADD))
+const canUpdateItem = computed(() => canEditItems.value && canEditPurchase.value)
+const canRemoveItem = computed(() => canEditItems.value && hasPermission('/purchases', PERMISSION_ACTION.DELETE))
+// 付款计划由财务模块维护，权限跟随财务侧付款计划页签。
+const canCreatePlan = computed(() => hasPermission('/finance?tab=finance-plans', PERMISSION_ACTION.ADD))
+const canUpdatePlan = computed(() => hasPermission('/finance?tab=finance-plans', PERMISSION_ACTION.EDIT))
+const canRemovePlan = computed(() => hasPermission('/finance?tab=finance-plans', PERMISSION_ACTION.DELETE))
 const reviewerOptions = computed(() => staffOptions.value.filter(s => Number(s.id) !== Number(currentUser.value.id)))
 const auditByText = computed(() => staffTextOf(order.auditBy))
 
@@ -701,26 +713,34 @@ async function loadAll() {
   loading.value = true;
   try {
     const id = route.params.id;
-    const [o, i, p, fp, v, supResponse, staff, dept, units, mat, plansData, ordersData, wh] = await Promise.all([
+    // 主单据失败才中断；明细、付款计划、财务进度、发票等关联数据并行加载失败时降级展示，
+    // 避免因单个跨模块接口无权限导致整页空白。
+    const [orderRes, itemRes, planRes, progressRes, invoiceRes, supRes, staffRes, deptRes, unitRes, matRes, prodPlanRes, allOrderRes, warehouseRes] = await Promise.allSettled([
       getPurchaseOrder(id), getPurchaseItems(id), getPurchasePlans(id), getPurchaseFinanceProgress(id), getPurchaseInvoices(id),
       getEnabledSuppliers(), loadLookupData('staffs'), loadLookupData('depts'),
       loadLookupData('units'), loadLookupData('materials'), loadLookupData('prodPlans'), loadLookupData('orders'),
       loadLookupData('warehouses')
     ]);
+    if (orderRes.status === 'rejected') throw orderRes.reason;
+    const fulfilled = res => res.status === 'fulfilled' ? res.value : null;
+    const o = orderRes.value, i = fulfilled(itemRes), p = fulfilled(planRes), fp = fulfilled(progressRes), v = fulfilled(invoiceRes), supResponse = fulfilled(supRes);
+    if ([itemRes, planRes, progressRes, invoiceRes].some(res => res.status === 'rejected')) {
+      ElMessage.warning('部分关联数据加载失败，已按可访问范围展示');
+    }
     Object.keys(order).forEach(k => delete order[k]);
     Object.assign(order, o.data.data || {});
-    items.value = i.data.data || [];
-    plans.value = p.data.data || [];
-    financeProgress.value = fp.data?.data || emptyFinanceProgress();
-    invoices.value = v.data.data || [];
-    supplierOptions.value = supResponse.data?.data || [];
-    staffOptions.value = staff;
-    deptOptions.value = dept;
-    unitOptions.value = units;
-    materialOptions.value = mat;
-    prodPlanOptions.value = plansData;
-    allOrders.value = ordersData;
-    warehouseOptions.value = wh || [];
+    items.value = i?.data?.data || [];
+    plans.value = p?.data?.data || [];
+    financeProgress.value = fp?.data?.data || emptyFinanceProgress();
+    invoices.value = v?.data?.data || [];
+    supplierOptions.value = supResponse?.data?.data || [];
+    staffOptions.value = fulfilled(staffRes) || [];
+    deptOptions.value = fulfilled(deptRes) || [];
+    unitOptions.value = fulfilled(unitRes) || [];
+    materialOptions.value = fulfilled(matRes) || [];
+    prodPlanOptions.value = fulfilled(prodPlanRes) || [];
+    allOrders.value = fulfilled(allOrderRes) || [];
+    warehouseOptions.value = fulfilled(warehouseRes) || [];
     // 到货记录与订单基础信息并行加载，用于区块展示和按钮状态判断。
     try {
       const rr = await getPurchaseReceiptsByPo(id)

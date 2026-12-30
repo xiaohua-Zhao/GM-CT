@@ -54,25 +54,25 @@
       <div class="matter-filter-grid">
         <div class="matter-filter-item">
           <span class="matter-filter-label">关键词</span>
-          <el-input v-model="query.keyword" clearable :placeholder="filterKeywordPlaceholder" @keyup.enter="search" />
+          <el-input v-model="query.keyword" clearable :placeholder="filterKeywordPlaceholder" @keyup.enter="search" @clear="search" />
         </div>
 
         <template v-if="isFireView">
           <div class="matter-filter-item">
             <span class="matter-filter-label">隐患等级</span>
-            <el-select v-model="query.riskLevel" clearable placeholder="全部隐患等级">
+            <el-select v-model="query.riskLevel" clearable placeholder="全部隐患等级" @change="search">
               <el-option v-for="item in hazardOptions" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
           </div>
           <div class="matter-filter-item">
             <span class="matter-filter-label">整改状态</span>
-            <el-select v-model="query.rectifyStatus" clearable placeholder="全部整改状态">
+            <el-select v-model="query.rectifyStatus" clearable placeholder="全部整改状态" @change="search">
               <el-option v-for="item in rectifyStatusOptions" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
           </div>
           <div class="matter-filter-item">
             <span class="matter-filter-label">责任部门</span>
-            <el-select v-model="query.rectifyDeptId" filterable clearable placeholder="全部责任部门">
+            <el-select v-model="query.rectifyDeptId" filterable clearable placeholder="全部责任部门" @change="search">
               <el-option v-for="item in deptOptions" :key="item.id" :label="deptLabel(item)" :value="item.id" />
             </el-select>
           </div>
@@ -81,20 +81,20 @@
         <template v-else>
           <div class="matter-filter-item">
             <span class="matter-filter-label">年度固定消费</span>
-            <el-select v-model="query.fixedExpense" clearable placeholder="全部">
+            <el-select v-model="query.fixedExpense" clearable placeholder="全部" @change="search">
               <el-option label="是" :value="1" />
               <el-option label="否" :value="0" />
             </el-select>
           </div>
           <div class="matter-filter-item">
             <span class="matter-filter-label">风险等级</span>
-            <el-select v-model="query.riskLevel" clearable placeholder="全部风险等级">
+            <el-select v-model="query.riskLevel" clearable placeholder="全部风险等级" @change="search">
               <el-option v-for="item in riskOptions" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
           </div>
           <div class="matter-filter-item">
             <span class="matter-filter-label">事项状态</span>
-            <el-select v-model="query.status" clearable placeholder="全部状态">
+            <el-select v-model="query.status" clearable placeholder="全部状态" @change="search">
               <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
           </div>
@@ -113,7 +113,7 @@
         border
         stripe
         :row-class-name="rowClassName"
-        :empty-text="isFireView ? '暂无消防整改事项，点击右上角新增' : '暂无其他事项，点击右上角新增'"
+        :empty-text="emptyText"
       >
         <template v-if="isFireView">
           <el-table-column prop="miscNo" label="事项单号" width="145" />
@@ -553,6 +553,12 @@ const query = reactive({
   rectifyStatus: null,
   rectifyDeptId: null
 })
+const hasActiveQuery = computed(() => String(query.keyword || '').trim() !== ''
+  || query.fixedExpense != null || query.riskLevel != null || query.status != null
+  || query.rectifyStatus != null || query.rectifyDeptId != null)
+const emptyText = computed(() => hasActiveQuery.value
+  ? (isFireView.value ? '没有符合条件的消防整改事项，可调整筛选或点击「重置」' : '没有符合条件的事项，可调整筛选或点击「重置」')
+  : (isFireView.value ? '暂无消防整改事项，点击右上角新增' : '暂无其他事项，点击右上角新增'))
 const overview = reactive({
   total: 0,
   fixedExpenseCount: 0,

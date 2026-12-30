@@ -46,6 +46,21 @@ public class SmSampleController extends CodeAwareCrudController<SmSample> {
     /** 写入样衣编号。 */
     @Override protected void setBusinessCode(SmSample entity, String code) { entity.setSampleNo(code); }
 
+    /** 样衣分页：支持按状态筛选，避免前端只过滤当前页。 */
+    @Override
+    protected com.baomidou.mybatisplus.core.metadata.IPage<SmSample> pageData(long current, long size, String keyword,
+                                                                             Integer stage, Map<String, Object> filters) {
+        Integer status = null;
+        if (filters != null) {
+            Object value = filters.get("status");
+            String text = value == null ? null : String.valueOf(value).trim();
+            if (org.springframework.util.StringUtils.hasText(text)) {
+                try { status = Integer.valueOf(text); } catch (NumberFormatException ignored) { }
+            }
+        }
+        return service.page(current, size, keyword, keywordField(), status);
+    }
+
     /** 查询可制作样衣的订单。 */
     @Operation(summary = "查询可制作样衣订单")
     @GetMapping("/eligible-orders")

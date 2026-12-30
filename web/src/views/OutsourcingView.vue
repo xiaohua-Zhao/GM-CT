@@ -7,7 +7,7 @@
       </div>
       <div class="page-actions">
         <el-button @click="loadList">刷新</el-button>
-        <el-button type="primary" @click="openCreate">新增{{ activeTab === 'out' ? '委外加工' : '受托加工' }}</el-button>
+        <el-button v-if="canAdd" type="primary" @click="openCreate">新增{{ activeTab === 'out' ? '委外加工' : '受托加工' }}</el-button>
       </div>
     </div>
 
@@ -21,8 +21,8 @@
     <section class="content-panel detail-section">
       <div class="section-heading">
         <div class="filter-row">
-          <el-input v-model="keyword" clearable placeholder="搜索单号 / 加工厂或委托单位 / 款式" style="width:280px" @keyup.enter="loadList" />
-          <el-select v-model="statusFilter" clearable placeholder="全部状态" style="width:150px">
+          <el-input v-model="keyword" clearable placeholder="搜索单号 / 加工厂或委托单位 / 款式" style="width:280px" @keyup.enter="loadList" @clear="loadList" />
+          <el-select v-model="statusFilter" clearable placeholder="全部状态" style="width:150px" @change="loadList">
             <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
           <el-button type="primary" plain @click="loadList">查询</el-button>
@@ -30,7 +30,7 @@
         <span class="picker-tip">共 {{ rows.length }} 条</span>
       </div>
 
-      <el-table v-if="activeTab === 'out'" v-loading="loading" :data="rows" border empty-text="暂无委外加工单" @row-click="goDetail">
+      <el-table v-if="activeTab === 'out'" v-loading="loading" :data="rows" border :empty-text="emptyText" @row-click="goDetail">
         <el-table-column label="委外单号" width="150">
           <template #default="{ row }"><el-button link type="primary" @click.stop="goDetail(row)">{{ row.outNo }}</el-button></template>
         </el-table-column>
@@ -59,7 +59,7 @@
         </el-table-column>
       </el-table>
 
-      <el-table v-else v-loading="loading" :data="rows" border empty-text="暂无受托加工单" @row-click="goDetail">
+      <el-table v-else v-loading="loading" :data="rows" border :empty-text="emptyText" @row-click="goDetail">
         <el-table-column label="受托单号" width="150">
           <template #default="{ row }"><el-button link type="primary" @click.stop="goDetail(row)">{{ row.inNo }}</el-button></template>
         </el-table-column>
@@ -346,11 +346,20 @@ import {
   createInOrder, createOutOrder, deliverInOrder, listInOrders, listOutOrders, listStyleProcesses, receiveOutOrder
 } from '../api/outsourcing'
 import LookupPickerDialog from '../components/LookupPickerDialog.vue'
+import { PERMISSION_ACTION } from '../constants/business'
+import { hasPermission } from '../utils/auth'
 
 const router = useRouter()
+// 外部加工页面新增单据对应 POST /api/oc/**，按「外部加工-新增」控制按钮。
+const canAdd = computed(() => hasPermission('/outsourcing', PERMISSION_ACTION.ADD))
 const activeTab = ref('out')
 const keyword = ref('')
 const statusFilter = ref(null)
+const emptyText = computed(() => {
+  const filtered = String(keyword.value || '').trim() !== '' || statusFilter.value != null
+  const base = activeTab.value === 'out' ? '委外加工单' : '受托加工单'
+  return filtered ? `没有符合条件的${base}，可调整筛选或清空条件` : `暂无${base}，点击右上角新增`
+})
 const loading = ref(false)
 const saving = ref(false)
 const rows = ref([])

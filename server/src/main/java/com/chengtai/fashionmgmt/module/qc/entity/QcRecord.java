@@ -17,6 +17,10 @@ public class QcRecord extends LogicEntity implements com.chengtai.fashionmgmt.co
     private Long companyId; // 所属公司ID
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private String companyName; // 所属公司名称（非表字段）
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String orderNo; // 订单号（列表展示用）
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String taskNo; // 工序任务号（列表展示用）
     @TableId(value = "qc_record_id", type = IdType.AUTO)
     private Long id;
     private Long deptId;

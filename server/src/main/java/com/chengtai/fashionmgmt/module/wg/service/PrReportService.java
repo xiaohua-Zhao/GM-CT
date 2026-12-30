@@ -101,6 +101,11 @@ public class PrReportService extends AbstractBaseService<PrReportMapper, PrRepor
             if (status != null) {
                 query.eq("status", status);
             }
+            // 工序筛选：列表筛选传 processStage，兼容原有 stage 参数
+            Integer processStage = asInt(filters.get("processStage"));
+            if (processStage != null) {
+                query.eq("process_stage", processStage);
+            }
             String dateFrom = asText(filters.get("dateFrom"));
             if (dateFrom != null) {
                 query.ge("work_date", dateFrom);

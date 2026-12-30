@@ -5,7 +5,7 @@
         <p class="order-breadcrumb">生产管理 / 生产计划</p>
         <h1 class="page-title">生产计划</h1>
       </div>
-      <el-button type="primary" @click="openCreate">新增生产计划</el-button>
+      <el-button v-if="canAddPlan" type="primary" @click="openCreate">新增生产计划</el-button>
     </div>
 
     <section class="content-panel filter-panel plan-filter-panel">
@@ -362,7 +362,7 @@
       <template #footer>
         <el-button @click="reqVisible=false">关闭</el-button>
         <template v-if="isDraft">
-          <el-button type="primary" :loading="reqSaving" :disabled="!planEditable" @click="saveReqDraft">保存领料单</el-button>
+          <el-button type="primary" :loading="reqSaving" :disabled="!planEditable || !canSaveReq" @click="saveReqDraft">保存领料单</el-button>
         </template>
         <template v-else-if="reqActive">
           <!-- 领料单动作由 config/flowRules.js 的 MATERIAL_REQ 规则决定 -->
@@ -438,7 +438,8 @@ import { getPlanPage, getEligibleOrders, getEligibleOrderDetail, getPlanDeptOpti
   getPlanProgressBatch } from '../api/productionPlans'
 import { listStyleMaterials, listStyleProcesses } from '../api/styles'
 import { loadLookupData } from '../api/lookups'
-import { MATERIAL_REQ_STATUS, MATERIAL_REQ_TYPE, PLAN_STATUS, PROCESS_STAGE } from '../constants/business'
+import { MATERIAL_REQ_STATUS, MATERIAL_REQ_TYPE, PERMISSION_ACTION, PLAN_STATUS, PROCESS_STAGE } from '../constants/business'
+import { hasPermission } from '../utils/auth'
 import { dictOptions, enumOptions } from '../utils/options'
 import StatusTag from '../components/StatusTag.vue'
 import LookupPickerDialog from '../components/LookupPickerDialog.vue'
@@ -602,9 +603,28 @@ const planEditable = computed(() => currentPlanRow.value?.status === PLAN_STATUS
 
 // 动作实现表：key 与 config/flowRules.js 中 PLAN / MATERIAL_REQ 的 actions[].key 对应。
 const handlers = { edit: openEdit, req: openRequisition, release: releaseProduction, remove: removePlan }
+// 计划行操作按实际接口动作过滤：编辑/领料需修改权限，下发生产需审批权限，删除需删除权限。
+const PLAN_ACTION_PERMISSIONS = {
+  edit: PERMISSION_ACTION.EDIT,
+  req: PERMISSION_ACTION.EDIT,
+  release: PERMISSION_ACTION.APPROVE,
+  remove: PERMISSION_ACTION.DELETE
+}
+const canAddPlan = computed(() => hasPermission('/production', PERMISSION_ACTION.ADD))
 const rowActions = row => actionsOf('PLAN', row)
+  .filter(action => !PLAN_ACTION_PERMISSIONS[action.key] || hasPermission('/production', PLAN_ACTION_PERMISSIONS[action.key]))
 const reqCtx = computed(() => ({ planEditable: planEditable.value }))
-const reqActions = computed(() => (reqActive.value ? actionsOf('MATERIAL_REQ', reqActive.value, reqCtx.value) : []))
+// 领料单动作权限口径：保存/确认领料走编辑权限，作废接口以 /void 结尾按审批权限校验。
+const REQ_ACTION_PERMISSIONS = {
+  edit: PERMISSION_ACTION.EDIT,
+  void: PERMISSION_ACTION.APPROVE,
+  pick: PERMISSION_ACTION.EDIT
+}
+const reqActions = computed(() => (reqActive.value
+  ? actionsOf('MATERIAL_REQ', reqActive.value, reqCtx.value)
+    .filter(action => !REQ_ACTION_PERMISSIONS[action.key] || hasPermission('/production', REQ_ACTION_PERMISSIONS[action.key]))
+  : []))
+const canSaveReq = computed(() => hasPermission('/production', PERMISSION_ACTION.EDIT))
 const reqHandlers = { edit: editReqActive, void: voidReq, confirmOut: hintConfirmOut, pick: confirmPickReq }
 const materialMap = computed(() => { const m = {}; materialOptions.value.forEach(x => { m[x.id] = x }); return m })
 // 物料弹框：从物料列表里勾选一行，写回当前编辑行。

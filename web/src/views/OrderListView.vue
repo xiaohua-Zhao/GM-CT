@@ -6,7 +6,7 @@
         <h1 class="page-title">订单列表</h1>
         <p class="page-desc">按客户、业务员、状态和交期查询货物订单，流程详情只读展示下游结果。</p>
       </div>
-      <el-button type="primary" @click="router.push('/orders/new')">新增订单</el-button>
+      <el-button v-if="canAdd" type="primary" @click="router.push('/orders/new')">新增订单</el-button>
     </div>
 
     <section class="content-panel filter-panel order-filter-panel">
@@ -23,29 +23,29 @@
         </div>
         <div class="filter-item">
           <span class="filter-label">业务员：</span>
-          <el-select v-model="filters.salesmanId" clearable filterable placeholder="请选择业务员">
+          <el-select v-model="filters.salesmanId" clearable filterable placeholder="请选择业务员" @change="search">
             <el-option v-for="item in staffOptions" :key="item.id" :label="item.staffName + '（' + item.staffCode + '）'" :value="item.id" />
           </el-select>
         </div>
         <div class="filter-item">
           <span class="filter-label">订单状态：</span>
-          <el-select v-model="filters.status" clearable placeholder="请选择订单状态">
+          <el-select v-model="filters.status" clearable placeholder="请选择订单状态" @change="search">
             <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
         </div>
         <div class="filter-item">
           <span class="filter-label">归属部门：</span>
-          <el-select v-model="filters.deptId" clearable filterable placeholder="请选择归属部门">
+          <el-select v-model="filters.deptId" clearable filterable placeholder="请选择归属部门" @change="search">
             <el-option v-for="item in deptOptions" :key="item.id" :label="item.deptName" :value="item.id" />
           </el-select>
         </div>
         <div class="filter-item">
           <span class="filter-label">交期开始：</span>
-          <el-date-picker v-model="filters.deliveryStart" type="date" value-format="YYYY-MM-DD" placeholder="请选择开始日期" />
+          <el-date-picker v-model="filters.deliveryStart" type="date" value-format="YYYY-MM-DD" placeholder="请选择开始日期" @change="search" />
         </div>
         <div class="filter-item">
           <span class="filter-label">交期结束：</span>
-          <el-date-picker v-model="filters.deliveryEnd" type="date" value-format="YYYY-MM-DD" placeholder="请选择结束日期" />
+          <el-date-picker v-model="filters.deliveryEnd" type="date" value-format="YYYY-MM-DD" placeholder="请选择结束日期" @change="search" />
         </div>
         <div class="filter-actions-cell">
           <el-button type="primary" plain @click="search">查询</el-button>
@@ -57,7 +57,7 @@
     <LookupPickerDialog v-model="unitDialog" title="选择客户单位" :rows="unitOptions" :columns="unitColumns" :filters="unitFilters" :selected-key="filters.unitId" @confirm="confirmUnit" />
 
     <section class="content-panel table-panel">
-      <el-table v-loading="loading" :data="rows" border stripe row-key="id">
+      <el-table v-loading="loading" :data="rows" border stripe row-key="id" :empty-text="emptyText">
         <el-table-column label="订单号" width="155"><template #default="{ row }"><el-button link type="primary" @click="router.push('/orders/' + row.id)">{{ row.orderNo }}</el-button></template></el-table-column>
         <el-table-column label="状态" width="125">
           <template #default="{ row }"><StatusTag flow="ORDER" :value="row.status" /></template>
@@ -95,7 +95,7 @@
         <el-table-column prop="delayDays" label="逾期天数" width="95" />
         <el-table-column label="操作" fixed="right" width="285" align="center">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openTracking(row)">跟踪</el-button>
+            <el-button v-if="hasPermission('/orders', PERMISSION_ACTION.VIEW)" link type="primary" @click="openTracking(row)">跟踪</el-button>
             <!-- 按钮何时出现由 config/flowRules.js 的 ORDER 规则决定，页面只负责动作实现 -->
             <el-button
               v-for="action in rowActions(row)"
@@ -156,7 +156,8 @@ import LookupPickerDialog from '../components/LookupPickerDialog.vue'
 import OrderTrackingDrawer from '../components/OrderTrackingDrawer.vue'
 import { actionsOf } from '../config/flowRules'
 import { AUDIT_RESULT, ORDER_STATUS } from '../constants/business'
-import { getStoredUser } from '../utils/auth'
+import { hasPermission, getStoredUser } from '../utils/auth'
+import { PERMISSION_ACTION } from '../constants/business'
 
 const router = useRouter()
 const loading = ref(false)
@@ -221,7 +222,23 @@ const closeForm = reactive({ closeReasonType: 3, closeReason: '' })
 // 动作实现表：key 与 config/flowRules.js 中 ORDER 的 actions[].key 一一对应。
 // 按钮的显示状态、文案、颜色都由规则文件决定，这里只放「点了做什么」。
 const handlers = { audit: openAudit, samples: openSamples, plan: openPlan, close: openClose, delete: removeOrder }
-const rowActions = row => actionsOf('ORDER', row)
+// 行操作按接口实际需要的权限过滤，避免只读角色看到点了会 403 的按钮。
+const ACTION_PERMISSIONS = {
+  audit: ['/orders', PERMISSION_ACTION.APPROVE],
+  samples: ['/orders', PERMISSION_ACTION.EDIT],
+  plan: ['/orders', PERMISSION_ACTION.EDIT],
+  close: ['/orders', PERMISSION_ACTION.APPROVE],
+  delete: ['/orders', PERMISSION_ACTION.DELETE]
+}
+const canAdd = computed(() => hasPermission('/orders', PERMISSION_ACTION.ADD))
+const rowActions = row => actionsOf('ORDER', row).filter(action => {
+  const rule = ACTION_PERMISSIONS[action.key]
+  return !rule || hasPermission(rule[0], rule[1])
+})
+const emptyText = computed(() => {
+  const active = String(filters.keyword || '').trim() || filters.unitId || filters.salesmanId || filters.status || filters.deptId || filters.deliveryStart || filters.deliveryEnd
+  return active ? '没有符合条件的订单，可调整筛选或点击「重置」' : '暂无订单，点击右上角新增订单'
+})
 
 // 按当前筛选条件加载订单分页数据。
 async function load() {
@@ -241,8 +258,8 @@ function search() { current.value = 1; load() }
 // 重置筛选条件：业务员和归属部门恢复为当前登录员工默认值。
 function resetFilters() { Object.assign(filters, defaultFilterValues()); search() }
 function openUnitPicker() { unitDialog.value = true }
-function confirmUnit(unit) { filters.unitId = unit.id; unitDialog.value = false }
-function clearUnit() { filters.unitId = null }
+function confirmUnit(unit) { filters.unitId = unit.id; unitDialog.value = false; search() }
+function clearUnit() { filters.unitId = null; search() }
 // 并行加载客户、业务员和部门筛选数据。
 async function loadOptions() {
   try {

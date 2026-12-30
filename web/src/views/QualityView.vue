@@ -13,16 +13,16 @@
     </div>
 
     <section class="content-panel filter-panel">
-      <el-input v-model="keyword" clearable placeholder="质检批次号" style="width:220px" @keyup.enter="search" />
+      <el-input v-model="keyword" clearable placeholder="按质检批次号搜索" style="width:220px" @keyup.enter="search" @clear="search" />
       <el-button type="primary" plain @click="search">查询</el-button>
     </section>
 
     <section class="content-panel table-panel">
-      <el-table v-loading="loading" :data="rows" border stripe>
+      <el-table v-loading="loading" :data="rows" border stripe :empty-text="emptyText">
         <el-table-column prop="qcNo" label="质检批次" width="155" />
         <el-table-column prop="qcDate" label="质检日期" width="115" />
-        <el-table-column prop="orderId" label="订单ID" width="90" />
-        <el-table-column prop="taskId" label="任务ID" width="90" />
+        <el-table-column label="订单号" width="140"><template #default="{row}">{{ row.orderNo || '—' }}</template></el-table-column>
+        <el-table-column label="工序任务" width="150"><template #default="{row}">{{ row.taskNo || '—' }}</template></el-table-column>
         <el-table-column label="工序" width="100"><template #default="{row}">{{ stageText(row.processStage) }}</template></el-table-column>
         <el-table-column prop="styleCode" label="款号" width="120" />
         <el-table-column prop="qtySample" label="抽检" width="80" />
@@ -85,6 +85,7 @@ const tasks=ref([]), defects=ref([]), warehouses=ref([])
 const detail=reactive({record:null,repairs:[]})
 const form=reactive({taskId:null,qcType:2,qtySample:0,qtyPass:0,qtyReject:0,defectCode:'',defectName:'',defectLevel:2,handle:2,warehouseId:null,remark:''})
 const canAdd=computed(()=>hasPermission('/quality',PERMISSION_ACTION.ADD))
+const emptyText=computed(()=>String(keyword.value||'').trim()?'没有符合条件的质检记录，可清空搜索条件重试':'暂无质检记录，点击右上角新增抽检')
 
 async function load(){loading.value=true;try{const r=await getQcPage({current:current.value,size:size.value,keyword:keyword.value});if(r.data?.code!==0)throw new Error(r.data?.message);rows.value=r.data.data?.records||[];total.value=r.data.data?.total||0}catch(e){ElMessage.error(e?.response?.data?.message||e.message||'查询失败')}finally{loading.value=false}}
 function search(){current.value=1;load()}

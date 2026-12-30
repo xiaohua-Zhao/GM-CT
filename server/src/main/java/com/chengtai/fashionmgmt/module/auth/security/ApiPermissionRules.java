@@ -68,6 +68,16 @@ public final class ApiPermissionRules {
         rules.add(ApiRule.anyMethod("/api/fin/ledger-settlements/**",
                 new ApiPermissionSpec.ByParam("type", "2",
                         "/finance?tab=finance-payables", "/finance?tab=finance-receivables")));
+        // 采购详情页需要回显该采购单的付款计划和发票：有采购页面查看权限或有财务计划/发票查看权限均可读取，
+        // 避免只授予采购页面的业务员打开采购详情时因跨模块财务接口返回 403 导致整页加载失败。
+        List<String> purchaseReadResources = List.of("/purchases?tab=purchase-orders");
+        rules.add(ApiRule.method(GET, "/api/fin/plans/by-purchase/**",
+                new ApiPermissionSpec.StaticAccess("/finance?tab=finance-plans", purchaseReadResources)));
+        rules.add(ApiRule.method(GET, "/api/fin/invoices/by-purchase/**",
+                new ApiPermissionSpec.StaticAccess("/finance?tab=finance-invoices", purchaseReadResources)));
+        // 采购详情页的到货记录只读回显：采购订单页签查看权限也可读取，避免整页因到货接口 403 丢失到货记录。
+        rules.add(ApiRule.method(GET, "/api/pu/receipts/by-po/**",
+                new ApiPermissionSpec.StaticAccess("/purchases?tab=purchase-receipts", purchaseReadResources)));
         // 各工序任务页共用同一套任务接口：有任意工序页面权限即可访问；生产计划页可读取本计划任务。
         List<String> byPlanResources = new ArrayList<>();
         byPlanResources.add("/production");

@@ -6,12 +6,12 @@
         <h1 class="page-title">样衣管理</h1>
         <p class="page-desc">登记订单样衣、提交客户确认；客户确认通过后自动放行订单，允许创建生产计划。</p>
       </div>
-      <el-button type="primary" @click="openCreate">新增样衣</el-button>
+      <el-button v-if="canAddSample" type="primary" @click="openCreate">新增样衣</el-button>
     </div>
 
     <section class="content-panel filter-panel">
-      <el-input v-model="keyword" clearable placeholder="样衣编号" style="width:220px" @keyup.enter="search"/>
-      <el-select v-model="statusFilter" clearable placeholder="样衣状态" style="width:150px">
+      <el-input v-model="keyword" clearable placeholder="按样衣编号搜索" style="width:220px" @keyup.enter="search" @clear="search"/>
+      <el-select v-model="statusFilter" clearable placeholder="样衣状态" style="width:150px" @change="search">
         <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value"/>
       </el-select>
       <el-button type="primary" plain @click="search">查询</el-button>
@@ -19,7 +19,7 @@
     </section>
 
     <section class="content-panel table-panel">
-      <el-table v-loading="loading" :data="rows" border stripe row-key="id">
+      <el-table v-loading="loading" :data="rows" border stripe row-key="id" :empty-text="emptyText">
         <el-table-column prop="sampleNo" label="样衣编号" width="150"/>
         <el-table-column label="订单号" width="150">
           <template #default="{ row }">{{ row.orderNo || orderNo(row.orderId) }}</template>
@@ -191,7 +191,8 @@ import {
 } from '../api/samples'
 import {uploadAttachment} from '../api/system'
 import {loadLookupData} from '../api/lookups'
-import {SAMPLE_STATUS} from '../constants/business'
+import {SAMPLE_STATUS, PERMISSION_ACTION} from '../constants/business'
+import {hasPermission} from '../utils/auth'
 import {dictOptions, enumOptions} from '../utils/options'
 import StatusTag from '../components/StatusTag.vue'
 import {actionsOf} from '../config/flowRules'
@@ -229,20 +230,35 @@ const statusOptions = computed(() => enumOptions('SAMPLE_STATUS'))
 
 // 动作实现表：key 与 config/flowRules.js 中 SAMPLE 的 actions[].key 对应。
 const handlers = { edit: openEdit, attachments: openAttachments, made: makeMade, confirm: openConfirm, remove: remove }
+// 样衣行操作按接口动作过滤：附件可查看，编辑/制作需修改权限，客户确认需审批权限，删除需删除权限。
+const SAMPLE_ACTION_PERMISSIONS = {
+  edit: PERMISSION_ACTION.EDIT,
+  attachments: PERMISSION_ACTION.VIEW,
+  made: PERMISSION_ACTION.EDIT,
+  confirm: PERMISSION_ACTION.APPROVE,
+  remove: PERMISSION_ACTION.DELETE
+}
+const canAddSample = computed(() => hasPermission('/samples', PERMISSION_ACTION.ADD))
 const rowActions = row => actionsOf('SAMPLE', row)
+  .filter(action => !SAMPLE_ACTION_PERMISSIONS[action.key] || hasPermission('/samples', SAMPLE_ACTION_PERMISSIONS[action.key]))
 const sampleTypeOptions = computed(() => dictOptions('SAMPLE_TYPE'))
 const confirmOptions = computed(() => enumOptions('SAMPLE_CONFIRM_RESULT'))
 const availableStyles = computed(() => orderItems.value.length ? styleOptionsList.value.filter(style => orderItems.value.some(item => Number(item.styleId) === Number(style.id))) : styleOptionsList.value)
+
+const emptyText = computed(() => (String(keyword.value || '').trim() || statusFilter.value != null)
+  ? '没有符合条件的样衣，可调整筛选或点击「重置」'
+  : '暂无样衣，点击右上角新增样衣')
 
 // 分页加载样衣列表。
 async function load() {
   loading.value = true
   try {
-    const response = await getSamplePage({current: current.value, size: size.value, keyword: keyword.value})
+    const params = {current: current.value, size: size.value, keyword: keyword.value}
+    if (statusFilter.value != null) params.status = statusFilter.value
+    const response = await getSamplePage(params)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '查询失败')
     rows.value = response.data.data?.records || []
     total.value = response.data.data?.total || 0
-    if (statusFilter.value != null) rows.value = rows.value.filter(row => row.status === statusFilter.value)
   } catch (error) {
     ElMessage.error(error?.response?.data?.message || error.message || '查询样衣失败')
   } finally {

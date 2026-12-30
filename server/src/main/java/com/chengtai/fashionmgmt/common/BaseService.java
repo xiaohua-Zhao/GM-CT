@@ -2,11 +2,20 @@ package com.chengtai.fashionmgmt.common;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 
+import java.util.Map;
+
 public interface BaseService<T extends BaseEntity> {
     /**
      * 按页码、每页条数和可选关键字分页查询，并按创建时间倒序返回。
      */
     IPage<T> page(long current, long size, String keyword, String keywordColumn);
+
+    /**
+     * 带通用筛选条件的分页查询，filters 按实体字段名匹配并自动区分模糊/等值/日期区间。
+     */
+    default IPage<T> pageWithFilters(long current, long size, String keyword, String keywordColumn, Map<String, Object> filters) {
+        return page(current, size, keyword, keywordColumn);
+    }
 
     /**
      * 根据主键查询一条实体，供详情接口和内部业务复用。
