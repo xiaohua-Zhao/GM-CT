@@ -12,4 +12,5 @@ public class FinReimburseQuery {
     private Integer reimburseType;
     private String dateFrom;
     private String dateTo;
+    private String relatedNo;
 }

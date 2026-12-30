@@ -176,17 +176,21 @@ public class StFlowService extends AbstractBaseService<StFlowMapper, StFlow> {
                 created.setWarehouseId(row.getWarehouseId());
                 created.setItemType(row.getItemType());
                 created.setItemId(row.getItemId());
-                created.setItemCode(row.getItemCode());
-                created.setItemName(row.getItemName());
-                created.setColor(row.getColor());
-                created.setSize(row.getSize());
-                created.setUnit(row.getUnit());
+                created.setItemCode(textOrEmpty(row.getItemCode()));
+                created.setItemName(textOrEmpty(row.getItemName()));
+                // 流水表没有规格字段，库存规格先落空串；颜色、尺码、单位不能写 null，
+                // 否则 MyBatis-Plus 会忽略这些字段，数据库 NOT NULL 列会报“doesn't have a default value”。
+                created.setSpec("");
+                created.setColor(textOrEmpty(row.getColor()));
+                created.setSize(textOrEmpty(row.getSize()));
+                created.setUnit(textOrEmpty(row.getUnit()));
                 created.setQtyOnHand(zero(row.getQty()));
                 created.setLockedQty(BigDecimal.ZERO);
                 created.setAvgPrice(zero(row.getPrice()));
                 created.setSafetyQty(BigDecimal.ZERO);
                 created.setLastInDate(today);
                 created.setStatus(BizEnums.StockStatus.NORMAL.getCode());
+                created.setRemark("");
                 stockMapper.insert(created);
             } else {
                 stockMapper.increaseOnHand(stock.getId(), zero(row.getQty()));
@@ -232,6 +236,11 @@ public class StFlowService extends AbstractBaseService<StFlowMapper, StFlow> {
         String name = StringUtils.hasText(row.getItemName()) ? row.getItemName() : "物品#" + row.getItemId();
         String color = StringUtils.hasText(row.getColor()) ? "（" + row.getColor() + "）" : "";
         return StringUtils.hasText(row.getItemCode()) ? row.getItemCode() + " " + name + color : name + color;
+    }
+
+    /** 流水里可能为空的文本字段落库前统一转空串，避免库存表 NOT NULL 字段被 MyBatis-Plus 忽略。 */
+    private String textOrEmpty(String value) {
+        return value == null ? "" : value.trim();
     }
 
     /** 空值安全的 BigDecimal 归一化。 */

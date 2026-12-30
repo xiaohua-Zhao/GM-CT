@@ -87,6 +87,14 @@
         <if test="query.dateTo != null and query.dateTo != ''">
             AND r.fill_date &lt;= #{query.dateTo}
         </if>
+        <if test="query.relatedNo != null and query.relatedNo != ''">
+            AND EXISTS (
+                SELECT 1 FROM ct_gm.t_fin_reimburse_relation rel
+                WHERE rel.reimburse_id = r.reimburse_id AND rel.is_del = 0
+                  AND (rel.related_no LIKE CONCAT('%', #{query.relatedNo}, '%')
+                       OR rel.related_name LIKE CONCAT('%', #{query.relatedNo}, '%'))
+            )
+        </if>
         <if test="query.keyword != null and query.keyword != ''">
             AND (
                 r.reimburse_no LIKE CONCAT('%', #{query.keyword}, '%')

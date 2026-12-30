@@ -47,6 +47,26 @@
           <span class="filter-label">交期结束：</span>
           <el-date-picker v-model="filters.deliveryEnd" type="date" value-format="YYYY-MM-DD" placeholder="请选择结束日期" @change="search" />
         </div>
+        <div class="filter-item">
+          <span class="filter-label">订单类型：</span>
+          <el-select v-model="filters.orderType" clearable placeholder="请选择订单类型" @change="search">
+            <el-option v-for="item in orderTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">订单评审：</span>
+          <el-select v-model="filters.reviewResult" clearable placeholder="请选择评审结论" @change="search">
+            <el-option v-for="item in reviewFilterOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">下单开始：</span>
+          <el-date-picker v-model="filters.orderDateStart" type="date" value-format="YYYY-MM-DD" placeholder="请选择开始日期" @change="search" />
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">下单结束：</span>
+          <el-date-picker v-model="filters.orderDateEnd" type="date" value-format="YYYY-MM-DD" placeholder="请选择结束日期" @change="search" />
+        </div>
         <div class="filter-actions-cell">
           <el-button type="primary" plain @click="search">查询</el-button>
           <el-button @click="resetFilters">重置</el-button>
@@ -192,7 +212,11 @@ function defaultFilterValues() {
     status: null,
     deptId: globalScope ? null : (user.deptId ?? null),
     deliveryStart: '',
-    deliveryEnd: ''
+    deliveryEnd: '',
+    orderType: null,
+    reviewResult: null,
+    orderDateStart: '',
+    orderDateEnd: ''
   }
 }
 const filters = reactive(defaultFilterValues())
@@ -212,6 +236,11 @@ const unitDisplay = computed(() => {
 })
 // 下拉选项统一来自业务枚举与公共信息管理字典。
 const orderTypeOptions = computed(() => dictOptions('ORDER_TYPE'))
+const reviewFilterOptions = [
+  { value: 0, label: '未评审' },
+  { value: 1, label: '可做' },
+  { value: 2, label: '不可做' }
+]
 const statusOptions = computed(() => enumOptions('ORDER_STATUS'))
 const closeTypeOptions = computed(() => dictOptions('ORDER_CLOSE_REASON'))
 const closeVisible = ref(false)
@@ -237,6 +266,7 @@ const rowActions = row => actionsOf('ORDER', row).filter(action => {
 })
 const emptyText = computed(() => {
   const active = String(filters.keyword || '').trim() || filters.unitId || filters.salesmanId || filters.status || filters.deptId || filters.deliveryStart || filters.deliveryEnd
+    || filters.orderType != null || filters.reviewResult != null || filters.orderDateStart || filters.orderDateEnd
   return active ? '没有符合条件的订单，可调整筛选或点击「重置」' : '暂无订单，点击右上角新增订单'
 })
 

@@ -33,4 +33,16 @@ public class OdOrderListReq {
 
     /** 归属部门ID。 */
     private Long deptId;
+
+    /** 订单类型。 */
+    private Integer orderType;
+
+    /** 评审结论：0未评审 1可做 2不可做。 */
+    private Integer reviewResult;
+
+    /** 下单开始日期。 */
+    private String orderDateStart;
+
+    /** 下单结束日期。 */
+    private String orderDateEnd;
 }

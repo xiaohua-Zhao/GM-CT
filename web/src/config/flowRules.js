@@ -43,6 +43,7 @@ export const FLOWS = {
     enumKey: 'PROD_PLAN_STATUS',
     tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'success', 5: 'warning', 6: 'danger', 7: 'danger' },
     actions: [
+      { key: 'view', btn: 'primary', label: '查看' },
       { key: 'edit', btn: 'primary', label: '编辑', disableWhen: row => Number(row.status) !== PLAN_STATUS.DRAFT },
       { key: 'req', btn: 'warning', label: '领料' },
       { key: 'release', btn: 'success', only: [PLAN_STATUS.DRAFT], label: '下发生产' },

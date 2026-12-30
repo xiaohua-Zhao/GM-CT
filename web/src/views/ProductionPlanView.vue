@@ -108,7 +108,7 @@
         <el-table-column prop="endDate" label="计划完工" width="115" />
         <el-table-column label="计划人" width="125"><template #default="{ row }">{{ staffName(row.plannerId) }}</template></el-table-column>
         <el-table-column label="下达时间" width="165"><template #default="{ row }">{{ row.releaseTime || '—' }}</template></el-table-column>
-        <el-table-column label="操作" fixed="right" width="290" align="center">
+        <el-table-column label="操作" fixed="right" width="330" align="center">
           <template #default="{ row }">
             <!-- 显示条件由 config/flowRules.js 的 PLAN 规则决定 -->
             <el-button
@@ -243,9 +243,87 @@
       <template #footer><el-button @click="planVisible=false">取消</el-button><el-button type="primary" :loading="saving" @click="savePlan">保存计划、工序和领料单</el-button></template>
     </el-dialog>
 
+    <!-- 查看生产计划：只读弹框，下发生产后也可查看工序说明和领料明细 -->
+    <el-dialog v-model="viewVisible" :title="'查看生产计划' + (viewRow?.prodPlanNo ? ' - ' + viewRow.prodPlanNo : '')" width="1180px" destroy-on-close>
+      <div v-loading="viewLoading">
+        <el-descriptions v-if="viewRow" :column="3" border size="small">
+          <el-descriptions-item label="生产计划号">{{ viewRow.prodPlanNo || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="订单号">{{ viewRow.orderNo || orderNoMap[viewRow.orderId] || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="客户">{{ customerName(viewRow.orderId) }}</el-descriptions-item>
+          <el-descriptions-item label="生产工序">{{ optionText(processStageOptions, viewRow.prodProcess) }}</el-descriptions-item>
+          <el-descriptions-item label="计划状态"><StatusTag flow="PLAN" :value="viewRow.status" /></el-descriptions-item>
+          <el-descriptions-item label="归属部门">{{ deptName(viewRow.deptId) }}</el-descriptions-item>
+          <el-descriptions-item label="生产数量">{{ numText(viewRow.prodQty) }}</el-descriptions-item>
+          <el-descriptions-item label="已生产数量">{{ numText(productionDoneQty(viewRow)) }}</el-descriptions-item>
+          <el-descriptions-item label="计划人">{{ staffName(viewRow.plannerId) }}</el-descriptions-item>
+          <el-descriptions-item label="计划开工">{{ viewRow.startDate || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="计划完工">{{ viewRow.endDate || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="下达时间">{{ viewRow.releaseTime || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="备注" :span="3">{{ viewRow.remark || '—' }}</el-descriptions-item>
+        </el-descriptions>
+
+        <el-tabs v-model="viewTab" style="margin-top:14px">
+          <el-tab-pane :label="'工序清单 (' + viewProcesses.length + ')'" name="processes">
+            <el-table :data="viewProcesses" size="small" border max-height="380px" empty-text="暂无工序清单">
+              <el-table-column label="#" type="index" width="46" />
+              <el-table-column label="款式" width="120">
+                <template #default="{ row }">{{ row.styleCode || '—' }}</template>
+              </el-table-column>
+              <el-table-column prop="processName" label="工序名称" min-width="160" />
+              <el-table-column label="工序说明" min-width="260">
+                <template #default="{ row }"><span class="process-desc">{{ row.processDesc || '—' }}</span></template>
+              </el-table-column>
+              <el-table-column label="计划件数" width="110" align="right">
+                <template #default="{ row }">{{ numText(row.qtyPlan) }}</template>
+              </el-table-column>
+              <el-table-column label="已报件数" width="100" align="right">
+                <template #default="{ row }">{{ numText(row.qtyDone) }}</template>
+              </el-table-column>
+              <el-table-column label="单价（元/件）" width="130" align="right">
+                <template #default="{ row }">{{ money(row.price) }}</template>
+              </el-table-column>
+            </el-table>
+          </el-tab-pane>
+          <el-tab-pane :label="'领料单 (' + viewMaterials.length + ')'" name="materials">
+            <el-table :data="viewMaterials" size="small" border max-height="380px" empty-text="暂无领料明细">
+              <el-table-column prop="reqNo" label="领料单号" width="155" />
+              <el-table-column label="主/辅" width="85">
+                <template #default="{ row }">{{ optionText(reqTypeOptions, row.itemType) }}</template>
+              </el-table-column>
+              <el-table-column prop="styleCode" label="款式" width="110" />
+              <el-table-column label="工序类型" width="95">
+                <template #default="{ row }">{{ optionText(processStageOptions, row.processStage) }}</template>
+              </el-table-column>
+              <el-table-column label="物料" min-width="190">
+                <template #default="{ row }">{{ [row.materialCode, row.materialName].filter(Boolean).join(' ') || '—' }}</template>
+              </el-table-column>
+              <el-table-column prop="part" label="部位" width="85" />
+              <el-table-column prop="color" label="颜色" width="90" />
+              <el-table-column prop="unit" label="单位" width="70" />
+              <el-table-column label="申请数量" width="100" align="right">
+                <template #default="{ row }">{{ num(row.qtyReq) }}</template>
+              </el-table-column>
+              <el-table-column label="单价" width="95" align="right">
+                <template #default="{ row }">{{ money(row.price) }}</template>
+              </el-table-column>
+              <el-table-column label="发料仓库" min-width="150">
+                <template #default="{ row }">{{ warehouseName(row.warehouseId) }}</template>
+              </el-table-column>
+            </el-table>
+          </el-tab-pane>
+        </el-tabs>
+      </div>
+      <template #footer><el-button @click="viewVisible=false">关闭</el-button></template>
+    </el-dialog>
+
     <!-- 选择可生产订单 -->
-    <el-dialog v-model="orderPickerVisible" title="选择可生产订单" width="980px" destroy-on-close>
+    <el-dialog v-model="orderPickerVisible" title="选择可生产订单" width="1100px" destroy-on-close>
+      <el-alert type="info" :closable="false" show-icon style="margin-bottom:10px"
+        title="这里列出评审通过、样衣确认放行且未关闭的订单。已下发数量和未下发数量按上方所选生产工序统计；同一工序可分批建计划，各款式累计下发数量不能超过订单数量。" />
       <div class="picker-filters">
+        <el-select v-model="orderPickerProcess" placeholder="生产工序（统计已下发）" style="width:190px" @change="searchEligibleOrders">
+          <el-option v-for="item in processStageOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
         <el-input v-model="orderFilters.keyword" clearable placeholder="订单号 / 客户名称" style="width:210px" @keyup.enter="searchEligibleOrders" />
         <el-select v-model="orderFilters.unitId" clearable filterable placeholder="客户单位" style="width:180px"><el-option v-for="item in unitOptions" :key="item.id" :label="item.unitName" :value="item.id" /></el-select>
         <el-date-picker v-model="orderFilters.orderDateStart" type="date" value-format="YYYY-MM-DD" placeholder="下单开始" style="width:140px" />
@@ -253,16 +331,27 @@
         <el-date-picker v-model="orderFilters.deliveryDateStart" type="date" value-format="YYYY-MM-DD" placeholder="交期开始" style="width:140px" />
         <el-date-picker v-model="orderFilters.deliveryDateEnd" type="date" value-format="YYYY-MM-DD" placeholder="交期结束" style="width:140px" />
         <el-button type="primary" plain @click="searchEligibleOrders">查询</el-button>
+        <el-button @click="resetEligibleOrderFilters">重置</el-button>
       </div>
-      <el-table v-loading="orderLoading" :data="eligibleRows" border stripe highlight-current-row row-key="id" height="360px" @current-change="selectOrder">
+      <el-table v-loading="orderLoading" :data="eligibleRows" border stripe highlight-current-row row-key="id" height="360px" @current-change="selectOrder" :empty-text="eligibleEmptyText">
         <el-table-column width="48"><template #default="{ row }"><el-radio :model-value="selectedOrder?.id" :value="row.id" @change="selectedOrder = row">&nbsp;</el-radio></template></el-table-column>
         <el-table-column prop="orderNo" label="订单号" width="155" />
         <el-table-column label="客户" min-width="170"><template #default="{ row }">{{ row.unitName || unitName(row.unitId) }}</template></el-table-column>
         <el-table-column prop="orderDate" label="下单日期" width="110" />
         <el-table-column prop="deliveryDatePlan" label="预计交期" width="110" />
-        <el-table-column prop="qtyTotal" label="数量" width="90" />
+        <el-table-column prop="qtyTotal" label="订单数量" width="95" align="right" />
+        <el-table-column label="已下发数量" width="105" align="right">
+          <template #default="{ row }">{{ row.issuedQty != null ? numText(row.issuedQty) : '—' }}</template>
+        </el-table-column>
+        <el-table-column label="未下发数量" width="105" align="right">
+          <template #default="{ row }">
+            <span :class="{ 'quota-zero': row.remainingQty != null && Number(row.remainingQty) <= 0 }">
+              {{ row.remainingQty != null ? numText(row.remainingQty) : '—' }}
+            </span>
+          </template>
+        </el-table-column>
         <el-table-column label="金额" width="115"><template #default="{ row }">{{ money(row.amountTotal) }}</template></el-table-column>
-        <el-table-column label="状态" width="125"><template #default="{ row }">{{ optionText(orderStatusOptions, row.status) }}</template></el-table-column>
+        <el-table-column label="状态" width="115"><template #default="{ row }">{{ optionText(orderStatusOptions, row.status) }}</template></el-table-column>
       </el-table>
       <el-pagination v-model:current-page="orderCurrent" v-model:page-size="orderSize" class="pager" background layout="total, prev, pager, next" :total="orderTotal" @current-change="loadEligibleOrders" />
       <template #footer><el-button @click="orderPickerVisible=false">取消</el-button><el-button type="primary" :disabled="!selectedOrder" @click="confirmOrder">确定选择</el-button></template>
@@ -462,7 +551,14 @@ const eligibleRows = ref([])
 const orderTotal = ref(0)
 const orderCurrent = ref(1)
 const orderSize = ref(10)
+const orderPickerProcess = ref(PROCESS_STAGE.CUTTING)
 const planVisible = ref(false)
+const viewVisible = ref(false)
+const viewLoading = ref(false)
+const viewRow = ref(null)
+const viewProcesses = ref([])
+const viewMaterials = ref([])
+const viewTab = ref('processes')
 const orderPickerVisible = ref(false)
 const editingId = ref(null)
 const selectedOrder = ref(null)
@@ -572,10 +668,14 @@ const orderItemSelectionHint = computed(() => {
   const total = orderItemOptions.value.length
   if (!total) return '选择订单后加载订单明细'
   const selected = effectiveOrderItems.value
-  const qty = selected.reduce((sum, item) => sum + Number(item.qty || 0), 0)
-  return selectedOrderItemIds.value.length
-    ? `已选 ${selected.length} 条明细，共 ${numText(qty)} 件`
-    : `未选择时默认全部 ${total} 条明细，共 ${numText(qty)} 件`
+  const qty = selected.reduce((sum, item) => sum + Number(item.remainingQty ?? item.qty ?? 0), 0)
+  const base = selectedOrderItemIds.value.length
+    ? `已选 ${selected.length} 条明细，当前款式未下发数量共 ${numText(qty)} 件`
+    : `未选择时默认全部 ${total} 条明细，当前款式未下发数量共 ${numText(qty)} 件`
+  if (selectedOrder.value?.issuedQty != null && selectedOrder.value?.remainingQty != null) {
+    return base + `；当前工序已下发 ${numText(selectedOrder.value.issuedQty)} 件，剩余可下发 ${numText(selectedOrder.value.remainingQty)} 件`
+  }
+  return base
 })
 
 // 领料弹窗状态：reqList 为按 req_no 聚合的单头列表，reqActive 为当前查看的单。
@@ -602,9 +702,10 @@ const isDraft = computed(() => reqActive.value === null)
 const planEditable = computed(() => currentPlanRow.value?.status === PLAN_STATUS.DRAFT)
 
 // 动作实现表：key 与 config/flowRules.js 中 PLAN / MATERIAL_REQ 的 actions[].key 对应。
-const handlers = { edit: openEdit, req: openRequisition, release: releaseProduction, remove: removePlan }
+const handlers = { view: openView, edit: openEdit, req: openRequisition, release: releaseProduction, remove: removePlan }
 // 计划行操作按实际接口动作过滤：编辑/领料需修改权限，下发生产需审批权限，删除需删除权限。
 const PLAN_ACTION_PERMISSIONS = {
+  view: PERMISSION_ACTION.VIEW,
   edit: PERMISSION_ACTION.EDIT,
   req: PERMISSION_ACTION.EDIT,
   release: PERMISSION_ACTION.APPROVE,
@@ -848,6 +949,39 @@ async function openCreateFromOrder(orderId) {
     await router.replace({ path: route.path })
   }
 }
+async function openView(row) {
+  viewRow.value = row
+  viewTab.value = 'processes'
+  viewProcesses.value = []
+  viewMaterials.value = []
+  viewVisible.value = true
+  viewLoading.value = true
+  try {
+    const [processResp, reqResp] = await Promise.all([
+      getPlanProcesses(row.id),
+      getMaterialReqs(row.id)
+    ])
+    if (processResp.data?.code !== 0) throw new Error(processResp.data?.message || '加载计划工序失败')
+    viewProcesses.value = (processResp.data?.data || []).map(item => ({
+      ...item,
+      styleCode: item.styleCode || styleCodeByOrderItem(item.orderItemId) || ''
+    }))
+    if (reqResp.data?.code === 0) {
+      const activeReqs = (reqResp.data?.data || []).filter(req => Number(req.status) !== MATERIAL_REQ_STATUS.VOID)
+      const rows = []
+      for (const req of activeReqs) {
+        for (const item of (req.items || [])) {
+          rows.push({ ...item, reqNo: req.reqNo, itemType: item.itemType || req.reqType })
+        }
+      }
+      viewMaterials.value = rows
+    }
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '加载生产计划详情失败')
+  } finally {
+    viewLoading.value = false
+  }
+}
 async function openEdit(row) {
   editingId.value = row.id
   Object.keys(form).forEach(key => delete form[key])
@@ -855,7 +989,7 @@ async function openEdit(row) {
   syncPlannerByDept(row.deptId)
   selectedOrder.value = { id: row.orderId, orderNo: orderNoMap.value[row.orderId] || String(row.orderId) }
   try {
-    const r = await getEligibleOrderDetail(row.orderId)
+    const r = await getEligibleOrderDetail(row.orderId, row.prodProcess)
     orderInfo.value = r.data?.data?.order || null
     selectedOrder.value = { ...selectedOrder.value, ...orderInfo.value }
     orderItemOptions.value = r.data?.data?.items || []
@@ -965,12 +1099,16 @@ function resetForm() {
 }
 function openOrderPicker() {
   orderFilters.keyword = ''; orderFilters.unitId = null; orderFilters.orderDateStart = ''; orderFilters.orderDateEnd = ''; orderFilters.deliveryDateStart = ''; orderFilters.deliveryDateEnd = ''
+  orderPickerProcess.value = form.prodProcess || PROCESS_STAGE.CUTTING
   orderCurrent.value = 1; selectedOrder.value = null; orderPickerVisible.value = true; loadEligibleOrders()
 }
 async function loadEligibleOrders() {
   orderLoading.value = true
   try {
-    const response = await getEligibleOrders({ current: orderCurrent.value, size: orderSize.value, ...orderFilters })
+    const response = await getEligibleOrders({
+      current: orderCurrent.value, size: orderSize.value,
+      prodProcess: orderPickerProcess.value || undefined, ...orderFilters
+    })
     if (response.data?.code !== 0) throw new Error(response.data?.message || '查询可生产订单失败')
     eligibleRows.value = response.data.data?.records || []
     orderTotal.value = response.data.data?.total || 0
@@ -978,13 +1116,22 @@ async function loadEligibleOrders() {
   finally { orderLoading.value = false }
 }
 function searchEligibleOrders() { orderCurrent.value = 1; loadEligibleOrders() }
+function resetEligibleOrderFilters() {
+  Object.assign(orderFilters, { keyword: '', unitId: null, orderDateStart: '', orderDateEnd: '', deliveryDateStart: '', deliveryDateEnd: '' })
+  searchEligibleOrders()
+}
+const eligibleEmptyText = computed(() => (String(orderFilters.keyword || '').trim() || orderFilters.unitId != null
+  || orderFilters.orderDateStart || orderFilters.orderDateEnd || orderFilters.deliveryDateStart || orderFilters.deliveryDateEnd)
+  ? '没有符合条件的订单，可以调整筛选条件或点「重置」'
+  : '暂无可排产订单：需要订单评审通过、样衣客户确认通过且未关闭；同一工序可分批建计划，累计下发数量不能超过订单数量')
 function selectOrder(row) { if (row) selectedOrder.value = row }
 async function confirmOrder() {
   if (!selectedOrder.value) return ElMessage.warning('请选择订单')
   const order = selectedOrder.value
+  const stage = orderPickerProcess.value || form.prodProcess || null
   let detail
   try {
-    const response = await getEligibleOrderDetail(order.id)
+    const response = await getEligibleOrderDetail(order.id, stage)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '加载订单明细失败')
     detail = response.data?.data || {}
   } catch (error) {
@@ -993,13 +1140,16 @@ async function confirmOrder() {
   }
   form.orderId = order.id
   form.orderNo = order.orderNo
+  if (stage) form.prodProcess = stage
   orderInfo.value = detail.order || null
   selectedOrder.value = { ...order, ...(detail.order || {}) }
   await loadProductionDeptOptions(selectedOrder.value.companyId || order.companyId)
   applyDefaultProductionDept(order.deptId)
   orderItemOptions.value = detail.items || []
-  // 默认选中全部订单款式，生产数量按所选款式的明细数量自动汇总。
-  selectedOrderItemIds.value = orderItemOptions.value.map(item => item.id).filter(id => id != null)
+  // 默认选中全部有剩余可下发数量的订单款式，生产数量按剩余未下发数量汇总。
+  selectedOrderItemIds.value = orderItemOptions.value
+    .filter(item => item.remainingQty == null || Number(item.remainingQty) > 0)
+    .map(item => item.id).filter(id => id != null)
   syncProductionQtyFromSelectedItems()
   form.startDate = selectedOrder.value.startDate || form.startDate
   form.endDate = selectedOrder.value.deliveryDatePlan || form.endDate
@@ -1009,11 +1159,12 @@ async function confirmOrder() {
 function onIntegerInput(field) { form[field] = String(form[field] ?? '').replace(/\D/g, '') }
 function normalizeNumber(field) { const value = Number(form[field]); form[field] = Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0 }
 
-// 订单款式下拉显示：款号 + 颜色/尺码 + 明细数量。
+// 订单款式下拉显示：款号 + 颜色/尺码 + 订单数量 + 当前工序剩余可下发数量。
 function orderItemLabel(item) {
   const style = item.styleCode || ('明细#' + (item.itemNo ?? item.id))
   const spec = [item.color, item.size].filter(Boolean).join('/')
-  return `${style}${spec ? ' · ' + spec : ''} · ${numText(item.qty)} 件`
+  const remain = item.remainingQty != null ? ` · 可下发 ${numText(item.remainingQty)} 件` : ''
+  return `${style}${spec ? ' · ' + spec : ''} · 订单 ${numText(item.qty)} 件${remain}`
 }
 function styleCodeByOrderItem(orderItemId) {
   if (orderItemId == null) return ''
@@ -1023,13 +1174,29 @@ function styleCodeByOrderItem(orderItemId) {
 function processStyleLabel(row) {
   return row.styleCode || styleCodeByOrderItem(row.orderItemId) || '—'
 }
-// 生产数量默认跟随所选订单款式：汇总所选明细的订单数量；没有明细数量时退回订单总数量。
+// 生产数量默认跟随所选订单款式：按款式汇总，优先取当前工序剩余未下发数量；
+// 没有剩余数量字段时退回订单明细数量。
+function selectedStyleGroups(items) {
+  const groups = new Map()
+  for (const item of items) {
+    const key = item.styleId != null ? `s:${item.styleId}` : `i:${item.id}`
+    const group = groups.get(key) || { qty: 0, remaining: null }
+    group.qty += Number(item.qty || 0)
+    if (group.remaining == null && item.remainingQty != null) group.remaining = Number(item.remainingQty)
+    groups.set(key, group)
+  }
+  return groups
+}
 function syncProductionQtyFromSelectedItems() {
   const items = effectiveOrderItems.value
   if (items.length) {
-    const sum = items.reduce((total, item) => total + Number(item.qty || 0), 0)
-    if (Number.isFinite(sum) && sum > 0) {
-      form.prodQty = Math.trunc(sum)
+    let sum = 0
+    for (const group of selectedStyleGroups(items).values()) {
+      const effective = group.remaining == null ? group.qty : Math.min(group.qty, Math.max(0, group.remaining))
+      sum += effective
+    }
+    if (Number.isFinite(sum)) {
+      form.prodQty = Math.max(0, Math.trunc(sum))
       return
     }
   }
@@ -1040,7 +1207,29 @@ async function onOrderItemSelectionChange() {
   syncProductionQtyFromSelectedItems()
   await regenerateDraftRows()
 }
-function onProcessStageChange() { return regenerateDraftRows() }
+async function onProcessStageChange() {
+  await refreshSelectedOrderQuota()
+  await regenerateDraftRows()
+}
+// 切换生产工序后刷新当前订单该工序的已下发/剩余数量，避免继续沿用上一个工序的额度。
+async function refreshSelectedOrderQuota() {
+  if (editingId.value || !form.orderId || !form.prodProcess) return
+  try {
+    const r = await getEligibleOrderDetail(form.orderId, form.prodProcess)
+    if (r.data?.code !== 0) return
+    const detail = r.data?.data || {}
+    if (detail.order) {
+      selectedOrder.value = { ...(selectedOrder.value || {}), ...detail.order }
+      orderInfo.value = { ...(orderInfo.value || {}), ...detail.order }
+    }
+    if (Array.isArray(detail.items)) {
+      orderItemOptions.value = detail.items
+      const validIds = new Set(detail.items.map(item => item.id))
+      selectedOrderItemIds.value = selectedOrderItemIds.value.filter(id => validIds.has(id))
+    }
+    syncProductionQtyFromSelectedItems()
+  } catch {}
+}
 
 async function styleProcessesForDraft(styleId) {
   const key = Number(styleId)
@@ -1108,7 +1297,15 @@ async function regenerateDraftRows(confirmOverwrite = false) {
     const generatedProcesses = []
     const seenProcess = new Set()
     const styleQty = new Map()
-    for (const item of items) styleQty.set(Number(item.styleId), Number(styleQty.get(Number(item.styleId)) || 0) + Number(item.qty || 0))
+    const styleRatio = new Map()
+    for (const [key, group] of selectedStyleGroups(items)) {
+      const styleId = key.startsWith('s:') ? Number(key.slice(2)) : null
+      const effective = group.remaining == null ? group.qty : Math.min(group.qty, Math.max(0, group.remaining))
+      if (styleId != null) {
+        styleQty.set(styleId, effective)
+        styleRatio.set(styleId, group.qty > 0 ? effective / group.qty : 1)
+      }
+    }
     if (form.prodProcess) {
       for (const styleId of styleIds) {
         for (const row of (processByStyle.get(styleId) || [])) {
@@ -1144,7 +1341,8 @@ async function regenerateDraftRows(confirmOverwrite = false) {
         const unit = bom.unit || material?.unit || '米'
         const part = bom.part || '整件'
         const color = item.color || ''
-        const qty = round4(Number(bom.unitConsume || 0) * Number(item.qty || 0) * (1 + Number(bom.lossRate || 0)))
+        const ratio = item.styleId != null ? (styleRatio.get(Number(item.styleId)) ?? 1) : 1
+        const qty = round4(Number(bom.unitConsume || 0) * Number(item.qty || 0) * ratio * (1 + Number(bom.lossRate || 0)))
         const key = [item.id, bom.materialId, part, color, unit].join('|')
         const existing = generatedMaterials.get(key)
         if (existing) {
@@ -1524,4 +1722,5 @@ onMounted(async () => {
 .plan-progress.tone-50 :deep(.el-progress__text){color:#2563eb}
 .plan-progress.tone-70 :deep(.el-progress__text){color:#16a34a}
 .table-panel :deep(.el-table__footer td){font-weight:600;background:#f8fafc!important;color:#303133}
+.quota-zero{color:#f56c6c;font-weight:600}
 </style>

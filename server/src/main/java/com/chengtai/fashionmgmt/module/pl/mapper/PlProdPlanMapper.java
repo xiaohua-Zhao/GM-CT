@@ -30,7 +30,8 @@ public interface PlProdPlanMapper extends BaseMapper<PlProdPlan> {
                                       @Param("orderDateStart") String orderDateStart,
                                       @Param("orderDateEnd") String orderDateEnd,
                                       @Param("deliveryDateStart") String deliveryDateStart,
-                                      @Param("deliveryDateEnd") String deliveryDateEnd);
+                                      @Param("deliveryDateEnd") String deliveryDateEnd,
+                                      @Param("prodProcess") Integer prodProcess);
 
     /**
      * 执行生产计划自定义新增 SQL。
@@ -122,4 +123,15 @@ public interface PlProdPlanMapper extends BaseMapper<PlProdPlan> {
 
     /** 按主键取一条未删除生产计划。 */
     PlProdPlan findByIdForBusiness(@Param("prodPlanId") Long prodPlanId);
+
+    /** 汇总订单指定生产工序已建有效计划的生产数量（排除取消和当前计划）。 */
+    java.math.BigDecimal sumPlanQtyByOrderProcess(@Param("orderId") Long orderId,
+                                                  @Param("prodProcess") Integer prodProcess,
+                                                  @Param("excludePlanId") Long excludePlanId);
+
+    /** 按订单款式汇总指定生产工序已建有效计划的数量：同一计划同一款式多道小工序只取最大数量，避免重复计算。 */
+    java.util.List<com.chengtai.fashionmgmt.module.pl.dto.PlanStyleQty> listIssuedStyleQty(
+            @Param("orderId") Long orderId,
+            @Param("prodProcess") Integer prodProcess,
+            @Param("excludePlanId") Long excludePlanId);
 }

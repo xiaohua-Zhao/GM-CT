@@ -367,6 +367,7 @@
         WHERE o.is_del = 0
         <if test="query.keyword != null and query.keyword != ''">
             AND (o.order_no LIKE CONCAT('%', #{query.keyword}, '%')
+            OR o.order_name LIKE CONCAT('%', #{query.keyword}, '%')
             OR o.unit_id IN (SELECT u.unit_id
             FROM ct_gm.t_sys_unit u
             WHERE u.unit_name LIKE CONCAT('%', #{query.keyword}, '%')
@@ -380,6 +381,18 @@
         </if>
         <if test="query.status != null">
             AND o.status = #{query.status}
+        </if>
+        <if test="query.orderType != null">
+            AND o.order_type = #{query.orderType}
+        </if>
+        <if test="query.reviewResult != null">
+            AND o.review_result = #{query.reviewResult}
+        </if>
+        <if test="query.orderDateStart != null and query.orderDateStart != ''">
+            AND o.order_date &gt;= #{query.orderDateStart}
+        </if>
+        <if test="query.orderDateEnd != null and query.orderDateEnd != ''">
+            AND o.order_date &lt;= #{query.orderDateEnd}
         </if>
         <if test="query.deptId != null">
             AND o.dept_id = #{query.deptId}

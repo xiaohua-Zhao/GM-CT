@@ -20,6 +20,9 @@
                    :label="item.label + '（' + item.start + ' ~ ' + item.end + '）'" :value="item.start" />
       </el-select>
       <el-tag type="info" effect="plain">双月发薪</el-tag>
+      <el-input v-model="filters.staffKeyword" class="search-input" clearable placeholder="搜索员工姓名 / 工号" style="width: 190px" />
+      <el-input v-model="filters.orderNo" class="search-input" clearable placeholder="订单号（筛选工人计件工资单）" style="width: 230px" />
+      <el-button @click="resetFilters">重置</el-button>
       <div class="table-toolbar-actions">
         <span class="record-count">本期应发 <b>¥{{ money(summary.totalPayable) }}</b> · 已发放 <b>¥{{ money(summary.totalPaid) }}</b></span>
       </div>
@@ -56,9 +59,9 @@
         </div>
         <el-button type="primary" :loading="saving" :disabled="!management.length || !canEditWage" @click="savePerformance">保存绩效</el-button>
       </div>
-      <el-table v-loading="loading" :data="management" row-key="staffId" border stripe
+      <el-table v-loading="loading" :data="filteredManagement" row-key="staffId" border stripe
                 show-summary :summary-method="mgmtSummary"
-                empty-text="暂无在职管理人员（员工档案中工资构成为“底薪+绩效”的人员）">
+                :empty-text="hasActiveFilter ? '没有符合条件的工资单，可调整筛选或点击「重置」' : '暂无在职管理人员（员工档案中工资构成为“底薪+绩效”的人员）'">
         <el-table-column prop="staffCode" label="工号" width="90" />
         <el-table-column prop="staffName" label="员工" width="100" />
         <el-table-column prop="deptName" label="部门" width="110" />
@@ -104,9 +107,9 @@
           <span class="section-sub">组长与生产部确认并提交财务后显示；点“查看详细”可看该单的工资流水（报工明细）</span>
         </div>
       </div>
-      <el-table v-loading="loading" :data="workers" row-key="billId" border stripe
+      <el-table v-loading="loading" :data="filteredWorkers" row-key="billId" border stripe
                 show-summary :summary-method="workerSummary"
-                empty-text="本周期暂无已确认提交的计件工资单">
+                :empty-text="hasActiveFilter ? '没有符合条件的工人计件工资单，可调整筛选或点击「重置」' : '本周期暂无已确认提交的计件工资单'">
         <el-table-column prop="billNo" label="工资单号" width="130" />
         <el-table-column label="单据类型" width="100">
           <template #default="{ row }">{{ billTypeLabel(row.billType) }}</template>
@@ -238,7 +241,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getFinanceWageOverview, saveFinanceWagePerformance,
@@ -256,6 +259,26 @@ const cycleStart = ref('')
 const cycles = ref([])
 const management = ref([])
 const workers = ref([])
+const filters = reactive({ staffKeyword: '', orderNo: '' })
+const hasActiveFilter = computed(() => Boolean(String(filters.staffKeyword || '').trim() || String(filters.orderNo || '').trim()))
+function matchKeyword(row, keyword) {
+  if (!keyword) return true
+  return [row.staffCode, row.staffName].filter(Boolean).join(' ').toLowerCase().includes(keyword)
+}
+const filteredManagement = computed(() => {
+  const keyword = String(filters.staffKeyword || '').trim().toLowerCase()
+  return management.value.filter(row => matchKeyword(row, keyword))
+})
+const filteredWorkers = computed(() => {
+  const keyword = String(filters.staffKeyword || '').trim().toLowerCase()
+  const orderNo = String(filters.orderNo || '').trim().toLowerCase()
+  return workers.value.filter(row => matchKeyword(row, keyword)
+    && (!orderNo || String(row.orderNo || '').toLowerCase().includes(orderNo)))
+})
+function resetFilters() {
+  filters.staffKeyword = ''
+  filters.orderNo = ''
+}
 const summary = ref({})
 const detailVisible = ref(false)
 const detailLoading = ref(false)

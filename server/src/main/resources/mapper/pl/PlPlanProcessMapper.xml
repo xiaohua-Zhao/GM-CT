@@ -94,8 +94,10 @@
     <!-- 用途：按生产计划取工序行，按工序顺序、主键升序（计划工序清单与进度拼装共用此口径）。 -->
     <select id="listByPlanId" resultType="com.chengtai.fashionmgmt.module.pl.entity.PlPlanProcess">
         SELECT
-        <include refid="PlanProcessColumns"/>
+        <include refid="PlanProcessColumns"/>,
+        oi.style_code
         FROM ct_gm.t_pl_plan_process p
+        LEFT JOIN ct_gm.t_od_order_item oi ON oi.order_item_id = p.order_item_id AND oi.is_del = 0
         WHERE p.prod_plan_id = #{prodPlanId}
           AND p.is_del = 0
         ORDER BY p.seq_no ASC, p.plan_process_id ASC

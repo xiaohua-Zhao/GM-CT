@@ -8,7 +8,21 @@
       </div>
       <div class="page-actions"><el-button :loading="loading" @click="load">刷新</el-button><el-button v-if="canAdd" type="primary" @click="openCreate">新增发货单</el-button></div>
     </div>
-    <section class="content-panel filter-panel"><el-input v-model="keyword" clearable placeholder="按发货单号搜索" style="width:220px" @keyup.enter="search" @clear="search" /><el-button type="primary" plain @click="search">查询</el-button></section>
+    <section class="content-panel filter-panel">
+      <el-input v-model="keyword" clearable placeholder="按发货单号搜索" style="width:190px" @keyup.enter="search" @clear="search" />
+      <el-select v-model="orderFilter" clearable filterable placeholder="全部订单" style="width:210px" @change="search">
+        <el-option v-for="item in orders" :key="item.id" :label="item.orderNo" :value="item.id" />
+      </el-select>
+      <el-select v-model="statusFilter" clearable placeholder="发货状态" style="width:140px" @change="search">
+        <el-option v-for="item in deliveryStatusOptions" :key="item.value" :label="item.label" :value="item.value" />
+      </el-select>
+      <el-select v-model="signFilter" clearable placeholder="签收状态" style="width:140px" @change="search">
+        <el-option v-for="item in deliverySignOptions" :key="item.value" :label="item.label" :value="item.value" />
+      </el-select>
+      <el-date-picker v-model="dateRange" type="daterange" value-format="YYYY-MM-DD" start-placeholder="发货开始日期" end-placeholder="发货结束日期" style="width:250px" @change="search" />
+      <el-button type="primary" plain @click="search">查询</el-button>
+      <el-button @click="resetSearch">重置</el-button>
+    </section>
     <section class="content-panel table-panel">
       <el-table v-loading="loading" :data="rows" border stripe :empty-text="emptyText">
         <el-table-column prop="deliveryNo" label="发货单号" width="160" />
@@ -54,12 +68,14 @@ import { hasPermission } from '../utils/auth'
 import { DELIVERY_STATUS, PERMISSION_ACTION } from '../constants/business'
 import { enumOptions } from '../utils/options'
 const loading=ref(false),saving=ref(false),createVisible=ref(false),detailVisible=ref(false),rows=ref([]),total=ref(0),current=ref(1),size=ref(10),keyword=ref('')
+const orderFilter=ref(null),statusFilter=ref(null),signFilter=ref(null),dateRange=ref([])
 const orders=ref([]),units=ref([]),orderItems=ref([]),detail=reactive({delivery:null,items:[]})
 const form=reactive({orderId:null,transportType:1,logisticsCompany:'',trackingNo:'',plateNo:'',driverPhone:'',remark:''})
 const canAdd=computed(()=>hasPermission('/shipping',PERMISSION_ACTION.ADD)),canApprove=computed(()=>hasPermission('/shipping',PERMISSION_ACTION.APPROVE))
-const emptyText=computed(()=>String(keyword.value||'').trim()?'没有符合条件的发货单，可清空搜索条件重试':'暂无发货单，点击右上角新增发货单')
-async function load(){loading.value=true;try{const r=await getDeliveryPage({current:current.value,size:size.value,keyword:keyword.value});if(r.data?.code!==0)throw new Error(r.data?.message);rows.value=r.data.data?.records||[];total.value=r.data.data?.total||0}catch(e){ElMessage.error(e?.response?.data?.message||e.message||'查询失败')}finally{loading.value=false}}
+const emptyText=computed(()=>String(keyword.value||'').trim()||orderFilter.value!=null||statusFilter.value!=null||signFilter.value!=null||(dateRange.value&&dateRange.value.length)?'没有符合条件的发货单，可调整筛选或点击重置':'暂无发货单，点击右上角新增发货单')
+async function load(){loading.value=true;try{const params={current:current.value,size:size.value,keyword:keyword.value};if(orderFilter.value!=null)params.orderId=orderFilter.value;if(statusFilter.value!=null)params.status=statusFilter.value;if(signFilter.value!=null)params.signStatus=signFilter.value;if(dateRange.value&&dateRange.value.length===2){params.deliveryDateStart=dateRange.value[0];params.deliveryDateEnd=dateRange.value[1]}const r=await getDeliveryPage(params);if(r.data?.code!==0)throw new Error(r.data?.message);rows.value=r.data.data?.records||[];total.value=r.data.data?.total||0}catch(e){ElMessage.error(e?.response?.data?.message||e.message||'查询失败')}finally{loading.value=false}}
 function search(){current.value=1;load()}
+function resetSearch(){keyword.value='';orderFilter.value=null;statusFilter.value=null;signFilter.value=null;dateRange.value=[];search()}
 async function loadOptions(){try{const [os,us]=await Promise.all([loadLookupData('orders'),loadLookupData('units')]);orders.value=os||[];units.value=us||[]}catch(e){ElMessage.error(e?.message||'加载基础数据失败')}}
 async function openCreate(){Object.assign(form,{orderId:null,transportType:1,logisticsCompany:'',trackingNo:'',plateNo:'',driverPhone:'',remark:''});orderItems.value=[];createVisible.value=true;await loadOptions()}
 async function loadOrderItems(){orderItems.value=[];if(!form.orderId)return;const r=await getDeliveryOrderDetail(form.orderId);orderItems.value=(r.data?.data?.items||[]).map(x=>({...x,deliveryQty:Math.max(0,Number(x.qty||0)-Number(x.qtyShipped||0))}))}

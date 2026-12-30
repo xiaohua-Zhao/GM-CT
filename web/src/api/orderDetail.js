@@ -43,6 +43,10 @@ export const getOrderItems = orderId => http.get('/od/order-items/by-order/' + o
 export const createOrderItem = data => http.post('/od/order-items', data)
 // 修改指定订单明细。
 export const updateOrderItem = (id, data) => http.put('/od/order-items/' + id, data)
+// 查询订单明细对应款式的工价列表和物料列表（订单详情“修改款式明细”弹框使用）。
+export const getOrderItemStyleDetail = itemId => http.get('/od/order-items/' + itemId + '/style-detail')
+// 保存订单明细对应款式的工序工价和标准工时。
+export const saveOrderItemStyleProcesses = (itemId, rows) => http.put('/od/order-items/' + itemId + '/style-processes', rows)
 // 删除指定订单明细。
 export const deleteOrderItem = id => http.delete('/od/order-items/' + id)
 // 查询指定订单的收款计划。

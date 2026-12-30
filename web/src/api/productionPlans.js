@@ -5,8 +5,9 @@ import { createOne, deleteOne, getPage, updateOne } from './crud'
 export const getPlanPage = params => getPage('/pl/plans', params)
 // 查询可创建生产计划的订单。
 export const getEligibleOrders = params => http.get('/pl/plans/eligible-orders', { params })
-// 新增生产计划选择订单后加载订单明细（权限由生产计划新增控制）。
-export const getEligibleOrderDetail = orderId => http.get('/pl/plans/eligible-orders/' + orderId + '/detail')
+// 新增生产计划选择订单后加载订单明细（权限由生产计划新增控制），可按生产工序返回已下发/剩余数量。
+export const getEligibleOrderDetail = (orderId, prodProcess) =>
+  http.get('/pl/plans/eligible-orders/' + orderId + '/detail', { params: prodProcess ? { prodProcess } : {} })
 // 生产计划归属部门选项：只返回生产部下面的启用子部门。
 export const getPlanDeptOptions = companyId =>
   http.get('/pl/plans/dept-options', { params: companyId ? { companyId } : {} })

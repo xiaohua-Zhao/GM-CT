@@ -30,7 +30,8 @@ export const crudConfigs = [
     api: '/ct/depts', keywordField: 'deptName', description: '操作 t_ct_dept，维护部门编码、层级和负责人',
     filters: [
       // 上级部门筛选：下拉选项取部门关联数据，value=0 表示只看顶级部门（无上级）
-      { prop: 'parentId', label: '上级部门', type: 'select', lookup: 'depts', includeEmpty: true, emptyLabel: '顶级部门（无上级）', placeholder: '全部上级部门' }
+      { prop: 'parentId', label: '上级部门', type: 'select', lookup: 'depts', includeEmpty: true, emptyLabel: '顶级部门（无上级）', placeholder: '全部上级部门' },
+      { prop: 'status', label: '状态', type: 'select', options: 'ENUM:DEPT_STATUS', placeholder: '全部状态' }
     ],
     columns: [
       { prop: 'deptCode', label: '部门编码', width: 110 }, { prop: 'deptName', label: '部门名称', width: 160 },
@@ -61,7 +62,9 @@ export const crudConfigs = [
   {    key: 'staffs', path: '/ct/staffs', title: '人员管理', group: '组织权限',
     api: '/ct/staffs', keywordField: 'staffName', description: '操作 t_ct_staff，维护工号、岗位和部门',
     filters: [
-      { prop: 'status', label: '员工状态', type: 'select', options: 'ENUM:STAFF_STATUS', placeholder: '全部状态' }
+      { prop: 'status', label: '员工状态', type: 'select', options: 'ENUM:STAFF_STATUS', placeholder: '全部状态' },
+      { prop: 'deptId', label: '所属部门', type: 'select', lookup: 'depts', filterable: true, placeholder: '全部部门' },
+      { prop: 'post', label: '岗位', type: 'input', placeholder: '请输入岗位' }
     ],
     rowActions: [
       { key: 'activate', text: '启动', btn: 'success', visible: row => Number(row.status) === STAFF_STATUS.UNENABLED },
@@ -151,7 +154,11 @@ export const crudConfigs = [
   },
   {    key: 'units', path: '/sys/units', title: '单位管理', group: '基础资料',
     api: '/sys/units', keywordField: 'unitName', description: '操作 t_sys_unit，维护客户和往来单位',
-    filters: [{ prop: 'status', label: '状态', type: 'select', options: 'ENUM:UNIT_STATUS', placeholder: '全部状态' }],
+    filters: [
+      { prop: 'unitType', label: '单位类型', type: 'input', placeholder: '请输入单位类型' },
+      { prop: 'contact', label: '联系人', type: 'input', placeholder: '请输入联系人' },
+      { prop: 'status', label: '状态', type: 'select', options: 'ENUM:UNIT_STATUS', placeholder: '全部状态' }
+    ],
     columns: [
       { prop: 'unitCode', label: '单位编码', width: 120 }, { prop: 'unitName', label: '单位名称', width: 180 },
       { prop: 'shortName', label: '简称', width: 100 }, { prop: 'unitType', label: '类型', width: 100 },

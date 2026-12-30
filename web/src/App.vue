@@ -47,10 +47,6 @@
             </button>
           </div>
         </nav>
-        <div class="sidebar-footer">
-          <strong>成泰服饰管理系统</strong>
-          <span>基础资料与组织权限</span>
-        </div>
       </aside>
 
       <main class="app-main">

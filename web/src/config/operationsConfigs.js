@@ -12,6 +12,7 @@ export const operationsConfigs = [
     "filters": [
       { "prop": "settleType", "label": "结算类型", "type": "select", "options": "DICT:SETTLE_TYPE", "placeholder": "全部类型" },
       { "prop": "status", "label": "状态", "type": "select", "options": "ENUM:FIN_SETTLE_STATUS", "placeholder": "全部状态" },
+      { "prop": "partnerName", "label": "往来对象", "type": "input", "placeholder": "往来客户 / 供应商名称" },
       { "prop": "settleDate", "label": "结算日期", "type": "daterange" }
     ],
     "hideDelete": true,
@@ -191,6 +192,8 @@ export const operationsConfigs = [
       { "prop": "flowType", "label": "流水类型", "type": "select", "options": "DICT:FIN_FLOW_TYPE", "placeholder": "全部类型" },
       { "prop": "settleStatus", "label": "结清状态", "type": "select", "options": "ENUM:FIN_FLOW_SETTLE_STATUS", "placeholder": "全部状态" },
       { "prop": "status", "label": "审核状态", "type": "select", "options": "ENUM:FIN_FLOW_STATUS", "placeholder": "全部状态" },
+      { "prop": "partnerName", "label": "往来对象", "type": "input", "placeholder": "客户 / 供应商名称" },
+      { "prop": "sourceNo", "label": "订单/来源单号", "type": "input", "placeholder": "关联订单或来源单号" },
       { "prop": "bizDate", "label": "业务日期", "type": "daterange" }
     ],
     "hideAdd": true,
@@ -413,6 +416,8 @@ export const operationsConfigs = [
     "title": "应收管理",
     "api": "/fin/receivables",
     "keywordField": "flow_no",
+    "keywordLabel": "关键词",
+    "searchPlaceholder": "应收单号 / 客户 / 来源订单号 / 发票号",
     "description": "查看已审核应收、客户回款进度和逾期情况，行上直接收款、开票、调整",
     "summaryApi": "/fin/receivables/summary",
     "selectable": true,
@@ -434,6 +439,8 @@ export const operationsConfigs = [
     "filters": [
       { "prop": "flowCategory", "label": "应收类别", "type": "select", "options": "DICT:FIN_AR_CATEGORY" },
       { "prop": "settleStatus", "label": "结清状态", "type": "select", "options": "ENUM:FIN_FLOW_SETTLE_STATUS" },
+      { "prop": "partnerName", "label": "客户", "type": "input", "placeholder": "客户名称", "filterable": true },
+      { "prop": "bizDate", "label": "业务日期", "type": "daterange", "startProp": "dateFrom", "endProp": "dateTo" },
       { "prop": "overdueOnly", "label": "仅看逾期", "type": "switch" }
     ],
     "columns": [
@@ -463,6 +470,8 @@ export const operationsConfigs = [
     "title": "应付管理",
     "api": "/fin/payables",
     "keywordField": "flow_no",
+    "keywordLabel": "关键词",
+    "searchPlaceholder": "应付单号 / 供应商 / 来源订单号 / 发票号",
     "description": "查看已审核应付、供应商付款进度和逾期情况，行上直接付款、收票、调整",
     "summaryApi": "/fin/payables/summary",
     "selectable": true,
@@ -484,6 +493,8 @@ export const operationsConfigs = [
     "filters": [
       { "prop": "flowCategory", "label": "应付类别", "type": "select", "options": "DICT:FIN_AP_CATEGORY" },
       { "prop": "settleStatus", "label": "结清状态", "type": "select", "options": "ENUM:FIN_FLOW_SETTLE_STATUS" },
+      { "prop": "partnerName", "label": "供应商", "type": "input", "placeholder": "供应商名称" },
+      { "prop": "bizDate", "label": "业务日期", "type": "daterange", "startProp": "dateFrom", "endProp": "dateTo" },
       { "prop": "overdueOnly", "label": "仅看逾期", "type": "switch" }
     ],
     "columns": [
@@ -528,6 +539,7 @@ export const operationsConfigs = [
     "selectable": true,
     "filters": [
       { "prop": "status", "label": "报工状态", "type": "select", "options": "ENUM:PIECE_REPORT_STATUS", "placeholder": "全部状态" },
+      { "prop": "orderId", "label": "订单", "type": "select", "lookup": "orders", "filterable": true, "placeholder": "全部订单" },
       { "prop": "processStage", "label": "工序", "type": "select", "options": "ENUM:PROCESS_STAGE", "placeholder": "全部工序" },
       { "prop": "deptId", "label": "部门", "type": "select", "lookup": "depts", "filterable": true, "placeholder": "全部部门" },
       { "prop": "staffId", "label": "工人", "type": "select", "lookup": "staffs", "filterable": true, "placeholder": "全部工人" },
@@ -721,6 +733,7 @@ export const operationsConfigs = [
     "description": "工资单：按订单结算生成后提交财务，计件工资只在这里累计",
     "filters": [
       { "prop": "status", "label": "状态", "type": "select", "options": "ENUM:WAGE_BILL_STATUS", "placeholder": "全部状态" },
+      { "prop": "orderId", "label": "关联订单", "type": "select", "lookup": "orders", "filterable": true, "placeholder": "全部订单" },
       { "prop": "period", "label": "工资月份", "type": "input", "placeholder": "如 2026-12" },
       { "prop": "staffId", "label": "员工", "type": "select", "lookup": "staffs", "filterable": true, "placeholder": "全部员工" }
     ],
@@ -1272,6 +1285,7 @@ export const operationsConfigs = [
     "codeBizType": "WAREHOUSE",
     "description": "维护原料、辅料、成品、半成品和不良品仓库",
     "filters": [
+      { "prop": "whType", "label": "仓库类型", "type": "select", "options": "DICT:WAREHOUSE_TYPE", "placeholder": "全部类型" },
       { "prop": "status", "label": "状态", "type": "select", "options": "ENUM:WAREHOUSE_STATUS", "placeholder": "全部状态" }
     ],
     "columns": [
@@ -1369,6 +1383,7 @@ export const operationsConfigs = [
     "description": "维护材料与成品现存、占用、均价和安全库存",
     "filters": [
       { "prop": "warehouseId", "label": "仓库", "type": "select", "lookup": "warehouses", "filterable": true, "placeholder": "全部仓库" },
+      { "prop": "itemCode", "label": "物料编码", "type": "input", "placeholder": "物料 / 款号编码" },
       { "prop": "status", "label": "状态", "type": "select", "options": "ENUM:STOCK_STATUS", "placeholder": "全部状态" }
     ],
     "columns": [
@@ -1550,6 +1565,7 @@ export const operationsConfigs = [
       { "prop": "warehouseId", "label": "仓库", "type": "select", "lookup": "warehouses", "filterable": true, "placeholder": "全部仓库" },
       { "prop": "direction", "label": "方向", "type": "select", "options": "DICT:STOCK_DIRECTION", "placeholder": "全部方向" },
       { "prop": "bizType", "label": "业务类型", "type": "select", "options": "DICT:STOCK_BIZ_TYPE", "placeholder": "全部业务类型" },
+      { "prop": "sourceNo", "label": "订单/来源单号", "type": "input", "placeholder": "关联订单、发货或采购单号" },
       { "prop": "status", "label": "记账状态", "type": "select", "options": "ENUM:STOCK_FLOW_STATUS", "placeholder": "全部状态" },
       { "prop": "flowDate", "label": "业务日期", "type": "daterange" }
     ],
@@ -1796,6 +1812,7 @@ export const operationsConfigs = [
     "codeBizType": "DEVICE",
     "description": "维护设备档案、归属、保管人、借调和状态",
     "filters": [
+      { "prop": "deviceName", "label": "设备名称", "type": "input", "placeholder": "设备名称" },
       { "prop": "deviceType", "label": "设备类型", "type": "select", "options": "DICT:DEVICE_TYPE", "placeholder": "全部类型" },
       { "prop": "deptId", "label": "归属部门", "type": "select", "lookup": "depts", "filterable": true, "placeholder": "全部部门" },
       { "prop": "status", "label": "设备状态", "type": "select", "options": "ENUM:DEVICE_STATUS", "placeholder": "全部状态" }
@@ -2135,6 +2152,7 @@ export const operationsConfigs = [
     "filters": [
       { "prop": "direction", "label": "收付方向", "type": "select", "options": "DICT:PLAN_DIRECTION", "placeholder": "全部方向" },
       { "prop": "status", "label": "状态", "type": "select", "options": "ENUM:FIN_PLAN_STATUS", "placeholder": "全部状态" },
+      { "prop": "sourceNo", "label": "订单/来源单号", "type": "input", "placeholder": "关联订单或来源单号" },
       { "prop": "planDate", "label": "计划日期", "type": "daterange" }
     ],
     "operationWidth": 260,
@@ -2301,6 +2319,8 @@ export const operationsConfigs = [
     "filters": [
       { "prop": "invoiceType", "label": "发票类型", "type": "select", "options": "DICT:INVOICE_TYPE", "placeholder": "全部类型" },
       { "prop": "status", "label": "状态", "type": "select", "options": "ENUM:FIN_INVOICE_STATUS", "placeholder": "全部状态" },
+      { "prop": "orderNo", "label": "订单号", "type": "input", "placeholder": "关联订单号" },
+      { "prop": "partnerName", "label": "往来单位", "type": "input", "placeholder": "客户 / 供应商名称" },
       { "prop": "invoiceDate", "label": "开票日期", "type": "daterange" }
     ],
     "columns": [

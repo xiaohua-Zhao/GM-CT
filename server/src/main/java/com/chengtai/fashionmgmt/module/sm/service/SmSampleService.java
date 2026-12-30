@@ -135,8 +135,15 @@ public class SmSampleService extends AbstractBaseService<SmSampleMapper, SmSampl
 
     /** 分页查询样衣，支持按状态筛选。 */
     public IPage<SmSample> page(long current, long size, String keyword, String keywordColumn, Integer status) {
+        return page(current, size, keyword, keywordColumn, status, null, null);
+    }
+
+    /** 分页查询样衣，支持状态、关联订单和客户确认结果筛选。 */
+    public IPage<SmSample> page(long current, long size, String keyword, String keywordColumn, Integer status,
+                                Long orderId, Integer confirmResult) {
         IPage<SmSample> page = mapper.pageSamples(new Page<>(current, size),
-                StringUtils.hasText(keyword) ? keyword.trim() : null, ColumnNames.check(keywordColumn), status);
+                StringUtils.hasText(keyword) ? keyword.trim() : null, ColumnNames.check(keywordColumn), status,
+                orderId, confirmResult);
         page.getRecords().forEach(this::fillCustomerInfo);
         return page;
     }

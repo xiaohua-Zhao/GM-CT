@@ -13,8 +13,17 @@
     </div>
 
     <section class="content-panel filter-panel">
-      <el-input v-model="keyword" clearable placeholder="按质检批次号搜索" style="width:220px" @keyup.enter="search" @clear="search" />
+      <el-input v-model="keyword" clearable placeholder="按质检批次号搜索" style="width:200px" @keyup.enter="search" @clear="search" />
+      <el-select v-model="orderFilter" clearable filterable placeholder="全部订单" style="width:210px" @change="search">
+        <el-option v-for="item in orders" :key="item.id" :label="item.orderNo" :value="item.id" />
+      </el-select>
+      <el-select v-model="resultFilter" clearable placeholder="质检结论" style="width:130px" @change="search">
+        <el-option label="合格" :value="QC_INSPECTION_RESULT.PASSED" />
+        <el-option label="不合格" :value="QC_INSPECTION_RESULT.FAILED" />
+      </el-select>
+      <el-date-picker v-model="dateRange" type="daterange" value-format="YYYY-MM-DD" start-placeholder="质检开始日期" end-placeholder="质检结束日期" style="width:260px" @change="search" />
       <el-button type="primary" plain @click="search">查询</el-button>
+      <el-button @click="resetSearch">重置</el-button>
     </section>
 
     <section class="content-panel table-panel">
@@ -81,15 +90,17 @@ import { enumOptions } from '../utils/options'
 
 const loading=ref(false), saving=ref(false), inspectVisible=ref(false), detailVisible=ref(false)
 const rows=ref([]), total=ref(0), current=ref(1), size=ref(10), keyword=ref('')
+const orderFilter=ref(null), resultFilter=ref(null), dateRange=ref([]), orders=ref([])
 const tasks=ref([]), defects=ref([]), warehouses=ref([])
 const detail=reactive({record:null,repairs:[]})
 const form=reactive({taskId:null,qcType:2,qtySample:0,qtyPass:0,qtyReject:0,defectCode:'',defectName:'',defectLevel:2,handle:2,warehouseId:null,remark:''})
 const canAdd=computed(()=>hasPermission('/quality',PERMISSION_ACTION.ADD))
-const emptyText=computed(()=>String(keyword.value||'').trim()?'没有符合条件的质检记录，可清空搜索条件重试':'暂无质检记录，点击右上角新增抽检')
+const emptyText=computed(()=>String(keyword.value||'').trim()||orderFilter.value!=null||resultFilter.value!=null||(dateRange.value&&dateRange.value.length)?'没有符合条件的质检记录，可调整筛选或点击重置':'暂无质检记录，点击右上角新增抽检')
 
-async function load(){loading.value=true;try{const r=await getQcPage({current:current.value,size:size.value,keyword:keyword.value});if(r.data?.code!==0)throw new Error(r.data?.message);rows.value=r.data.data?.records||[];total.value=r.data.data?.total||0}catch(e){ElMessage.error(e?.response?.data?.message||e.message||'查询失败')}finally{loading.value=false}}
+async function load(){loading.value=true;try{const params={current:current.value,size:size.value,keyword:keyword.value};if(orderFilter.value!=null)params.orderId=orderFilter.value;if(resultFilter.value!=null)params.result=resultFilter.value;if(dateRange.value&&dateRange.value.length===2){params.qcDateStart=dateRange.value[0];params.qcDateEnd=dateRange.value[1]}const r=await getQcPage(params);if(r.data?.code!==0)throw new Error(r.data?.message);rows.value=r.data.data?.records||[];total.value=r.data.data?.total||0}catch(e){ElMessage.error(e?.response?.data?.message||e.message||'查询失败')}finally{loading.value=false}}
 function search(){current.value=1;load()}
-async function loadOptions(){try{const [ts,ds,ws]=await Promise.all([getEligibleQcTasks(),getQcDefects(),loadLookupData('warehouses')]);tasks.value=ts.data?.data||[];defects.value=ds.data?.data||[];warehouses.value=ws||[]}catch(e){ElMessage.error(e?.message||'加载质检基础数据失败')}}
+function resetSearch(){keyword.value='';orderFilter.value=null;resultFilter.value=null;dateRange.value=[];search()}
+async function loadOptions(){try{const [ts,ds,ws,os]=await Promise.all([getEligibleQcTasks(),getQcDefects(),loadLookupData('warehouses'),loadLookupData('orders')]);tasks.value=ts.data?.data||[];defects.value=ds.data?.data||[];warehouses.value=ws||[];orders.value=os||[]}catch(e){ElMessage.error(e?.message||'加载质检基础数据失败')}}
 async function openInspect(){Object.assign(form,{taskId:null,qcType:2,qtySample:0,qtyPass:0,qtyReject:0,defectCode:'',defectName:'',defectLevel:2,handle:2,warehouseId:null,remark:''});inspectVisible.value=true;await loadOptions()}
 function onDefectChange(code){const d=defects.value.find(x=>x.defectCode===code);form.defectName=d?.defectName||'';form.defectLevel=d?.defectLevel||2}
 async function submitInspect(){if(!form.taskId||Number(form.qtySample)<=0)return ElMessage.warning('请选择任务并填写抽检数量');if(Number(form.qtyPass)+Number(form.qtyReject)!==Number(form.qtySample))return ElMessage.warning('合格数 + 不合格数必须等于抽检数');saving.value=true;try{const body={...form,result:Number(form.qtyReject)>0?2:1};const r=await createQcInspection(body);if(r.data?.code!==0)throw new Error(r.data?.message||'提交失败');ElMessage.success('质检完成');inspectVisible.value=false;await load()}catch(e){ElMessage.error(e?.response?.data?.message||e.message||'提交失败')}finally{saving.value=false}}

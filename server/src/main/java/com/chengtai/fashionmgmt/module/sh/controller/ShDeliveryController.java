@@ -34,8 +34,9 @@ public class ShDeliveryController {
     @GetMapping("/page")
     public Result<IPage<ShDelivery>> page(@RequestParam(defaultValue = "1") long current,
                                           @RequestParam(defaultValue = "10") long size,
-                                          @RequestParam(required = false) String keyword) {
-        return Result.success(service.page(current, size, keyword, "delivery_no"));
+                                          @RequestParam(required = false) String keyword,
+                                          @RequestParam Map<String, Object> filters) {
+        return Result.success(service.pageWithFilters(current, size, keyword, "delivery_no", filters));
     }
 
     @Operation(summary = "发货单选择订单后读取订单明细")

@@ -69,14 +69,21 @@ public class OcOutService {
     private final CompanyService companyService;
 
     public List<OcOutOrder> list(String keyword, Integer status) {
+        return list(keyword, status, null);
+    }
+
+    /** 委外单列表：支持状态、关键词和订单号查询。 */
+    public List<OcOutOrder> list(String keyword, Integer status, String orderNo) {
         QueryWrapper<OcOutOrder> query = new QueryWrapper<>();
         if (status != null) query.eq("status", status);
         query.orderByDesc("created_at");
         List<OcOutOrder> rows = orderMapper.selectList(query);
         String kw = StringUtils.hasText(keyword) ? keyword.trim().toLowerCase() : null;
+        String orderKw = StringUtils.hasText(orderNo) ? orderNo.trim().toLowerCase() : null;
         List<OcOutOrder> result = new ArrayList<>();
         for (OcOutOrder row : rows) {
             enrich(row);
+            if (orderKw != null && !nullSafe(row.getOrderNo()).toLowerCase().contains(orderKw)) continue;
             if (kw != null) {
                 String hay = String.join(" ", nullSafe(row.getOutNo()), nullSafe(row.getOrderNo()),
                         nullSafe(row.getSupplierName()), nullSafe(row.getStyleName())).toLowerCase();

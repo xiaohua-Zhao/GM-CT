@@ -60,6 +60,12 @@
         <if test="status != null">
             AND s.status = #{status}
         </if>
+        <if test="orderId != null">
+            AND s.order_id = #{orderId}
+        </if>
+        <if test="confirmResult != null">
+            AND s.confirm_result = #{confirmResult}
+        </if>
         ORDER BY s.created_at DESC
     </select>
 

@@ -15,9 +15,11 @@
       <el-select v-model="query.status" clearable placeholder="状态" style="width: 140px" @change="search">
         <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
-      <el-select v-model="query.reimburseType" clearable placeholder="报销类型" style="width: 150px" @change="search">
+      <el-select v-model="query.reimburseType" clearable placeholder="报销类型" style="width: 140px" @change="search">
         <el-option v-for="item in typeOptions" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
+      <el-input v-model="query.relatedNo" clearable placeholder="关联订单/单据号" style="width: 170px" @keyup.enter="search" @clear="search" />
+      <el-date-picker v-model="query.dateRange" type="daterange" value-format="YYYY-MM-DD" start-placeholder="报账开始日期" end-placeholder="报账结束日期" style="width: 250px" @change="search" />
       <el-button type="primary" plain @click="search">查询</el-button>
       <el-button @click="resetSearch">重置</el-button>
       <div class="table-toolbar-actions"><span class="record-count">共 {{ total }} 条</span></div>
@@ -350,11 +352,11 @@ const rows = ref([])
 const total = ref(0)
 const current = ref(1)
 const size = ref(10)
-const query = reactive({ keyword: '', status: null, reimburseType: null })
+const query = reactive({ keyword: '', status: null, reimburseType: null, relatedNo: '', dateRange: [] })
 // 报账单管理在左侧独立菜单和财务工作区各有一个入口，任一入口有新增权限即可新增。
 const canAdd = computed(() => hasPermission('/finance?tab=finance-reimbursements', PERMISSION_ACTION.ADD)
   || hasPermission('/finance-reimbursements', PERMISSION_ACTION.ADD))
-const emptyText = computed(() => (String(query.keyword || '').trim() || query.status || query.reimburseType)
+const emptyText = computed(() => (String(query.keyword || '').trim() || query.status || query.reimburseType || String(query.relatedNo || '').trim() || (query.dateRange && query.dateRange.length))
   ? '没有符合条件的报账单，可调整筛选或点击「重置」'
   : '暂无报账数据')
 const flowOptions = ref([])
@@ -503,7 +505,10 @@ async function load() {
   try {
     const response = await getReimbursements({
       current: current.value, size: size.value, keyword: query.keyword || undefined,
-      status: query.status || undefined, reimburseType: query.reimburseType || undefined
+      status: query.status || undefined, reimburseType: query.reimburseType || undefined,
+      relatedNo: String(query.relatedNo || '').trim() || undefined,
+      dateFrom: query.dateRange?.[0] || undefined,
+      dateTo: query.dateRange?.[1] || undefined
     })
     const payload = response.data
     if (payload?.code !== 0) throw new Error(payload?.message || '报账单查询失败')
@@ -525,6 +530,8 @@ function resetSearch() {
   query.keyword = ''
   query.status = null
   query.reimburseType = null
+  query.relatedNo = ''
+  query.dateRange = []
   current.value = 1
   load()
 }

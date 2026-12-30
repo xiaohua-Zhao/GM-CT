@@ -14,6 +14,8 @@ import com.chengtai.fashionmgmt.module.ct.entity.CtDept;
 import com.chengtai.fashionmgmt.module.ct.mapper.CtDeptMapper;
 import com.chengtai.fashionmgmt.module.ct.service.CompanyService;
 import com.chengtai.fashionmgmt.module.od.entity.OdOrder;
+import com.chengtai.fashionmgmt.module.od.entity.OdOrderItem;
+import com.chengtai.fashionmgmt.module.od.mapper.OdOrderItemMapper;
 import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
 import com.chengtai.fashionmgmt.module.od.service.OdOrderFlowService;
 import com.chengtai.fashionmgmt.module.pl.entity.PlMaterialReq;
@@ -22,6 +24,7 @@ import com.chengtai.fashionmgmt.module.pl.entity.PlProdPlan;
 import com.chengtai.fashionmgmt.module.pl.entity.PlTask;
 import com.chengtai.fashionmgmt.module.pl.entity.PlTaskSub;
 import com.chengtai.fashionmgmt.module.pl.dto.PlanProgress;
+import com.chengtai.fashionmgmt.module.pl.dto.PlanStyleQty;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlMaterialReqMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlPlanProcessMapper;
 import com.chengtai.fashionmgmt.module.pl.mapper.PlProdPlanMapper;
@@ -47,6 +50,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +76,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
     private final BusinessLogJson logJson;
     private final OdOrderFlowService orderFlowService;
     private final OdOrderMapper orderMapper;
+    private final OdOrderItemMapper orderItemMapper;
     private final CtDeptMapper deptMapper;
     private final CompanyService companyService;
 
@@ -79,13 +84,21 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
     @Override
     public IPage<OdOrder> pageEligibleOrders(long current, long size, String keyword, Long unitId,
                                              String orderDateStart, String orderDateEnd,
-                                             String deliveryDateStart, String deliveryDateEnd) {
+                                             String deliveryDateStart, String deliveryDateEnd,
+                                             Integer prodProcess) {
         String normalizedKeyword = StringUtils.hasText(keyword) ? keyword.trim() : null;
         Page<OdOrder> page = new Page<>(current, size);
-        // 可排产的判定（未删除、评审通过、样衣已放行、待生产、未关闭、还没建过有效计划）
-        // 全部写在 mapper 的 pageEligibleOrders 里，这里只做参数归一化，保证和订单页判定同源。
-        return mapper.pageEligibleOrders(page, normalizedKeyword, unitId,
-                orderDateStart, orderDateEnd, deliveryDateStart, deliveryDateEnd);
+        // 可排产判定写在 mapper 的 pageEligibleOrders；同一订单同一工序可以分批建计划，
+        // 这里按订单+当前生产工序汇总已下发数量，剩余数量由订单总数量减去已下发数量得出。
+        IPage<OdOrder> result = mapper.pageEligibleOrders(page, normalizedKeyword, unitId,
+                orderDateStart, orderDateEnd, deliveryDateStart, deliveryDateEnd, prodProcess);
+        for (OdOrder order : result.getRecords()) {
+            BigDecimal issued = zero(order.getIssuedQty());
+            BigDecimal orderQty = zero(order.getQtyTotal());
+            order.setIssuedQty(issued);
+            order.setRemainingQty(orderQty.subtract(issued).max(BigDecimal.ZERO));
+        }
+        return result;
     }
 
     /**
@@ -127,10 +140,9 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (mapper.countByPlanNo(request.getProdPlanNo(), null) > 0) {
             throw new BusinessValidationException("生产计划单号已存在：" + request.getProdPlanNo());
         }
-        // 一个计划只走一道工序，同一订单同一工序不允许重复建档。
-        if (mapper.countByOrderProcess(request.getOrderId(), request.getProdProcess(), null) > 0) {
-            throw new BusinessValidationException("该订单的" + stageName(request.getProdProcess()) + "工序已存在生产计划");
-        }
+        // 同一订单同一工序允许分批建计划，不再因为“已存在计划”直接拦截，
+        // 改为按款式校验累计下发数量，超出时明确报出计划单号和具体款式。
+        validateQuota(request, request.getProcessRows(), null);
         int affected = mapper.insertBusiness(request, currentUserId());
         if (affected == 1) {
             // 新增弹框一次提交：计划头落库后，在同一事务内保存可编辑的工序清单与领料单。
@@ -184,6 +196,11 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         existing.setStatus(BizEnums.ProdPlanStatus.DRAFT.getCode());
         normalize(existing);
         validate(existing, false);
+        List<PlPlanProcess> quotaRows = request.getProcessRows();
+        if (quotaRows == null || quotaRows.isEmpty()) {
+            quotaRows = listProcesses(existing.getId());
+        }
+        validateQuota(existing, quotaRows, existing.getId());
         int affected = mapper.updateBusiness(existing);
         if (affected == 1) {
             // 编辑弹框与新增弹框保持一致：计划头、工序清单、领料单一次提交，
@@ -246,6 +263,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
                 throw new BusinessValidationException("第 " + (i + 1) + " 行工序数量必须大于 0");
             }
         }
+        validateQuota(plan, rows, plan.getId());
         // 只有没有报工进度的行会被物理删除，有进度的行上一步已拦截。
         planProcessMapper.deleteWithoutProgress(prodPlanId);
         Long userId = currentUserId();
@@ -525,12 +543,135 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
 
     /** 生产计划新增弹框选择订单后，返回订单主表与明细，权限由接口统一校验生产计划新增。 */
     @Override
-    public Map<String, Object> eligibleOrderDetail(Long orderId) {
+    public Map<String, Object> eligibleOrderDetail(Long orderId, Integer prodProcess) {
         var detail = orderFlowService.detail(orderId);
+        OdOrder order = detail.getOrder();
+        List<OdOrderItem> items = detail.getItems() == null ? new ArrayList<>() : detail.getItems();
+        if (order != null) {
+            if (prodProcess != null && prodProcess >= 1 && prodProcess <= 6) {
+                Map<Long, BigDecimal> issuedByStyle = issuedStyleMap(orderId, prodProcess, null);
+                Map<Long, BigDecimal> styleOrderQty = new LinkedHashMap<>();
+                for (OdOrderItem item : items) {
+                    if (item.getStyleId() != null) {
+                        styleOrderQty.merge(item.getStyleId(), zero(item.getQty()), BigDecimal::add);
+                    }
+                }
+                for (OdOrderItem item : items) {
+                    if (item.getStyleId() != null) {
+                        BigDecimal issued = zero(issuedByStyle.get(item.getStyleId()));
+                        BigDecimal total = zero(styleOrderQty.get(item.getStyleId()));
+                        item.setIssuedQty(issued);
+                        item.setRemainingQty(total.subtract(issued).max(BigDecimal.ZERO));
+                    } else {
+                        item.setIssuedQty(BigDecimal.ZERO);
+                        item.setRemainingQty(zero(item.getQty()));
+                    }
+                }
+                BigDecimal issuedTotal = BigDecimal.ZERO;
+                for (BigDecimal value : issuedByStyle.values()) {
+                    issuedTotal = issuedTotal.add(zero(value));
+                }
+                order.setIssuedQty(issuedTotal);
+                order.setRemainingQty(zero(order.getQtyTotal()).subtract(issuedTotal).max(BigDecimal.ZERO));
+            } else {
+                order.setIssuedQty(BigDecimal.ZERO);
+                order.setRemainingQty(zero(order.getQtyTotal()));
+                for (OdOrderItem item : items) {
+                    item.setIssuedQty(BigDecimal.ZERO);
+                    item.setRemainingQty(zero(item.getQty()));
+                }
+            }
+        }
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("order", detail.getOrder());
-        result.put("items", detail.getItems());
+        result.put("order", order);
+        result.put("items", items);
         return result;
+    }
+
+    /** 查询订单指定工序按款式汇总的已下发数量。 */
+    private Map<Long, BigDecimal> issuedStyleMap(Long orderId, Integer prodProcess, Long excludePlanId) {
+        Map<Long, BigDecimal> result = new HashMap<>();
+        if (orderId == null || prodProcess == null) {
+            return result;
+        }
+        for (PlanStyleQty row : mapper.listIssuedStyleQty(orderId, prodProcess, excludePlanId)) {
+            if (row.getStyleId() != null && row.getQty() != null) {
+                result.merge(row.getStyleId(), row.getQty(), BigDecimal::add);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 校验生产计划下发数量：同一订单同一工序允许分批建计划，但每个款式累计下发数量
+     * 不能超过该款式订单数量；报错必须带计划单号和具体超量款式。
+     */
+    private void validateQuota(PlProdPlan plan, List<PlPlanProcess> rows, Long excludePlanId) {
+        if (plan == null || plan.getOrderId() == null || plan.getProdProcess() == null) {
+            return;
+        }
+        OdOrder order = orderMapper.selectActiveById(plan.getOrderId());
+        if (order == null) {
+            return;
+        }
+        String planNo = StringUtils.hasText(plan.getProdPlanNo()) ? plan.getProdPlanNo() : "新增计划";
+        List<OdOrderItem> orderItems = orderItemMapper.listByOrderId(plan.getOrderId());
+        Map<Long, OdOrderItem> itemById = new HashMap<>();
+        Map<Long, BigDecimal> styleOrderQty = new LinkedHashMap<>();
+        for (OdOrderItem item : orderItems) {
+            if (item.getId() != null) {
+                itemById.put(item.getId(), item);
+            }
+            if (item.getStyleId() != null) {
+                styleOrderQty.merge(item.getStyleId(), zero(item.getQty()), BigDecimal::add);
+            }
+        }
+        if (rows != null && !rows.isEmpty()) {
+            Map<Long, BigDecimal> incomingByStyle = new LinkedHashMap<>();
+            Map<Long, String> labelByStyle = new HashMap<>();
+            for (PlPlanProcess row : rows) {
+                OdOrderItem item = row.getOrderItemId() == null ? null : itemById.get(row.getOrderItemId());
+                if (item == null || item.getStyleId() == null) {
+                    continue;
+                }
+                incomingByStyle.merge(item.getStyleId(), zero(row.getQtyPlan()), BigDecimal::max);
+                labelByStyle.putIfAbsent(item.getStyleId(), orderItemStyleLabel(item));
+            }
+            Map<Long, BigDecimal> issuedByStyle = issuedStyleMap(plan.getOrderId(), plan.getProdProcess(), excludePlanId);
+            for (Map.Entry<Long, BigDecimal> entry : incomingByStyle.entrySet()) {
+                Long styleId = entry.getKey();
+                BigDecimal incoming = zero(entry.getValue());
+                BigDecimal orderQty = zero(styleOrderQty.get(styleId));
+                BigDecimal issued = zero(issuedByStyle.get(styleId));
+                BigDecimal remaining = orderQty.subtract(issued).max(BigDecimal.ZERO);
+                if (incoming.compareTo(remaining) > 0) {
+                    String label = labelByStyle.getOrDefault(styleId, "款式#" + styleId);
+                    throw new BusinessValidationException("生产计划【" + planNo + "】款式「" + label + "」下发数量 "
+                            + qtyText(incoming) + " 件，超过该工序剩余可下发数量 " + qtyText(remaining)
+                            + " 件（订单数量 " + qtyText(orderQty) + " 件，已下发 " + qtyText(issued) + " 件）");
+                }
+            }
+        }
+        BigDecimal existingTotal = zero(mapper.sumPlanQtyByOrderProcess(plan.getOrderId(), plan.getProdProcess(), excludePlanId));
+        BigDecimal orderTotal = zero(order.getQtyTotal());
+        BigDecimal remainingTotal = orderTotal.subtract(existingTotal).max(BigDecimal.ZERO);
+        BigDecimal planQty = zero(plan.getProdQty());
+        if (orderTotal.signum() > 0 && planQty.compareTo(remainingTotal) > 0) {
+            throw new BusinessValidationException("生产计划【" + planNo + "】生产数量 " + qtyText(planQty)
+                    + " 件，超过该工序剩余可下发数量 " + qtyText(remainingTotal)
+                    + " 件（订单数量 " + qtyText(orderTotal) + " 件，已下发 " + qtyText(existingTotal) + " 件）");
+        }
+    }
+
+    private String orderItemStyleLabel(OdOrderItem item) {
+        String style = StringUtils.hasText(item.getStyleCode()) ? item.getStyleCode() : "款式#" + item.getStyleId();
+        String spec = java.util.stream.Stream.of(item.getColor(), item.getSize())
+                .filter(StringUtils::hasText).reduce((a, b) -> a + "/" + b).orElse("");
+        return spec.isEmpty() ? style : style + "（" + spec + "）";
+    }
+
+    private String qtyText(BigDecimal value) {
+        return zero(value).stripTrailingZeros().toPlainString();
     }
 
     private String filterText(Map<String, Object> filters, String key) {
@@ -1053,7 +1194,8 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (order == null) {
             throw new BusinessValidationException("订单不存在");
         }
-        if (BizEnums.OrderStatus.WAIT_PRODUCING.matches(order.getStatus())) {
+        if (BizEnums.OrderStatus.WAIT_PRODUCING.matches(order.getStatus())
+                || BizEnums.OrderStatus.PRODUCING.matches(order.getStatus())) {
             return;
         }
         if (!BizEnums.OrderStatus.SAMPLE_COMPLETED.matches(order.getStatus())) {

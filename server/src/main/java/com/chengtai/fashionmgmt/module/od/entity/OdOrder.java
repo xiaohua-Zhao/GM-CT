@@ -76,4 +76,10 @@ public class OdOrder extends BaseEntity implements com.chengtai.fashionmgmt.comm
 
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private Boolean editable; // 是否允许编辑
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private BigDecimal issuedQty; // 当前生产工序已下发数量（按订单+工序汇总）
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private BigDecimal remainingQty; // 当前生产工序剩余可下发数量
 }

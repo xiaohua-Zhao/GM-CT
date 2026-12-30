@@ -129,6 +129,11 @@ const extraBusinessConfigs = [
     key: 'misc-order-items', path: '/misc-order-items', title: '其他事项明细', api: '/ms/order-items',
     keywordField: 'itemName', lookupKeys: ['miscOrders', 'depts'],
     description: '维护其他事项项目、规格、数量、单价和固定资产标识',
+    filters: [
+      { prop: 'msOrderId', label: '其他事项', type: 'select', lookup: 'miscOrders', filterable: true, placeholder: '全部事项' },
+      { prop: 'useDeptId', label: '使用部门', type: 'select', lookup: 'depts', filterable: true, placeholder: '全部部门' },
+      { prop: 'assetFlag', label: '计入固资', type: 'select', options: 'DICT:YES_NO', placeholder: '全部' }
+    ],
     columns: [
       { prop: 'msOrderId', label: '其他事项', width: 170, type: 'lookup', lookup: 'miscOrders' },
       { prop: 'seqNo', label: '行号', width: 75 }, { prop: 'itemName', label: '项目名称', minWidth: 170 },
@@ -158,6 +163,16 @@ const extraBusinessConfigs = [
     autoCodeField: 'prodPlanNo', codeBizType: 'PROD_PLAN', createLabel: '新增生产计划',
     description: '按订单创建生产计划，维护开工、完工日期和下达状态',
     lookupKeys: ['orders', 'depts', 'staffs'],
+    keywordLabel: '生产计划单号',
+    searchPlaceholder: '请输入生产计划单号',
+    filters: [
+      { prop: 'orderId', label: '订单', type: 'select', lookup: 'orders', filterable: true, placeholder: '全部订单' },
+      { prop: 'deptId', label: '归属部门', type: 'select', lookup: 'depts', filterable: true, placeholder: '全部部门' },
+      { prop: 'status', label: '计划状态', type: 'select', options: 'ENUM:PROD_PLAN_STATUS', placeholder: '全部状态' },
+      { prop: 'quarter', label: '季度', type: 'select', options: 'DICT:QUARTER', placeholder: '全部季度' },
+      { prop: 'startDate', label: '计划开工日期', type: 'daterange' },
+      { prop: 'releaseBy', label: '下达人', type: 'select', lookup: 'staffs', filterable: true, placeholder: '全部下达人' }
+    ],
     columns: [
       { prop: 'prodPlanNo', label: '生产计划单号', width: 160 },
       { prop: 'companyName', label: '所属公司', width: 120 },

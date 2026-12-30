@@ -25,10 +25,11 @@ public class StStock extends LogicEntity implements com.chengtai.fashionmgmt.com
     private Long itemId; // 物品ID
     private String itemCode; // 物品编码
     private String itemName; // 物品名称
-    private String spec; // 规格
-    private String color; // 颜色
-    private String size; // 尺码
-    private String unit; // 单位
+    // 这些文本列在库存表为 NOT NULL，实体默认空串，避免 MyBatis-Plus 忽略 null 字段导致插入报错。
+    private String spec = ""; // 规格
+    private String color = ""; // 颜色
+    private String size = ""; // 尺码
+    private String unit = ""; // 单位
     private BigDecimal qtyOnHand; // 现存数量
     private BigDecimal lockedQty; // 占用数量
     private BigDecimal avgPrice; // 结存均价
@@ -36,5 +37,5 @@ public class StStock extends LogicEntity implements com.chengtai.fashionmgmt.com
     private String lastInDate; // 最后入库日
     private String lastOutDate; // 最后出库日
     private Integer status; // 状态
-    private String remark; // 备注
+    private String remark = ""; // 备注
 }

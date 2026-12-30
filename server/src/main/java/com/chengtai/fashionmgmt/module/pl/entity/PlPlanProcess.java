@@ -1,6 +1,7 @@
 package com.chengtai.fashionmgmt.module.pl.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.chengtai.fashionmgmt.common.LogicEntity;
@@ -39,4 +40,7 @@ public class PlPlanProcess extends LogicEntity {
     private String rejectReason; // 驳回原因
     private String rejectAt; // 驳回时间
     private String remark; // 备注
+
+    @TableField(exist = false)
+    private String styleCode; // 订单明细款号快照（查询展示用）
 }

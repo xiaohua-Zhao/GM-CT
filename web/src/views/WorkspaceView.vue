@@ -48,6 +48,7 @@ import ApprovalFlowView from './ApprovalFlowView.vue'
 import DeviceDispatchRecordsView from './DeviceDispatchRecordsView.vue'
 import DeviceRepairRecordsView from './DeviceRepairRecordsView.vue'
 import MatterView from './MatterView.vue'
+import StockView from './StockView.vue'
 import { getWorkspaceConfig, workspaceDefinitions } from '../config/workspaceConfigs'
 import { allowedWorkspaceTabs } from '../utils/permissions'
 
@@ -66,7 +67,8 @@ const customViews = {
   'approval-flows': ApprovalFlowView,
   'device-dispatches': DeviceDispatchRecordsView,
   'device-repairs': DeviceRepairRecordsView,
-  'misc-orders': MatterView
+  'misc-orders': MatterView,
+  'stocks': StockView
 }
 
 const route = useRoute()

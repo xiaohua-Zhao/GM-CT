@@ -21,11 +21,13 @@
     <section class="content-panel detail-section">
       <div class="section-heading">
         <div class="filter-row">
-          <el-input v-model="keyword" clearable placeholder="搜索单号 / 加工厂或委托单位 / 款式" style="width:280px" @keyup.enter="loadList" @clear="loadList" />
+          <el-input v-model="keyword" clearable :placeholder="activeTab === 'out' ? '搜索委外单号 / 加工厂 / 款式' : '搜索受托单号 / 委托单位 / 款式'" style="width:250px" @keyup.enter="loadList" @clear="loadList" />
+          <el-input v-if="activeTab === 'out'" v-model="orderNoFilter" clearable placeholder="来源订单号" style="width:170px" @keyup.enter="loadList" @clear="loadList" />
           <el-select v-model="statusFilter" clearable placeholder="全部状态" style="width:150px" @change="loadList">
             <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
           <el-button type="primary" plain @click="loadList">查询</el-button>
+          <el-button @click="resetSearch">重置</el-button>
         </div>
         <span class="picker-tip">共 {{ rows.length }} 条</span>
       </div>
@@ -354,9 +356,10 @@ const router = useRouter()
 const canAdd = computed(() => hasPermission('/outsourcing', PERMISSION_ACTION.ADD))
 const activeTab = ref('out')
 const keyword = ref('')
+const orderNoFilter = ref('')
 const statusFilter = ref(null)
 const emptyText = computed(() => {
-  const filtered = String(keyword.value || '').trim() !== '' || statusFilter.value != null
+  const filtered = String(keyword.value || '').trim() !== '' || (activeTab.value === 'out' && String(orderNoFilter.value || '').trim() !== '') || statusFilter.value != null
   const base = activeTab.value === 'out' ? '委外加工单' : '受托加工单'
   return filtered ? `没有符合条件的${base}，可调整筛选或清空条件` : `暂无${base}，点击右上角新增`
 })
@@ -537,6 +540,15 @@ function statusTag(status) {
 
 function switchTab(tab) {
   activeTab.value = tab
+  keyword.value = ''
+  orderNoFilter.value = ''
+  statusFilter.value = null
+  loadList()
+}
+
+function resetSearch() {
+  keyword.value = ''
+  orderNoFilter.value = ''
   statusFilter.value = null
   loadList()
 }
@@ -552,7 +564,11 @@ async function loadCounts() {
 async function loadList() {
   loading.value = true
   try {
-    const params = { keyword: keyword.value || undefined, status: statusFilter.value ?? undefined }
+    const params = {
+    keyword: keyword.value || undefined,
+    status: statusFilter.value ?? undefined,
+    orderNo: activeTab.value === 'out' ? (orderNoFilter.value.trim() || undefined) : undefined
+  }
     const response = activeTab.value === 'out' ? await listOutOrders(params) : await listInOrders(params)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '加载失败')
     rows.value = response.data.data || []

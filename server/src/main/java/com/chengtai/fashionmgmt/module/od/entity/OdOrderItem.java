@@ -46,4 +46,9 @@ public class OdOrderItem extends BaseEntity {
     private BigDecimal qtyShipped; // 已发数量
     private String techDesc; // 工艺要求
     private String remark; // 备注
+
+    @TableField(exist = false)
+    private BigDecimal issuedQty; // 当前生产工序该款式已下发数量
+    @TableField(exist = false)
+    private BigDecimal remainingQty; // 当前生产工序该款式剩余可下发数量
 }

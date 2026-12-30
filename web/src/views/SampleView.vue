@@ -10,9 +10,15 @@
     </div>
 
     <section class="content-panel filter-panel">
-      <el-input v-model="keyword" clearable placeholder="按样衣编号搜索" style="width:220px" @keyup.enter="search" @clear="search"/>
+      <el-input v-model="keyword" clearable placeholder="按样衣编号搜索" style="width:190px" @keyup.enter="search" @clear="search"/>
+      <el-select v-model="orderFilter" clearable filterable placeholder="全部订单" style="width:210px" @change="search">
+        <el-option v-for="item in filterOrderOptions" :key="item.id" :label="item.orderNo" :value="item.id"/>
+      </el-select>
       <el-select v-model="statusFilter" clearable placeholder="样衣状态" style="width:150px" @change="search">
         <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value"/>
+      </el-select>
+      <el-select v-model="confirmFilter" clearable placeholder="客户确认" style="width:140px" @change="search">
+        <el-option v-for="item in confirmOptions" :key="item.value" :label="item.label" :value="item.value"/>
       </el-select>
       <el-button type="primary" plain @click="search">查询</el-button>
       <el-button @click="resetSearch">重置</el-button>
@@ -205,6 +211,9 @@ const current = ref(1)
 const size = ref(10)
 const keyword = ref('')
 const statusFilter = ref(null)
+const orderFilter = ref(null)
+const confirmFilter = ref(null)
+const filterOrderOptions = ref([])
 const formVisible = ref(false)
 const confirmVisible = ref(false)
 const editingId = ref(null)
@@ -245,7 +254,7 @@ const sampleTypeOptions = computed(() => dictOptions('SAMPLE_TYPE'))
 const confirmOptions = computed(() => enumOptions('SAMPLE_CONFIRM_RESULT'))
 const availableStyles = computed(() => orderItems.value.length ? styleOptionsList.value.filter(style => orderItems.value.some(item => Number(item.styleId) === Number(style.id))) : styleOptionsList.value)
 
-const emptyText = computed(() => (String(keyword.value || '').trim() || statusFilter.value != null)
+const emptyText = computed(() => (String(keyword.value || '').trim() || statusFilter.value != null || orderFilter.value != null || confirmFilter.value != null)
   ? '没有符合条件的样衣，可调整筛选或点击「重置」'
   : '暂无样衣，点击右上角新增样衣')
 
@@ -255,6 +264,8 @@ async function load() {
   try {
     const params = {current: current.value, size: size.value, keyword: keyword.value}
     if (statusFilter.value != null) params.status = statusFilter.value
+    if (orderFilter.value != null) params.orderId = orderFilter.value
+    if (confirmFilter.value != null) params.confirmResult = confirmFilter.value
     const response = await getSamplePage(params)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '查询失败')
     rows.value = response.data.data?.records || []
@@ -276,15 +287,18 @@ function search() {
 function resetSearch() {
   keyword.value = '';
   statusFilter.value = null;
+  orderFilter.value = null;
+  confirmFilter.value = null;
   search()
 }
 
 // 加载基础下拉数据。
 async function loadOptions() {
-  const [styles, staffs, units] = await Promise.all([loadLookupData('styles'), loadLookupData('staffs'), loadLookupData('units')])
+  const [styles, staffs, units, orders] = await Promise.all([loadLookupData('styles'), loadLookupData('staffs'), loadLookupData('units'), loadLookupData('orders')])
   styleOptionsList.value = styles;
   staffOptions.value = staffs;
-  unitOptions.value = units
+  unitOptions.value = units;
+  filterOrderOptions.value = orders
 }
 
 // 打开新增样衣弹框。

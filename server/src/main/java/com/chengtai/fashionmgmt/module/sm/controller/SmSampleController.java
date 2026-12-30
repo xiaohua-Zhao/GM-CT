@@ -46,19 +46,29 @@ public class SmSampleController extends CodeAwareCrudController<SmSample> {
     /** 写入样衣编号。 */
     @Override protected void setBusinessCode(SmSample entity, String code) { entity.setSampleNo(code); }
 
-    /** 样衣分页：支持按状态筛选，避免前端只过滤当前页。 */
+    /** 样衣分页：支持按状态、关联订单和客户确认结果筛选，避免前端只过滤当前页。 */
     @Override
     protected com.baomidou.mybatisplus.core.metadata.IPage<SmSample> pageData(long current, long size, String keyword,
                                                                              Integer stage, Map<String, Object> filters) {
         Integer status = null;
+        Long orderId = null;
+        Integer confirmResult = null;
         if (filters != null) {
-            Object value = filters.get("status");
-            String text = value == null ? null : String.valueOf(value).trim();
-            if (org.springframework.util.StringUtils.hasText(text)) {
-                try { status = Integer.valueOf(text); } catch (NumberFormatException ignored) { }
-            }
+            status = parseIntegerFilter(filters.get("status"));
+            orderId = parseLongFilter(filters.get("orderId"));
+            confirmResult = parseIntegerFilter(filters.get("confirmResult"));
         }
-        return service.page(current, size, keyword, keywordField(), status);
+        return service.page(current, size, keyword, keywordField(), status, orderId, confirmResult);
+    }
+
+    private Integer parseIntegerFilter(Object value) {
+        if (value == null || String.valueOf(value).trim().isEmpty()) return null;
+        try { return Integer.valueOf(String.valueOf(value).trim()); } catch (NumberFormatException ignored) { return null; }
+    }
+
+    private Long parseLongFilter(Object value) {
+        if (value == null || String.valueOf(value).trim().isEmpty()) return null;
+        try { return Long.valueOf(String.valueOf(value).trim()); } catch (NumberFormatException ignored) { return null; }
     }
 
     /** 查询可制作样衣的订单。 */

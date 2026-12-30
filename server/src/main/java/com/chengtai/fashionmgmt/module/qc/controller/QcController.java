@@ -36,8 +36,9 @@ public class QcController {
     @GetMapping("/records/page")
     public Result<IPage<QcRecord>> page(@RequestParam(defaultValue = "1") long current,
                                         @RequestParam(defaultValue = "10") long size,
-                                        @RequestParam(required = false) String keyword) {
-        return Result.success(service.page(current, size, keyword, "qc_no"));
+                                        @RequestParam(required = false) String keyword,
+                                        @RequestParam Map<String, Object> filters) {
+        return Result.success(service.pageWithFilters(current, size, keyword, "qc_no", filters));
     }
 
     @Operation(summary = "质检记录详情")

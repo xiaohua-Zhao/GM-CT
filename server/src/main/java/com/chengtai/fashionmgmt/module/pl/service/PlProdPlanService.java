@@ -14,7 +14,8 @@ public interface PlProdPlanService extends BaseService<PlProdPlan> {
     /** 分页查询评审通过、样衣已放行、待生产且未关闭、尚未创建生产计划的订单。 */
     IPage<OdOrder> pageEligibleOrders(long current, long size, String keyword, Long unitId,
                                       String orderDateStart, String orderDateEnd,
-                                      String deliveryDateStart, String deliveryDateEnd);
+                                      String deliveryDateStart, String deliveryDateEnd,
+                                      Integer prodProcess);
 
     /**
      * 按关键字与生产工序分页查询生产计划。
@@ -30,8 +31,8 @@ public interface PlProdPlanService extends BaseService<PlProdPlan> {
     IPage<PlProdPlan> page(long current, long size, String keyword, String keywordColumn,
                            Integer prodProcess, java.util.Map<String, Object> filters);
 
-    /** 生产计划新增弹框选择订单后，按生产计划新增权限读取订单主表与明细。 */
-    java.util.Map<String, Object> eligibleOrderDetail(Long orderId);
+    /** 生产计划新增弹框选择订单后，按生产计划新增权限读取订单主表与明细，并返回当前工序已下发/剩余数量。 */
+    java.util.Map<String, Object> eligibleOrderDetail(Long orderId, Integer prodProcess);
 
     /** 生产计划归属部门选项：仅返回生产部下面的启用子部门，companyId 为空时按当前公司范围返回。 */
     List<com.chengtai.fashionmgmt.module.ct.entity.CtDept> listProductionDeptOptions(Long companyId);

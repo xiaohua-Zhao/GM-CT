@@ -30,8 +30,9 @@ public class OcOutOrderController {
     @Operation(summary = "委外列表")
     @GetMapping("/list")
     public Result<List<OcOutOrder>> list(@RequestParam(required = false) String keyword,
-                                         @RequestParam(required = false) Integer status) {
-        return Result.success(service.list(keyword, status));
+                                         @RequestParam(required = false) Integer status,
+                                         @RequestParam(required = false) String orderNo) {
+        return Result.success(service.list(keyword, status, orderNo));
     }
 
     @Operation(summary = "新增委外单")

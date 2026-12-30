@@ -9,6 +9,9 @@
 
     <div class="table-toolbar">
       <el-input v-model="query.keyword" class="search-input" clearable placeholder="搜索调度单号、设备编号、设备名称、司机" @keyup.enter="search" @clear="search" />
+      <el-select v-if="companyOptions.length > 1" v-model="query.companyId" clearable placeholder="所属公司" style="width: 140px" @change="search">
+        <el-option v-for="item in companyOptions" :key="item.id" :label="item.name" :value="item.id" />
+      </el-select>
       <el-select v-model="query.deliveryStatus" clearable placeholder="调度进度" style="width: 130px" @change="search">
         <el-option label="待拉货" :value="10" />
         <el-option label="调度中" :value="20" />
@@ -124,7 +127,8 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { hasPermission } from '../utils/auth'
+import { getStoredUser, hasPermission } from '../utils/auth'
+import { getSelectableCompanies } from '../utils/company'
 import { PERMISSION_ACTION, isEmployedStaffStatus } from '../constants/business'
 import { loadLookupData } from '../api/lookups'
 import { getDispatchPage, dispatchAction } from '../api/deviceOps'
@@ -138,8 +142,9 @@ const rows = ref([])
 const total = ref(0)
 const current = ref(1)
 const size = ref(20)
-const query = reactive({ keyword: '', deliveryStatus: null, repairStatus: null })
-const emptyText = computed(() => (String(query.keyword || '').trim() || query.deliveryStatus != null || query.repairStatus != null)
+const query = reactive({ keyword: '', companyId: null, deliveryStatus: null, repairStatus: null })
+const companyOptions = computed(() => getSelectableCompanies(getStoredUser()))
+const emptyText = computed(() => (String(query.keyword || '').trim() || query.companyId != null || query.deliveryStatus != null || query.repairStatus != null)
   ? '没有符合条件的调度记录，可调整筛选或点击「重置」'
   : '暂无调度记录，可在设备台账操作列点击“调度”创建')
 const staffOptions = ref([])
@@ -166,6 +171,7 @@ async function load() {
   try {
     const response = await getDispatchPage({
       current: current.value, size: size.value, keyword: query.keyword?.trim() || undefined,
+      companyId: query.companyId ?? undefined,
       deliveryStatus: query.deliveryStatus ?? undefined, repairStatus: query.repairStatus ?? undefined
     })
     const payload = response.data
@@ -179,7 +185,7 @@ async function load() {
   }
 }
 function search() { current.value = 1; load() }
-function resetSearch() { query.keyword = ''; query.deliveryStatus = null; query.repairStatus = null; search() }
+function resetSearch() { query.keyword = ''; query.companyId = null; query.deliveryStatus = null; query.repairStatus = null; search() }
 
 async function claim(row) {
   acting.value = true
