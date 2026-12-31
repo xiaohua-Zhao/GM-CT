@@ -1,4 +1,7 @@
 {
   "navigationBarTitleText": "生产计划",
-  "enablePullDownRefresh": true
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "process-viewer": "/components/process-viewer/process-viewer"
+  }
 }

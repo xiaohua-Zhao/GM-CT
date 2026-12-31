@@ -30,6 +30,7 @@ export const FLOWS = {
     enumKey: 'SAMPLE_STATUS',
     tag: { 1: 'info', 2: 'warning', 3: 'warning', 4: 'success', 5: 'danger', 6: 'info' },
     actions: [
+      { key: 'view', btn: 'primary', only: [SAMPLE_STATUS.PASSED, SAMPLE_STATUS.VOID], label: '查看' },
       { key: 'edit', btn: 'primary', only: [SAMPLE_STATUS.MAKING, SAMPLE_STATUS.SENT, SAMPLE_STATUS.CONFIRMING, SAMPLE_STATUS.REJECTED], label: '编辑' },
       { key: 'attachments', btn: 'primary', label: '附件管理' },
       { key: 'made', btn: 'success', only: [SAMPLE_STATUS.MAKING, SAMPLE_STATUS.REJECTED], label: '样衣已制作' },
@@ -44,6 +45,7 @@ export const FLOWS = {
     tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'success', 5: 'warning', 6: 'danger', 7: 'danger' },
     actions: [
       { key: 'view', btn: 'primary', label: '查看' },
+      { key: 'viewProcess', btn: 'primary', label: '查看工序' },
       { key: 'edit', btn: 'primary', label: '编辑', disableWhen: row => Number(row.status) !== PLAN_STATUS.DRAFT },
       { key: 'req', btn: 'warning', label: '领料' },
       { key: 'release', btn: 'success', only: [PLAN_STATUS.DRAFT], label: '下发生产' },
@@ -70,6 +72,7 @@ export const FLOWS = {
     enumKey: 'PROD_TASK_STATUS',
     tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'warning', 5: 'success', 6: 'info', 7: 'info', 8: 'danger' },
     actions: [
+      { key: 'viewProcess', btn: 'primary', label: '查看工序' },
       { key: 'material', btn: 'warning', label: '领料' },
       { key: 'pickup', btn: 'primary', only: [TASK_STATUS.DRAFT],
         when: (row, ctx) => !isMaterialGatedTask(ctx) || Number(row.materialPicked) === 1, label: '领取' },

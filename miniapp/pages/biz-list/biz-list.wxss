@@ -6,3 +6,20 @@
   flex: 1;
   min-width: 0;
 }
+
+.item-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  flex: 0 0 auto;
+}
+
+.foot-action {
+  padding: 6rpx 20rpx;
+  border-radius: 999rpx;
+  background: #eef4fb;
+  color: #2b6cb0;
+  font-size: 22rpx;
+  font-weight: 600;
+  white-space: nowrap;
+}

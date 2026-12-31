@@ -28,6 +28,8 @@ public class PlanProgress {
         private Integer seqNo;
         private Integer processStage;
         private String processName;
+        /** 工序说明：计划工序快照为空时回落到款式工序说明，供小程序工序进度查看。 */
+        private String processDesc;
         private Integer status;
         private BigDecimal qtyPlan;
         private BigDecimal qtyDone;

@@ -4,6 +4,7 @@ const { guardPage, goHome, goBack } = require('../../utils/permissions')
 const { loadOptions } = require('../../utils/options')
 const { getModule } = require('../../utils/bizRegistry')
 const { buildCard } = require('../../utils/bizFormat')
+const { buildTaskProcessRows, buildTaskSubtitle } = require('../../utils/processView')
 
 Page({
   data: {
@@ -21,7 +22,13 @@ Page({
     total: 0,
     loading: false,
     hasMore: true,
-    listMode: 'page'
+    listMode: 'page',
+    showProcessAction: false,
+    processViewVisible: false,
+    processViewLoading: false,
+    processViewTitle: '查看工序',
+    processViewSubtitle: '',
+    processViewRows: []
   },
 
   mod: null,
@@ -44,7 +51,9 @@ Page({
       chips,
       activeChip: chips.length ? chips[0].value : '',
       chipParam: mod.chipParam || '',
-      listMode: mod.listMode || 'page'
+      listMode: mod.listMode || 'page',
+      // 工序任务（阶段工序）卡片上提供「查看工序」，组长接任务前先看工序说明
+      showProcessAction: mod.key === 'prod-tasks'
     })
   },
 
@@ -138,5 +147,39 @@ Page({
     const app = getApp()
     app.globalData.bizDetail = { key: this.mod.key, id: record.id, row: record.row }
     wx.navigateTo({ url: `/pages/biz-detail/biz-detail?key=${this.mod.key}&id=${record.id}` })
+  },
+
+  // 阶段工序「查看工序」：只读加载该任务对应的工序/小工序说明，卡片化展示给组长阅读。
+  async openProcess(event) {
+    const index = Number(event.currentTarget.dataset.index)
+    const record = this.data.records[index]
+    const row = (record && record.row) || {}
+    const id = record && record.id != null ? record.id : row.id
+    if (id === null || id === undefined) return
+    this.setData({
+      processViewVisible: true,
+      processViewLoading: true,
+      processViewTitle: '查看工序',
+      processViewSubtitle: buildTaskSubtitle(row),
+      processViewRows: []
+    })
+    try {
+      const detail = await request({ url: `/pl/tasks/${id}/detail` })
+      const rows = buildTaskProcessRows(detail)
+      this.setData({
+        processViewTitle: `查看工序${row.taskNo ? ' · ' + row.taskNo : ''}`,
+        processViewSubtitle: buildTaskSubtitle(row, detail),
+        processViewRows: rows
+      })
+    } catch (error) {
+      this.setData({ processViewVisible: false })
+      wx.showToast({ title: error.message || '加载工序说明失败', icon: 'none' })
+    } finally {
+      this.setData({ processViewLoading: false })
+    }
+  },
+
+  closeProcessView() {
+    this.setData({ processViewVisible: false })
   }
 })

@@ -1,0 +1,211 @@
+/* 查看工序弹层：面向车间组长阅读工序说明，字号与行距优先保证清晰可读 */
+.pv-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 900;
+  background: rgba(15, 28, 45, 0.55);
+  display: flex;
+  align-items: flex-end;
+}
+
+.pv-sheet {
+  width: 100%;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: #f5f7fa;
+  border-radius: 28rpx 28rpx 0 0;
+  box-shadow: 0 -12rpx 40rpx rgba(15, 28, 45, 0.18);
+  overflow: hidden;
+}
+
+.pv-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20rpx;
+  padding: 28rpx 28rpx 20rpx;
+  background: #ffffff;
+  border-bottom: 1rpx solid #e8edf5;
+}
+
+.pv-head-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.pv-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #1f3a5f;
+  line-height: 1.4;
+}
+
+.pv-subtitle {
+  margin-top: 10rpx;
+  color: #6b7c93;
+  font-size: 23rpx;
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+.pv-close {
+  flex: 0 0 auto;
+  padding: 10rpx 26rpx;
+  border-radius: 999rpx;
+  background: #eef4fb;
+  color: #2b6cb0;
+  font-size: 25rpx;
+  line-height: 1.5;
+}
+
+.pv-close-hover {
+  background: #dde9f7;
+}
+
+.pv-body {
+  flex: 1;
+  min-height: 0;
+  padding: 20rpx 24rpx 0;
+  box-sizing: border-box;
+}
+
+.pv-loading {
+  padding: 90rpx 0;
+  text-align: center;
+  color: #8a99ab;
+  font-size: 25rpx;
+}
+
+.pv-empty {
+  padding: 100rpx 32rpx;
+  text-align: center;
+  color: #8a99ab;
+  font-size: 26rpx;
+  line-height: 1.7;
+}
+
+.pv-card {
+  margin-bottom: 20rpx;
+  padding: 24rpx;
+  background: #ffffff;
+  border-radius: 18rpx;
+  border: 1rpx solid #e6edf6;
+  box-shadow: 0 6rpx 20rpx rgba(31, 58, 95, 0.05);
+}
+
+.pv-card-head {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.pv-index {
+  flex: 0 0 auto;
+  width: 44rpx;
+  height: 44rpx;
+  line-height: 44rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: #e8f2ff;
+  color: #2f73d7;
+  font-size: 23rpx;
+  font-weight: 700;
+}
+
+.pv-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #1f2d3d;
+  line-height: 1.4;
+  word-break: break-all;
+}
+
+.pv-status {
+  flex: 0 0 auto;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pv-st-pending { background: #fff4e5; color: #d98600; }
+.pv-st-active { background: #e6f7ee; color: #1a9b5f; }
+.pv-st-done { background: #e8f4ff; color: #2b6cb0; }
+.pv-st-rejected { background: #fdecec; color: #d64545; }
+
+.pv-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx 28rpx;
+  margin-top: 18rpx;
+  padding: 14rpx 18rpx;
+  border-radius: 12rpx;
+  background: #f6f9fd;
+}
+
+.pv-metric {
+  display: flex;
+  align-items: baseline;
+  gap: 8rpx;
+}
+
+.pv-metric text {
+  color: #8a99ab;
+  font-size: 22rpx;
+}
+
+.pv-metric strong {
+  color: #1f3a5f;
+  font-size: 25rpx;
+  font-weight: 600;
+}
+
+.pv-desc {
+  margin-top: 18rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 12rpx;
+  background: #f7fbff;
+  border-left: 8rpx solid #2b6cb0;
+}
+
+.pv-desc-label {
+  margin-bottom: 10rpx;
+  color: #2b6cb0;
+  font-size: 23rpx;
+  font-weight: 700;
+  letter-spacing: 1rpx;
+}
+
+.pv-desc-text {
+  display: block;
+  color: #1f2d3d;
+  font-size: 28rpx;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.pv-desc-empty {
+  background: #fafbfc;
+  border-left-color: #c8d2df;
+}
+
+.pv-desc-empty .pv-desc-label {
+  color: #8a99ab;
+}
+
+.pv-desc-empty .pv-desc-text {
+  color: #98a2b3;
+  font-size: 25rpx;
+}
+
+.pv-bottom-space {
+  height: calc(24rpx + env(safe-area-inset-bottom));
+}

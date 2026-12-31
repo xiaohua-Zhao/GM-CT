@@ -87,6 +87,7 @@
           <el-form-item label="备注" class="detail-wide"><el-input v-model="form.remark" type="textarea" :rows="3" maxlength="300" show-word-limit /></el-form-item>
         </div>
       </section>
+    </el-form>
 
       <section class="content-panel detail-section">
         <div class="detail-section-heading">
@@ -213,7 +214,6 @@
           <el-table-column label="审核状态" width="100"><template #default="{ row }"><el-tag :type="flowStatusType(row.status)">{{ optionText(flowStatusOptions, row.status) }}</el-tag></template></el-table-column>
         </el-table>
       </section>
-    </el-form>
       </el-tab-pane>
       <el-tab-pane label="样衣记录" name="samples">
         <section class="content-panel detail-section">
@@ -373,8 +373,8 @@
     <!-- 修改款式明细：查看当前款式工价列表和物料列表，维护工序工价、标准工时 -->
     <el-dialog v-model="styleDetailVisible" :title="styleDetailTitle" width="1080px" append-to-body destroy-on-close :close-on-click-modal="false">
       <div v-loading="styleDetailLoading">
-        <el-alert type="warning" :closable="false" show-icon style="margin-bottom:12px"
-          title="这里修改的是当前明细对应款式的工序工价和标准工时，保存后所有使用该款式的订单都会按新标准计算用工成本。" />
+<!--        <el-alert type="warning" :closable="false" show-icon style="margin-bottom:12px"
+          title="可随时调整当前款式的工序、工序说明、标准工时和计件工价（支持新增、移除及调整顺序）。工序维护在款式维度，保存后所有使用该款式的订单都会按新标准计算用工成本。" />-->
         <div class="style-detail-meta">
           <div><span>款号</span><strong>{{ styleDetail.styleCode || '—' }}</strong></div>
           <div><span>款式名称</span><strong>{{ styleDetail.styleName || '—' }}</strong></div>
@@ -384,11 +384,22 @@
         </div>
         <el-tabs v-model="styleDetailTab">
           <el-tab-pane :label="'工价列表（' + styleDetail.processes.length + '）'" name="process">
-            <el-table :data="styleDetail.processes" border stripe size="small" max-height="380" empty-text="当前款式还没有维护工序工价">
+            <div class="style-process-toolbar">
+              <span>可新增或移除工序，调整后按当前行顺序保存</span>
+              <el-button type="primary" plain size="small" @click="addStyleProcessRow">添加工序</el-button>
+            </div>
+            <el-table :data="styleDetail.processes" border stripe size="small" max-height="380" empty-text="当前款式还没有维护工序，请点击「添加工序」">
               <el-table-column label="#" width="52" align="center"><template #default="{ $index }">{{ $index + 1 }}</template></el-table-column>
-              <el-table-column prop="processName" label="工序名称" min-width="135" show-overflow-tooltip />
+              <el-table-column label="工序名称" min-width="170">
+                <template #default="{ row }">
+                  <el-select v-if="!row.id" v-model="row.processId" filterable size="small" placeholder="选择工序" style="width:100%" @change="onPickStyleProcess(row)">
+                    <el-option v-for="item in processOptions" :key="item.id" :label="(item.processCode ? item.processCode + ' ' : '') + item.processName" :value="item.id" />
+                  </el-select>
+                  <span v-else>{{ row.processName || '—' }}</span>
+                </template>
+              </el-table-column>
               <el-table-column label="类别" width="78" align="center">
-                <template #default="{ row }"><el-tag type="info" effect="plain" size="small">{{ styleStageLabel(row.processType || row.processStage) }}</el-tag></template>
+                <template #default="{ row }"><el-tag type="info" effect="plain" size="small">{{ styleStageLabel(row.processStage || row.processType) }}</el-tag></template>
               </el-table-column>
               <el-table-column prop="processDesc" label="工序说明" min-width="170" show-overflow-tooltip>
                 <template #default="{ row }">{{ row.processDesc || '—' }}</template>
@@ -399,11 +410,14 @@
               <el-table-column label="计件工价(元)" width="135">
                 <template #default="{ row }"><el-input-number v-model="row.piecePrice" :min="0" :precision="2" :step="0.1" controls-position="right" size="small" style="width:100%" /></template>
               </el-table-column>
-              <el-table-column label="难度系数" width="85" align="right">
-                <template #default="{ row }">{{ numberText(row.difficultyRate || 1) }}</template>
+              <el-table-column label="难度系数" width="115" align="center">
+                <template #default="{ row }"><el-input-number v-model="row.difficultyRate" :min="0" :precision="2" :step="0.05" controls-position="right" size="small" style="width:100%" /></template>
               </el-table-column>
               <el-table-column label="用工成本(元/件)" width="120" align="right">
                 <template #default="{ row }">{{ money(styleProcessLaborCost(row)) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="76" align="center" fixed="right">
+                <template #default="{ $index }"><el-button link type="danger" size="small" @click="removeStyleProcessRow($index)">移除</el-button></template>
               </el-table-column>
             </el-table>
           </el-tab-pane>
@@ -433,7 +447,7 @@
           <span class="style-detail-editing">正在修改第 {{ styleDetailRow?.itemNo || '—' }} 行订单明细对应的款式</span>
           <div>
             <el-button @click="styleDetailVisible = false">取消</el-button>
-            <el-button type="primary" :loading="styleDetailSaving" :disabled="styleDetailLoading" @click="saveStyleDetail">保存工价和工时</el-button>
+            <el-button type="primary" :loading="styleDetailSaving" :disabled="styleDetailLoading" @click="saveStyleDetail">保存工序和工价</el-button>
           </div>
         </div>
       </template>
@@ -561,7 +575,7 @@ const canMakeSamples = computed(() => !isCreate.value && canEditOrder.value && f
 const canCreatePlan = computed(() => !isCreate.value && canEditOrder.value
   && [ORDER_STATUS.SAMPLE_COMPLETED, ORDER_STATUS.WAIT_PRODUCING, ORDER_STATUS.PRODUCING].includes(form.status))
 // 订单详情也可以直接维护明细对应款式的工价、工时，但已关闭订单不再开放。
-const canEditStyleDetail = computed(() => !isCreate.value && !!props.orderId && canEditOrder.value && form.status !== ORDER_STATUS.CLOSED)
+const canEditStyleDetail = computed(() => !isCreate.value && !!props.orderId && canEditOrder.value)
 const styleDetailTitle = computed(() => {
   const name = [styleDetail.styleCode, styleDetail.styleName].filter(Boolean).join(' ')
   return name ? `修改款式明细 - ${name}` : '修改款式明细'
@@ -753,6 +767,7 @@ function resetStyleDetail() {
 function applyStyleDetail(data) {
   const processes = (data?.processes || []).map(row => ({
     ...row,
+    processStage: Number(row.processStage || row.processType || 2),
     stdMinute: Number(row.stdMinute || 0),
     piecePrice: Number(row.piecePrice || 0),
     difficultyRate: row.difficultyRate === null || row.difficultyRate === undefined ? 1 : Number(row.difficultyRate)
@@ -796,12 +811,38 @@ async function openStyleDetailDialog(row) {
     styleDetailLoading.value = false
   }
 }
-// 保存弹框内维护的工序工价和标准工时；保存后刷新本款式单件成本缓存和订单成本汇总。
+// 添加工序行：从工序主数据选择后回填名称、类别、说明、默认工时和基础工价。
+function addStyleProcessRow() {
+  styleDetail.processes.push({
+    id: null, _isNew: true, processId: null, processName: '', processStage: 2, processDesc: '',
+    stdMinute: 0, piecePrice: 0, difficultyRate: 1
+  })
+}
+function onPickStyleProcess(row) {
+  const process = processOptions.value.find(item => Number(item.id) === Number(row.processId))
+  if (!process) return
+  row.processName = process.processName || ''
+  row.processStage = Number(process.processStage || process.processType || 2)
+  row.processType = Number(process.processType || process.processStage || 2)
+  row.processDesc = process.processDesc || ''
+  row.stdMinute = Number(process.stdMinute || 0)
+  row.piecePrice = Number(process.basePrice ?? process.piecePrice ?? 0)
+  row.difficultyRate = process.difficultyRate === null || process.difficultyRate === undefined ? 1 : Number(process.difficultyRate)
+}
+function removeStyleProcessRow(index) {
+  styleDetail.processes.splice(index, 1)
+}
+// 保存弹框内维护的工序清单、工价和标准工时；保存后刷新本款式单件成本缓存和订单成本汇总。
 async function saveStyleDetail() {
   if (!styleDetail.itemId) return
-  if (!styleDetail.processes.length) return ElMessage.warning('当前款式还没有维护工序工价，请先到款式管理添加工序')
+  if (!styleDetail.processes.length) return ElMessage.warning('当前款式至少需要保留一道工序')
   for (let i = 0; i < styleDetail.processes.length; i += 1) {
     const row = styleDetail.processes[i]
+    if (!row.id && !row.processId) return ElMessage.warning(`第 ${i + 1} 行请选择工序`)
+    if (row.id) {
+      const duplicate = styleDetail.processes.some((other, j) => j < i && other.id && Number(other.processId) === Number(row.processId))
+      if (duplicate) return ElMessage.warning(`第 ${i + 1} 行工序「${row.processName || '工序'}」重复`)
+    }
     const stdMinute = Number(row.stdMinute)
     const piecePrice = Number(row.piecePrice)
     if (!Number.isFinite(stdMinute) || stdMinute < 0) return ElMessage.warning(`第 ${i + 1} 行「${row.processName || '工序'}」标准工时不能小于 0`)
@@ -810,15 +851,20 @@ async function saveStyleDetail() {
   styleDetailSaving.value = true
   try {
     const rows = styleDetail.processes.map(row => ({
-      id: row.id,
+      id: row.id || null,
+      processId: row.processId,
+      processName: row.processName || '',
+      processStage: Number(row.processStage || row.processType || 2),
+      processDesc: row.processDesc || '',
       stdMinute: Number(row.stdMinute || 0),
-      piecePrice: Number(row.piecePrice || 0)
+      piecePrice: Number(row.piecePrice || 0),
+      difficultyRate: Number(row.difficultyRate ?? 1)
     }))
     const response = await saveOrderItemStyleProcesses(styleDetail.itemId, rows)
     if (response.data?.code !== 0) throw new Error(response.data?.message || '保存款式明细失败')
     if (response.data?.data) applyStyleDetail(response.data.data)
     const styleId = Number(styleDetail.styleId || 0)
-    ElMessage.success('款式工价和工时已保存')
+    ElMessage.success('款式工序、工价和工时已保存')
     styleDetailVisible.value = false
     if (styleId > 0) await ensureStyleUnitCost([styleId], true)
     await refreshCostPreview()
@@ -1435,6 +1481,7 @@ onActivated(() => {
 .style-detail-meta span{color:#8b95a7;font-size:12px}
 .style-detail-meta strong{color:#1f3a5f;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .style-detail-meta .style-detail-cost{color:#1d8a55}
+.style-process-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;color:#8b95a7;font-size:12px}
 .style-detail-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .style-detail-editing{color:#8b95a7;font-size:12px}
 @media(max-width:1050px){.detail-grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}.style-detail-meta{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:680px){.detail-grid-3,.style-detail-meta{grid-template-columns:1fr}}

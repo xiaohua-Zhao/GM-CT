@@ -1,4 +1,7 @@
 {
   "navigationBarTitleText": "计划详情",
-  "enablePullDownRefresh": true
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "process-viewer": "/components/process-viewer/process-viewer"
+  }
 }

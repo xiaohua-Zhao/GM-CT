@@ -1090,6 +1090,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             progress.setPlanStatus(plan.getStatus());
             // 计划工序表：报工与进度以它为准，计划总进度按工序件数汇总。
             List<PlanProgress.ProcessProgress> processes = new ArrayList<>();
+            Map<Long, String> processDescCache = new HashMap<>();
             BigDecimal processPlan = BigDecimal.ZERO;
             BigDecimal processDone = BigDecimal.ZERO;
             List<PlPlanProcess> processRows = planProcessMapper.listByPlanId(planId);
@@ -1099,6 +1100,7 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
                 pp.setSeqNo(row.getSeqNo());
                 pp.setProcessStage(row.getProcessStage());
                 pp.setProcessName(row.getProcessName());
+                pp.setProcessDesc(resolveProcessDesc(row.getProcessDesc(), row.getStyleProcessId(), processDescCache));
                 pp.setStatus(row.getStatus());
                 pp.setQtyPlan(BusinessValueUtils.zero(row.getQtyPlan()));
                 pp.setQtyDone(BusinessValueUtils.zero(row.getQtyDone()));
@@ -1160,6 +1162,18 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
             result.add(progress);
         }
         return result;
+    }
+
+    /** 工序说明兜底：计划工序快照为空时按款式工序取，确保小程序查看工序能看到维护好的说明。 */
+    private String resolveProcessDesc(String desc, Long styleProcessId, Map<Long, String> cache) {
+        if (StringUtils.hasText(desc)) return desc.trim();
+        if (styleProcessId == null) return "";
+        if (cache != null && cache.containsKey(styleProcessId)) return cache.get(styleProcessId);
+        SysStyleProcess styleProcess = styleProcessMapper.selectById(styleProcessId);
+        String value = styleProcess != null && StringUtils.hasText(styleProcess.getProcessDesc())
+                ? styleProcess.getProcessDesc().trim() : "";
+        if (cache != null) cache.put(styleProcessId, value);
+        return value;
     }
 
     /** 完成率，0~100，保留两位。 */

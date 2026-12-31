@@ -13,10 +13,12 @@ import com.chengtai.fashionmgmt.module.od.mapper.OdOrderItemMapper;
 import com.chengtai.fashionmgmt.module.od.mapper.OdOrderMapper;
 import com.chengtai.fashionmgmt.module.od.service.OdOrderItemService;
 import com.chengtai.fashionmgmt.module.sys.entity.SysMaterial;
+import com.chengtai.fashionmgmt.module.sys.entity.SysProcess;
 import com.chengtai.fashionmgmt.module.sys.entity.SysStyle;
 import com.chengtai.fashionmgmt.module.sys.entity.SysStyleMaterial;
 import com.chengtai.fashionmgmt.module.sys.entity.SysStyleProcess;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysMaterialMapper;
+import com.chengtai.fashionmgmt.module.sys.mapper.SysProcessMapper;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysStyleMapper;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysStyleMaterialMapper;
 import com.chengtai.fashionmgmt.module.sys.mapper.SysStyleProcessMapper;
@@ -27,12 +29,15 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /** 订单明细业务服务，保存和修改均使用自定义 SQL。 */
 @Slf4j
@@ -44,6 +49,7 @@ public class OdOrderItemServiceImpl extends AbstractBaseService<OdOrderItemMappe
     private final BusinessLogJson logJson;
     private final SysStyleMapper styleMapper;
     private final SysStyleProcessMapper styleProcessMapper;
+    private final SysProcessMapper processMapper;
     private final SysStyleMaterialMapper styleMaterialMapper;
     private final SysMaterialMapper materialMapper;
 
@@ -172,40 +178,80 @@ public class OdOrderItemServiceImpl extends AbstractBaseService<OdOrderItemMappe
         return result;
     }
 
-    /** 保存订单明细当前款式的工序工价和标准工时，同一款式所有订单会同步使用新工价。 */
+    /**
+     * 保存订单明细当前款式的完整工序清单：可新增、移除、调整顺序并维护工价和标准工时。
+     * 订单进入生产后仍允许调整；工序维护在款式维度，所有使用该款式的订单共享新标准。
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> updateStyleProcesses(Long itemId, List<SysStyleProcess> rows) {
         OdOrderItem item = requireAccessibleItem(itemId);
-        if (rows == null || rows.isEmpty()) throw new BusinessValidationException("没有需要保存的工序工价");
+        if (rows == null || rows.isEmpty()) throw new BusinessValidationException("当前款式至少需要保留一道工序");
         Map<Long, SysStyleProcess> existingMap = new HashMap<>();
         for (SysStyleProcess process : styleProcessMapper.listByStyle(item.getStyleId())) {
             existingMap.put(process.getId(), process);
         }
+        Set<Long> keptIds = new HashSet<>();
+        Set<Long> processIds = new HashSet<>();
+        int inserted = 0;
         int updated = 0;
         for (int i = 0; i < rows.size(); i++) {
             SysStyleProcess request = rows.get(i);
-            if (request == null || request.getId() == null) {
-                throw new BusinessValidationException("第 " + (i + 1) + " 行缺少工序信息");
-            }
-            SysStyleProcess existing = existingMap.get(request.getId());
-            if (existing == null) {
-                throw new BusinessValidationException("第 " + (i + 1) + " 行工序不属于当前款式，请刷新后重试");
-            }
-            BigDecimal stdMinute = request.getStdMinute() == null ? existing.getStdMinute() : request.getStdMinute();
-            BigDecimal piecePrice = request.getPiecePrice() == null ? existing.getPiecePrice() : request.getPiecePrice();
+            if (request == null) throw new BusinessValidationException("第 " + (i + 1) + " 行缺少工序信息");
+            BigDecimal stdMinute = request.getStdMinute();
+            BigDecimal piecePrice = request.getPiecePrice();
             if (stdMinute == null || stdMinute.signum() < 0) {
                 throw new BusinessValidationException("第 " + (i + 1) + " 行标准工时不能小于0");
             }
             if (piecePrice == null || piecePrice.signum() < 0) {
                 throw new BusinessValidationException("第 " + (i + 1) + " 行计件工价不能小于0");
             }
-            existing.setStdMinute(BusinessValueUtils.money(stdMinute));
-            existing.setPiecePrice(BusinessValueUtils.money(piecePrice));
-            updated += styleProcessMapper.updateBusiness(existing);
+            if (request.getId() == null) {
+                if (request.getProcessId() == null) throw new BusinessValidationException("第 " + (i + 1) + " 行请选择工序");
+                SysProcess master = processMapper.selectById(request.getProcessId());
+                if (master == null) throw new BusinessValidationException("第 " + (i + 1) + " 行工序不存在或已删除");
+                if (!processIds.add(request.getProcessId())) throw new BusinessValidationException("第 " + (i + 1) + " 行工序「" + master.getProcessName() + "」重复");
+                SysStyleProcess created = new SysStyleProcess();
+                created.setStyleId(item.getStyleId());
+                created.setProcessId(master.getId());
+                created.setProcessName(master.getProcessName());
+                created.setProcessStage(master.getProcessStage() == null ? master.getProcessType() : master.getProcessStage());
+                created.setProcessDesc(master.getProcessDesc());
+                created.setSeqNo(i + 1);
+                created.setStdMinute(BusinessValueUtils.money(stdMinute));
+                created.setPiecePrice(BusinessValueUtils.money(piecePrice));
+                BigDecimal difficulty = request.getDifficultyRate() != null ? request.getDifficultyRate()
+                        : (master.getDifficultyRate() == null ? BigDecimal.ONE : master.getDifficultyRate());
+                created.setDifficultyRate(difficulty);
+                created.setIsOutsource(0);
+                created.setEffDate(LocalDate.now().toString());
+                created.setStatus(1);
+                created.setRemark("");
+                inserted += styleProcessMapper.insertBusiness(created);
+            } else {
+                SysStyleProcess existing = existingMap.get(request.getId());
+                if (existing == null) throw new BusinessValidationException("第 " + (i + 1) + " 行工序不属于当前款式，请刷新后重试");
+                if (!keptIds.add(existing.getId())) throw new BusinessValidationException("第 " + (i + 1) + " 行工序重复");
+                if (existing.getProcessId() != null && !processIds.add(existing.getProcessId())) {
+                    throw new BusinessValidationException("第 " + (i + 1) + " 行工序「" + existing.getProcessName() + "」重复");
+                }
+                existing.setSeqNo(i + 1);
+                existing.setStdMinute(BusinessValueUtils.money(stdMinute));
+                existing.setPiecePrice(BusinessValueUtils.money(piecePrice));
+                if (request.getDifficultyRate() != null && request.getDifficultyRate().signum() >= 0) {
+                    existing.setDifficultyRate(request.getDifficultyRate());
+                }
+                updated += styleProcessMapper.updateBusiness(existing);
+            }
         }
-        log.info("[OD_ORDER_ITEM][STYLE_PROCESS_UPDATE][OUT] itemId={} styleId={} requestRows={} updated={}",
-                itemId, item.getStyleId(), rows.size(), updated);
+        int removed = 0;
+        for (SysStyleProcess existing : existingMap.values()) {
+            if (!keptIds.contains(existing.getId())) {
+                removed += styleProcessMapper.deleteBusiness(existing.getId(), item.getStyleId());
+            }
+        }
+        log.info("[OD_ORDER_ITEM][STYLE_PROCESS_UPDATE][OUT] itemId={} styleId={} requestRows={} inserted={} updated={} removed={}",
+                itemId, item.getStyleId(), rows.size(), inserted, updated, removed);
         return getStyleDetail(itemId);
     }
 

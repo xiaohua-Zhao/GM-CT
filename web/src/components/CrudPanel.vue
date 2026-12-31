@@ -601,6 +601,16 @@
   <DeviceDispatchDialog v-if="config.key === 'devices'" ref="deviceDispatchDialogRef" @saved="load" />
   <DeviceRepairDialog v-if="config.key === 'devices'" ref="deviceRepairDialogRef" @saved="load" />
   <MatterRelationDialog v-if="config.key === 'misc-orders'" ref="matterRelationDialogRef" @saved="load" />
+  <!-- 阶段工序任务查看工序：卡片化展示工序/小工序说明，无需进入编辑明细 -->
+  <ProcessReadingDialog
+    v-model="processViewVisible"
+    :title="'查看工序' + (processViewRow?.taskNo ? ' - ' + processViewRow.taskNo : '')"
+    :subtitle="processViewSubtitle"
+    :rows="processViewRows"
+    :loading="processViewLoading"
+    :show-groups="false"
+    empty-text="该工序任务暂无工序/小工序明细"
+  />
 </template>
 
 <script setup>
@@ -625,6 +635,7 @@ import {
 import RolePermissionDialog from './RolePermissionDialog.vue'
 import RoleStaffAuthDialog from './RoleStaffAuthDialog.vue'
 import FinPlanRelationDialog from './FinPlanRelationDialog.vue'
+import ProcessReadingDialog from './ProcessReadingDialog.vue'
 import FinSettleActionDialog from './FinSettleActionDialog.vue'
 import FinAdjustDialog from './FinAdjustDialog.vue'
 import FinInvoiceDialog from './FinInvoiceDialog.vue'
@@ -835,6 +846,24 @@ const taskDetailRows = computed(() => {
     subName: item.processName || '工序'
   }))
 })
+// 工序任务“查看工序”只读弹框：按编辑明细同样的口径整理工序/小工序说明。
+const processViewVisible = ref(false)
+const processViewLoading = ref(false)
+const processViewRow = ref(null)
+const processViewRows = ref([])
+const processViewSubtitle = ref('')
+function buildTaskProcessViewRows(detail) {
+  const subs = detail?.subTasks || []
+  const source = subs.length ? subs : (detail?.processes || [])
+  return source.map(item => ({
+    name: subs.length ? (item.subName || item.processName || '小工序') : (item.processName || '工序'),
+    desc: item.processDesc || '',
+    qtyPlan: item.qtyPlan,
+    qtyDone: item.qtyDone,
+    price: item.price,
+    statusText: taskProcessStatusText(item.status)
+  }))
+}
 const taskProcessStatusNames = { 1: '待生产', 2: '生产中', 3: '已完成', 4: '已驳回' }
 function taskProcessStatusText(status) {
   return taskProcessStatusNames[Number(status)] || '—'
@@ -882,7 +911,7 @@ const visibleColumns = computed(() => {
 const operationWidth = computed(() => {
   if (props.config.operationWidth) return props.config.operationWidth
   if (props.config.detailPath) return 165
-  if (isStageTaskPanel.value) return 400
+  if (isStageTaskPanel.value) return 450
   const actionCount = (props.config.detailPath ? 1 : 0)
     + (props.config.hideEdit ? 0 : 1)
     + (props.config.hideDelete ? 0 : 1)
@@ -1108,6 +1137,7 @@ const rowHandlers = {
   rejectReport: row => rejectReport(row),
   revokeConfirmReport: row => revokeConfirmReport(row),
   material: openMaterialPanel,
+  viewProcess: row => openTaskProcessView(row),
   pickup: row => changeTaskStatus(row, 'pickup'),
   start: row => changeTaskStatus(row, 'start'),
   finish: row => changeTaskStatus(row, 'finish'),
@@ -1969,6 +1999,29 @@ function openEditMaterial() {
     return
   }
   openMaterialPanel(row)
+}
+// 阶段工序页面直接“查看工序”：只读加载任务详情并以卡片方式展示工序说明。
+async function openTaskProcessView(row) {
+  processViewRow.value = row
+  processViewRows.value = []
+  processViewSubtitle.value = [
+    '任务号：' + (row.taskNo || '—'),
+    '生产计划：' + (row.prodPlanNo || row.prodPlanId || '—'),
+    '计划数量：' + numberText(row.qtyPlan) + ' 件',
+    '阶段工序：' + stageText(row.processStage || props.config.fixedFilters?.stage)
+  ].join(' · ')
+  processViewVisible.value = true
+  processViewLoading.value = true
+  try {
+    const response = await getTaskDetail(row.id)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '加载工序明细失败')
+    processViewRows.value = buildTaskProcessViewRows(response.data?.data || {})
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '加载工序明细失败')
+    processViewVisible.value = false
+  } finally {
+    processViewLoading.value = false
+  }
 }
 function openEdit(row) {
   // 配置了独立编辑页的模块直接跳转，不在列表中打开通用编辑弹框。

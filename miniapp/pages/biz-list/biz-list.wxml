@@ -32,7 +32,10 @@
       </view>
       <view class="item-foot">
         <text>{{moduleName}}</text>
-        <text>查看详情 ›</text>
+        <view class="item-foot-actions">
+          <view wx:if="{{showProcessAction}}" class="foot-action" hover-class="chip-hover" data-index="{{index}}" catchtap="openProcess">查看工序</view>
+          <text>查看详情 ›</text>
+        </view>
       </view>
     </view>
   </view>
@@ -45,3 +48,13 @@
   <view wx:if="{{loading}}" class="loading-tip">加载中...</view>
   <view wx:if="{{!hasMore && records.length}}" class="loading-tip loading-tip-end">已经到底了</view>
 </view>
+
+<process-viewer
+  show="{{processViewVisible}}"
+  title="{{processViewTitle}}"
+  subtitle="{{processViewSubtitle}}"
+  rows="{{processViewRows}}"
+  loading="{{processViewLoading}}"
+  empty-text="该工序任务暂无工序/小工序明细"
+  bind:close="closeProcessView"
+/>

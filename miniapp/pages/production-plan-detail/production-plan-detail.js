@@ -4,6 +4,7 @@ const { ACTION, RESOURCE, hasPermission, guardPage, goHome, goBack } = require('
 const { PLAN_STATUS_TEXT, PLAN_STATUS_CLASS, PROCESS_STAGE_TEXT } = require('../../utils/constants')
 const { plain } = require('../../utils/format')
 const { loadOptions, enumText } = require('../../utils/options')
+const { buildPlanProcessRows } = require('../../utils/processView')
 
 function clampRate(value) {
   const num = Number(value)
@@ -19,8 +20,13 @@ Page({
     plan: null,
     progress: null,
     processes: [],
+    processRows: [],
     loading: true,
-    releasing: false
+    releasing: false,
+    processViewVisible: false,
+    processViewTitle: '查看工序',
+    processViewSubtitle: '',
+    processViewRows: []
   },
 
   goHome,
@@ -56,10 +62,13 @@ Page({
         // 进度接口失败时仍展示计划基本信息
       }
       const rate = progress ? clampRate(progress.rate) : 0
-      const processes = ((progress && progress.processes) || []).map(row => {
+      const stageNameText = enumText(opts, 'PROCESS_STAGE', plan.prodProcess, PROCESS_STAGE_TEXT)
+      const rawProcesses = (progress && progress.processes) || []
+      const processes = rawProcesses.map(row => {
         const rowRate = clampRate(row.rate)
         return {
           ...row,
+          desc: row.processDesc || '',
           rateText: rowRate.toFixed(0),
           progressStyle: `width:${rowRate}%`,
           qtyText: `${plain(row.qtyDone)} / ${plain(row.qtyPlan)}`,
@@ -71,7 +80,7 @@ Page({
           ...plan,
           statusText: enumText(opts, 'PROD_PLAN_STATUS', plan.status, PLAN_STATUS_TEXT),
           statusClass: PLAN_STATUS_CLASS[plan.status] || 'tag-muted',
-          stageText: enumText(opts, 'PROCESS_STAGE', plan.prodProcess, PROCESS_STAGE_TEXT),
+          stageText: stageNameText,
           qtyText: plain(plan.prodQty),
           dateText: `${plan.startDate || '—'} ~ ${plan.endDate || '—'}`,
           canRelease: Number(plan.status) === 1 && hasPermission(RESOURCE.PRODUCTION, ACTION.APPROVE)
@@ -86,7 +95,8 @@ Page({
               taskCount: Number(progress.taskCount || 0)
             }
           : null,
-        processes
+        processes,
+        processRows: buildPlanProcessRows(rawProcesses, stageNameText)
       })
     } catch (error) {
       wx.showToast({ title: error.message || '计划详情加载失败', icon: 'none' })
@@ -94,6 +104,41 @@ Page({
       this.setData({ loading: false })
       wx.stopPullDownRefresh()
     }
+  },
+
+  // 查看单道工序说明：组长点计划里某道工序，直接看这道工序怎么做。
+  openProcessView(event) {
+    const index = Number(event.currentTarget.dataset.index)
+    const rows = this.data.processRows || []
+    const row = rows[index]
+    const plan = this.data.plan
+    if (!row || !plan) return
+    this.setData({
+      processViewVisible: true,
+      processViewTitle: `查看工序 · ${row.name}`,
+      processViewSubtitle: [plan.prodPlanNo || `计划 #${plan.id}`, plan.stageText, `计划数量 ${plan.qtyText} 件`].filter(Boolean).join(' · '),
+      processViewRows: [row]
+    })
+  },
+
+  // 查看全部工序：一次看完整份计划的作业说明，按顺序往下读。
+  openAllProcesses() {
+    const rows = this.data.processRows || []
+    const plan = this.data.plan
+    if (!rows.length || !plan) {
+      wx.showToast({ title: '该计划暂无工序信息', icon: 'none' })
+      return
+    }
+    this.setData({
+      processViewVisible: true,
+      processViewTitle: `查看工序 · ${plan.prodPlanNo || '计划 #' + plan.id}`,
+      processViewSubtitle: [plan.stageText, `计划数量 ${plan.qtyText} 件`, `共 ${rows.length} 道工序`].filter(Boolean).join(' · '),
+      processViewRows: rows
+    })
+  },
+
+  closeProcessView() {
+    this.setData({ processViewVisible: false })
   },
 
   releasePlan() {

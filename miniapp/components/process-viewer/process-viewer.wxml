@@ -1,0 +1,50 @@
+<view wx:if="{{show}}" class="pv-mask" bindtap="onMaskTap" catchtouchmove="noop">
+  <view class="pv-sheet" catchtap="noop">
+    <view class="pv-head">
+      <view class="pv-head-main">
+        <view class="pv-title">{{title}}</view>
+        <view wx:if="{{subtitle}}" class="pv-subtitle">{{subtitle}}</view>
+      </view>
+      <view class="pv-close" hover-class="pv-close-hover" bindtap="onMaskTap">关闭</view>
+    </view>
+
+    <scroll-view scroll-y class="pv-body" enhanced show-scrollbar="{{false}}">
+      <view wx:if="{{loading}}" class="pv-loading">正在加载工序说明...</view>
+      <block wx:elif="{{rows.length}}">
+        <view wx:for="{{rows}}" wx:key="key" class="pv-card">
+          <view class="pv-card-head">
+            <view class="pv-index">{{item.index}}</view>
+            <view class="pv-name">{{item.name}}</view>
+            <view wx:if="{{item.statusText}}" class="pv-status {{item.statusClass}}">{{item.statusText}}</view>
+          </view>
+
+          <view wx:if="{{item.stageText || item.qtyPlanText || item.qtyDoneText || item.priceText}}" class="pv-metrics">
+            <view wx:if="{{item.stageText}}" class="pv-metric">
+              <text>阶段</text>
+              <strong>{{item.stageText}}</strong>
+            </view>
+            <view wx:if="{{item.qtyPlanText}}" class="pv-metric">
+              <text>计划</text>
+              <strong>{{item.qtyPlanText}} 件</strong>
+            </view>
+            <view wx:if="{{item.qtyDoneText}}" class="pv-metric">
+              <text>已完成</text>
+              <strong>{{item.qtyDoneText}} 件</strong>
+            </view>
+            <view wx:if="{{item.priceText}}" class="pv-metric">
+              <text>工价</text>
+              <strong>{{item.priceText}}</strong>
+            </view>
+          </view>
+
+          <view class="pv-desc {{item.desc ? '' : 'pv-desc-empty'}}">
+            <view class="pv-desc-label">工序说明</view>
+            <text class="pv-desc-text" user-select space="nbsp">{{item.desc || '暂无工序说明，请联系管理员在款式工序中维护'}}</text>
+          </view>
+        </view>
+      </block>
+      <view wx:else class="pv-empty">{{emptyText}}</view>
+      <view class="pv-bottom-space"></view>
+    </scroll-view>
+  </view>
+</view>

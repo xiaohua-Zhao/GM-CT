@@ -75,6 +75,32 @@
                      @current-change="load" @size-change="search"/>
     </section>
 
+    <!-- 查看样衣：已通过/已作废等不能编辑的样衣仍可查看完整信息 -->
+    <el-dialog v-model="viewVisible" :title="'查看样衣' + (viewRow?.sampleNo ? ' - ' + viewRow.sampleNo : '')" width="800px" destroy-on-close>
+      <el-descriptions v-if="viewRow" :column="2" border size="small">
+        <el-descriptions-item label="样衣编号">{{ viewRow.sampleNo || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="状态"><StatusTag flow="SAMPLE" :value="viewRow.status" /></el-descriptions-item>
+        <el-descriptions-item label="订单号">{{ viewRow.orderNo || orderNoMap[viewRow.orderId] || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="客户公司">{{ viewRow.customerName || unitName(viewRow.unitId) }}</el-descriptions-item>
+        <el-descriptions-item label="款式">{{ styleName(viewRow.styleId) }}</el-descriptions-item>
+        <el-descriptions-item label="样衣类型">{{ optionText(sampleTypeOptions, viewRow.sampleType) }}</el-descriptions-item>
+        <el-descriptions-item label="联系人">{{ viewRow.contactName || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="联系电话">{{ viewRow.contactPhone || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="打样轮次">{{ viewRow.roundNo || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="数量">{{ viewRow.qty || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="打样人">{{ staffName(viewRow.makerId) }}</el-descriptions-item>
+        <el-descriptions-item label="打样费用">{{ viewRow.fee != null ? Number(viewRow.fee).toFixed(2) : '—' }}</el-descriptions-item>
+        <el-descriptions-item label="寄出日期">{{ viewRow.sendDate || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="预计回复">{{ viewRow.expectBackDate || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="实际回收日期">{{ viewRow.backDate || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="快递单号">{{ viewRow.courierNo || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="客户确认结果">{{ optionText(confirmOptions, viewRow.confirmResult) }}</el-descriptions-item>
+        <el-descriptions-item label="确认日期">{{ viewRow.confirmDate || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="备注" :span="2">{{ viewRow.remark || '—' }}</el-descriptions-item>
+      </el-descriptions>
+      <template #footer><el-button @click="viewVisible = false">关闭</el-button></template>
+    </el-dialog>
+
     <el-dialog v-model="formVisible" :title="editingId ? '编辑样衣' : '新增样衣'" width="760px" destroy-on-close>
       <el-form :model="form" label-position="left" label-width="110px">
         <div class="sample-form-grid">
@@ -215,6 +241,8 @@ const orderFilter = ref(null)
 const confirmFilter = ref(null)
 const filterOrderOptions = ref([])
 const formVisible = ref(false)
+const viewVisible = ref(false)
+const viewRow = ref(null)
 const confirmVisible = ref(false)
 const editingId = ref(null)
 const activeSample = ref(null)
@@ -238,9 +266,10 @@ const orderNoMap = ref({})
 const statusOptions = computed(() => enumOptions('SAMPLE_STATUS'))
 
 // 动作实现表：key 与 config/flowRules.js 中 SAMPLE 的 actions[].key 对应。
-const handlers = { edit: openEdit, attachments: openAttachments, made: makeMade, confirm: openConfirm, remove: remove }
+const handlers = { view: openView, edit: openEdit, attachments: openAttachments, made: makeMade, confirm: openConfirm, remove: remove }
 // 样衣行操作按接口动作过滤：附件可查看，编辑/制作需修改权限，客户确认需审批权限，删除需删除权限。
 const SAMPLE_ACTION_PERMISSIONS = {
+  view: PERMISSION_ACTION.VIEW,
   edit: PERMISSION_ACTION.EDIT,
   attachments: PERMISSION_ACTION.VIEW,
   made: PERMISSION_ACTION.EDIT,
@@ -322,6 +351,12 @@ async function openCreate() {
   orderItems.value = []
   await loadEligibleOrders()
   formVisible.value = true
+}
+
+// 查看样衣信息：已通过/已作废等不可编辑状态只读展示。
+function openView(row) {
+  viewRow.value = row
+  viewVisible.value = true
 }
 
 // 打开编辑样衣弹框。

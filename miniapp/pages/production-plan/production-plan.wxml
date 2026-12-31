@@ -32,7 +32,10 @@
       <view class="progress-track plan-progress"><view class="progress-fill" style="{{item.progressStyle}}"></view></view>
       <view class="item-foot">
         <text>已完成 {{item.doneText}}</text>
-        <text>查看详情 ›</text>
+        <view class="item-foot-actions">
+          <view wx:if="{{item.processRows.length}}" class="foot-action" hover-class="chip-hover" data-index="{{index}}" catchtap="openProcessView">查看工序</view>
+          <text>查看详情 ›</text>
+        </view>
       </view>
     </view>
   </view>
@@ -44,3 +47,12 @@
   <view wx:if="{{loading}}" class="loading-tip">加载中...</view>
   <view wx:if="{{!hasMore && records.length}}" class="loading-tip loading-tip-end">已经到底了</view>
 </view>
+
+<process-viewer
+  show="{{processViewVisible}}"
+  title="{{processViewTitle}}"
+  subtitle="{{processViewSubtitle}}"
+  rows="{{processViewRows}}"
+  empty-text="该生产计划暂无工序/小工序明细"
+  bind:close="closeProcessView"
+/>

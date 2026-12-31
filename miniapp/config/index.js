@@ -5,7 +5,8 @@
  * 正式发布前需在微信公众平台「开发设置 - 服务器域名」把 https://www.17335796788.top 加入 request 合法域名。
  */
 module.exports = {
-  apiBaseUrl: 'http://127.0.0.1:8080/api',
+  // 当前配置为生产服务器地址，用于体验版/正式版演示；本地调试时可临时改回 http://127.0.0.1:8080/api
+  apiBaseUrl: 'https://www.17335796788.top/api',
   requestTimeout: 15000,
   wechatLoginPath: '/auth/wechat-login'
 }

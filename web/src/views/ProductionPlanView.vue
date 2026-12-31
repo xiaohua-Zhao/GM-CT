@@ -108,7 +108,7 @@
         <el-table-column prop="endDate" label="计划完工" width="115" />
         <el-table-column label="计划人" width="125"><template #default="{ row }">{{ staffName(row.plannerId) }}</template></el-table-column>
         <el-table-column label="下达时间" width="165"><template #default="{ row }">{{ row.releaseTime || '—' }}</template></el-table-column>
-        <el-table-column label="操作" fixed="right" width="330" align="center">
+        <el-table-column label="操作" fixed="right" width="390" align="center">
           <template #default="{ row }">
             <!-- 显示条件由 config/flowRules.js 的 PLAN 规则决定 -->
             <el-button
@@ -315,6 +315,16 @@
       </div>
       <template #footer><el-button @click="viewVisible=false">关闭</el-button></template>
     </el-dialog>
+
+    <!-- 查看工序：按款式分组卡片展示工序说明，便于车间直接阅读 -->
+    <ProcessReadingDialog
+      v-model="processViewVisible"
+      :title="'查看工序' + (processViewRow?.prodPlanNo ? ' - ' + processViewRow.prodPlanNo : '')"
+      :subtitle="processViewSubtitle"
+      :rows="processViewRows"
+      :loading="processViewLoading"
+      empty-text="该生产计划暂无工序清单"
+    />
 
     <!-- 选择可生产订单 -->
     <el-dialog v-model="orderPickerVisible" title="选择可生产订单" width="1100px" destroy-on-close>
@@ -532,6 +542,7 @@ import { hasPermission } from '../utils/auth'
 import { dictOptions, enumOptions } from '../utils/options'
 import StatusTag from '../components/StatusTag.vue'
 import LookupPickerDialog from '../components/LookupPickerDialog.vue'
+import ProcessReadingDialog from '../components/ProcessReadingDialog.vue'
 import { actionsOf } from '../config/flowRules'
 
 const loading = ref(false)
@@ -559,6 +570,11 @@ const viewRow = ref(null)
 const viewProcesses = ref([])
 const viewMaterials = ref([])
 const viewTab = ref('processes')
+const processViewVisible = ref(false)
+const processViewLoading = ref(false)
+const processViewRow = ref(null)
+const processViewRows = ref([])
+const processViewSubtitle = ref('')
 const orderPickerVisible = ref(false)
 const editingId = ref(null)
 const selectedOrder = ref(null)
@@ -702,10 +718,11 @@ const isDraft = computed(() => reqActive.value === null)
 const planEditable = computed(() => currentPlanRow.value?.status === PLAN_STATUS.DRAFT)
 
 // 动作实现表：key 与 config/flowRules.js 中 PLAN / MATERIAL_REQ 的 actions[].key 对应。
-const handlers = { view: openView, edit: openEdit, req: openRequisition, release: releaseProduction, remove: removePlan }
+const handlers = { view: openView, viewProcess: openViewProcess, edit: openEdit, req: openRequisition, release: releaseProduction, remove: removePlan }
 // 计划行操作按实际接口动作过滤：编辑/领料需修改权限，下发生产需审批权限，删除需删除权限。
 const PLAN_ACTION_PERMISSIONS = {
   view: PERMISSION_ACTION.VIEW,
+  viewProcess: PERMISSION_ACTION.VIEW,
   edit: PERMISSION_ACTION.EDIT,
   req: PERMISSION_ACTION.EDIT,
   release: PERMISSION_ACTION.APPROVE,
@@ -947,6 +964,34 @@ async function openCreateFromOrder(orderId) {
     ElMessage.error(error?.response?.data?.message || error.message || '加载订单失败')
   } finally {
     await router.replace({ path: route.path })
+  }
+}
+async function openViewProcess(row) {
+  processViewRow.value = row
+  processViewRows.value = []
+  processViewSubtitle.value = [
+    '订单：' + (row.orderNo || orderNoMap.value[row.orderId] || row.orderId || '—'),
+    '生产工序：' + (optionText(processStageOptions.value, row.prodProcess) || '—'),
+    '生产数量：' + numText(row.prodQty) + ' 件'
+  ].join(' · ')
+  processViewVisible.value = true
+  processViewLoading.value = true
+  try {
+    const response = await getPlanProcesses(row.id)
+    if (response.data?.code !== 0) throw new Error(response.data?.message || '加载工序清单失败')
+    processViewRows.value = (response.data?.data || []).map(item => ({
+      styleCode: item.styleCode || styleCodeByOrderItem(item.orderItemId) || '',
+      name: item.processName || '',
+      desc: item.processDesc || '',
+      qtyPlan: item.qtyPlan,
+      qtyDone: item.qtyDone,
+      price: item.price
+    }))
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error.message || '加载工序清单失败')
+    processViewVisible.value = false
+  } finally {
+    processViewLoading.value = false
   }
 }
 async function openView(row) {

@@ -4,6 +4,7 @@ const { RESOURCE, guardPage, goHome, goBack } = require('../../utils/permissions
 const { PLAN_STATUS_TEXT, PLAN_STATUS_CLASS, PROCESS_STAGE_TEXT } = require('../../utils/constants')
 const { plain } = require('../../utils/format')
 const { loadOptions, enumText } = require('../../utils/options')
+const { buildPlanProcessRows } = require('../../utils/processView')
 
 const STAGE_CHIPS = [
   { value: '', label: '全部' },
@@ -27,7 +28,11 @@ Page({
     size: 10,
     total: 0,
     loading: false,
-    hasMore: true
+    hasMore: true,
+    processViewVisible: false,
+    processViewTitle: '查看工序',
+    processViewSubtitle: '',
+    processViewRows: []
   },
 
   goHome,
@@ -84,16 +89,18 @@ Page({
       const records = rows.map(item => {
         const progress = progressMap[item.id]
         const rate = progress ? Math.max(0, Math.min(100, Number(progress.rate || 0))) : 0
+        const stageText = enumText(opts, 'PROCESS_STAGE', item.prodProcess, PROCESS_STAGE_TEXT)
         return {
           ...item,
           statusText: enumText(opts, 'PROD_PLAN_STATUS', item.status, PLAN_STATUS_TEXT),
           statusClass: PLAN_STATUS_CLASS[item.status] || 'tag-muted',
-          stageText: enumText(opts, 'PROCESS_STAGE', item.prodProcess, PROCESS_STAGE_TEXT),
+          stageText,
           qtyText: plain(item.prodQty),
           dateText: `${item.startDate || '—'} ~ ${item.endDate || '—'}`,
           rate: rate.toFixed(0),
           progressStyle: `width:${rate}%`,
-          doneText: progress ? `${plain(progress.qtyDone)} / ${plain(progress.qtyPlan)}` : '—'
+          doneText: progress ? `${plain(progress.qtyDone)} / ${plain(progress.qtyPlan)}` : '—',
+          processRows: buildPlanProcessRows(progress && progress.processes, stageText)
         }
       })
       const merged = reset ? records : this.data.records.concat(records)
@@ -122,5 +129,27 @@ Page({
   openPlan(event) {
     const id = event.currentTarget.dataset.id
     if (id) wx.navigateTo({ url: `/pages/production-plan-detail/production-plan-detail?id=${id}` })
+  },
+
+  // 查看工序：直接列出该计划各道工序的作业说明，方便组长在列表页先看做法再进详情。
+  openProcessView(event) {
+    const index = Number(event.currentTarget.dataset.index)
+    const record = this.data.records[index]
+    if (!record) return
+    const rows = record.processRows || []
+    if (!rows.length) {
+      wx.showToast({ title: '该计划暂无工序信息', icon: 'none' })
+      return
+    }
+    this.setData({
+      processViewVisible: true,
+      processViewTitle: `查看工序 · ${record.prodPlanNo || '计划 #' + record.id}`,
+      processViewSubtitle: [record.stageText, `计划数量 ${record.qtyText} 件`, `共 ${rows.length} 道工序`].filter(Boolean).join(' · '),
+      processViewRows: rows
+    })
+  },
+
+  closeProcessView() {
+    this.setData({ processViewVisible: false })
   }
 })
