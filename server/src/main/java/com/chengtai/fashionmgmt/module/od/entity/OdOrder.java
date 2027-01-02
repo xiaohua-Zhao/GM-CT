@@ -60,6 +60,9 @@ public class OdOrder extends BaseEntity implements com.chengtai.fashionmgmt.comm
     private String unitName; // 客户名称
 
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String salesmanName; // 业务员姓名
+
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private String orderName; // 订单名称（合同号/备注）
 
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)

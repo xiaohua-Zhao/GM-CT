@@ -13,7 +13,7 @@
       <div class="filter-grid">
         <div class="filter-item">
           <span class="filter-label">名称：</span>
-          <el-input v-model="filters.keyword" clearable placeholder="订单号 / 客户名称" @keyup.enter="search" />
+          <el-input v-model="filters.keyword" clearable placeholder="订单号 / 客户名称 / 款号" @keyup.enter="search" />
         </div>
         <div class="filter-item">
           <span class="filter-label">客户单位：</span>

@@ -358,20 +358,33 @@
         LIMIT 200
     </select>
 
-    <!-- 用途：订单分页列表，支持关键字（订单号/客户单位名称两路前后模糊）、单位、业务员、状态、
-         部门、计划交期区间筛选，并按登录人的数据范围（scope）过滤，按创建时间倒序。 -->
+    <!-- 用途：订单分页列表，支持关键字（订单号/客户单位名称/明细款号模糊）、单位、业务员、状态、
+         部门、计划交期区间筛选，并按登录人的数据范围（scope）过滤，按创建时间倒序。
+         客户名称、业务员姓名用子查询带出，避免 join 影响分页 count。 -->
     <select id="pageOrders" resultType="com.chengtai.fashionmgmt.module.od.entity.OdOrder">
         SELECT
-        <include refid="OrderColumns"/>
+        <include refid="OrderColumns"/>,
+        (SELECT u.unit_name
+        FROM ct_gm.t_sys_unit u
+        WHERE u.unit_id = o.unit_id
+        AND u.is_del = 0) AS unit_name,
+        (SELECT s.staff_name
+        FROM ct_gm.t_ct_staff s
+        WHERE s.staff_id = o.salesman_id
+        AND s.is_del = 0) AS salesman_name
         FROM ct_gm.t_od_order o
         WHERE o.is_del = 0
         <if test="query.keyword != null and query.keyword != ''">
             AND (o.order_no LIKE CONCAT('%', #{query.keyword}, '%')
-            OR o.order_name LIKE CONCAT('%', #{query.keyword}, '%')
             OR o.unit_id IN (SELECT u.unit_id
             FROM ct_gm.t_sys_unit u
             WHERE u.unit_name LIKE CONCAT('%', #{query.keyword}, '%')
-            AND u.is_del = 0))
+            AND u.is_del = 0)
+            OR EXISTS (SELECT 1
+            FROM ct_gm.t_od_order_item oi
+            WHERE oi.order_id = o.order_id
+            AND oi.is_del = 0
+            AND oi.style_code LIKE CONCAT('%', #{query.keyword}, '%')))
         </if>
         <if test="query.unitId != null">
             AND o.unit_id = #{query.unitId}
