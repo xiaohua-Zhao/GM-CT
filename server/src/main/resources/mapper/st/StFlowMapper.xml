@@ -30,6 +30,7 @@
         f.batch_no,
         f.source_type,
         f.source_no,
+        f.source_item_id,
         f.task_id,
         f.supplier_id,
         f.flow_date,

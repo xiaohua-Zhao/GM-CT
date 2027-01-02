@@ -42,8 +42,16 @@ public class PlMaterialReq extends LogicEntity implements com.chengtai.fashionmg
     private Long applicantId; // 申请人
     private Long warehouseId; // 发料仓库
     private String issueDate; // 发料日期
-    private Integer status; // 1新建 2待出库 3已出库 4已领料 5作废
-    private String stockOutNo; // 回写的出库单号
+    private Integer status; // 1新建/待确认 2待出库 3部分领料/欠料 4已领清 5作废
+    private String stockOutNo; // 回写的出库单号（最近一次）
+    private Integer orderSource; // 来源：1下发自动生成 2继续领料复制
+    private String sourceReqNo; // 继续领料时来源领料单号
+    private BigDecimal qtyShortage; // 累计登记欠料数量
+    private BigDecimal qtyShortageIssued; // 欠料累计补发数量
+    private BigDecimal qtyShortageClosed; // 欠料累计核销数量
+    private BigDecimal qtyReturned; // 累计退料数量
+    private Integer shortageStatus; // 0无欠料 1欠料中 2部分补齐 3已结清 4已核销
+    private String shortageRemark; // 欠料原因/核销说明
     private Long materialId; // 材料ID
     private String part; // 使用部位
     private String color; // 颜色

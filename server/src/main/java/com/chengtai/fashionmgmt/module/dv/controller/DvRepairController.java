@@ -23,8 +23,9 @@ public class DvRepairController {
                                         @RequestParam(defaultValue = "20") long size,
                                         @RequestParam(required = false) String keyword,
                                         @RequestParam(required = false) Integer repairStatus,
-                                        @RequestParam(required = false) Long companyId) {
-        return Result.success(service.pageRecords(current, Math.min(size, 200), keyword, repairStatus, companyId));
+                                        @RequestParam(required = false) Long companyId,
+                                        @RequestParam(required = false) Integer bizType) {
+        return Result.success(service.pageRecords(current, Math.min(size, 200), keyword, repairStatus, companyId, bizType));
     }
 
     @GetMapping("/{id}")

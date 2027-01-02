@@ -144,12 +144,49 @@ public class PlProdPlanController extends BaseCrudController<PlProdPlan> {
         return Result.success(materialReqService.save(prodPlanId, request));
     }
 
-    /** 组长确认领料：已出库 → 已领料；出库后若库存账面异常（负库存或库存行缺失）不允许确认。 */
+    /** 组长/生产主管确认领料：按领料单生成出库单并扣库存；库存不足时可选择登记欠料。 */
     @Operation(summary = "确认领料")
     @PostMapping("/{prodPlanId}/material-reqs/confirm-pick")
     public Result<PlMaterialReqGroup> confirmPick(@PathVariable Long prodPlanId,
+                                                  @RequestParam String reqNo,
+                                                  @RequestParam(defaultValue = "false") boolean allowShortage) {
+        return Result.success(materialReqService.confirmPick(prodPlanId, reqNo, allowShortage));
+    }
+
+    /** 继续领料：复制原领料单物料明细生成新领料单，需求数量由操作人填写。 */
+    @Operation(summary = "继续领料")
+    @PostMapping("/{prodPlanId}/material-reqs/continue")
+    public Result<PlMaterialReqGroup> continueReq(@PathVariable Long prodPlanId,
                                                   @RequestParam String reqNo) {
-        return Result.success(materialReqService.confirmPick(prodPlanId, reqNo));
+        return Result.success(materialReqService.continueReq(prodPlanId, reqNo));
+    }
+
+    /** 补发欠料：按领料明细行补发出库，生成领料出库单并核销对应欠料。 */
+    @Operation(summary = "补发欠料")
+    @PostMapping("/{prodPlanId}/material-shortages/{materialReqId}/issue")
+    public Result<PlMaterialReqGroup> issueShortage(@PathVariable Long prodPlanId,
+                                                    @PathVariable Long materialReqId,
+                                                    @RequestParam java.math.BigDecimal qty) {
+        return Result.success(materialReqService.issueShortage(prodPlanId, materialReqId, qty));
+    }
+
+    /** 核销/关闭欠料：生产主管确认不再补发。 */
+    @Operation(summary = "核销欠料")
+    @PostMapping("/{prodPlanId}/material-shortages/{materialReqId}/close")
+    public Result<PlMaterialReqGroup> closeShortage(@PathVariable Long prodPlanId,
+                                                    @PathVariable Long materialReqId,
+                                                    @RequestParam(required = false) String remark) {
+        return Result.success(materialReqService.closeShortage(prodPlanId, materialReqId, remark));
+    }
+
+    /** 退料：按领料明细行生成退料入库单并回加库存。 */
+    @Operation(summary = "生产退料")
+    @PostMapping("/{prodPlanId}/material-reqs/{materialReqId}/return")
+    public Result<PlMaterialReqGroup> returnMaterial(@PathVariable Long prodPlanId,
+                                                     @PathVariable Long materialReqId,
+                                                     @RequestParam java.math.BigDecimal qty,
+                                                     @RequestParam(required = false) String remark) {
+        return Result.success(materialReqService.returnMaterial(prodPlanId, materialReqId, qty, remark));
     }
 
     /** 作废领料单（已发料/部分发料不可作废）。 */

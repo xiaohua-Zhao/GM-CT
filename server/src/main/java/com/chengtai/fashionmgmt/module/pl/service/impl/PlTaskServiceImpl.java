@@ -46,6 +46,7 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
     private final PlProdPlanMapper planMapper;
     private final PlPlanProcessMapper planProcessMapper;
     private final PlTaskSubMapper subMapper;
+    private final com.chengtai.fashionmgmt.module.pl.mapper.PlMaterialReqMapper materialReqMapper;
     private final SysStyleProcessMapper styleProcessMapper;
     private final CtDeptMapper deptMapper;
     private final CodeGeneratorService codeGeneratorService;
@@ -346,9 +347,35 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         if (BizEnums.ProdTaskStatus.PRODUCING.matches(task.getStatus())) {
             throw new BusinessValidationException("该任务已开工，无需重复开工");
         }
-        // 裁剪/缝制/剪线/整烫/包装五个工序任务：必须确认领料完成后才允许开工。
-        if (isMaterialGatedStage(task) && !Integer.valueOf(1).equals(task.getMaterialPicked())) {
-            throw new BusinessValidationException("该任务尚未领完料，请先在领料操作中确认领料后再开工");
+        // 领料不再硬拦截开工：未领料、部分领料、存在欠料均可确认后开工，并记录材料状态。
+        if (isMaterialGatedStage(task)) {
+            int startType = 0;
+            String startRemark = null;
+            List<com.chengtai.fashionmgmt.module.pl.entity.PlMaterialReq> reqs = materialReqMapper.listByPlan(task.getProdPlanId());
+            reqs.removeIf(r -> Integer.valueOf(BizEnums.MaterialReqStatus.VOID.getCode()).equals(r.getStatus()));
+            BigDecimal pendingShortage = BigDecimal.ZERO;
+            boolean anyIssued = false;
+            boolean anyUnpicked = false;
+            for (com.chengtai.fashionmgmt.module.pl.entity.PlMaterialReq r : reqs) {
+                BigDecimal issued = r.getQtyIssued() == null ? BigDecimal.ZERO : r.getQtyIssued();
+                BigDecimal reqQty = r.getQtyReq() == null ? BigDecimal.ZERO : r.getQtyReq();
+                BigDecimal shortage = nz(r.getQtyShortage());
+                BigDecimal resolved = nz(r.getQtyShortageIssued()).add(nz(r.getQtyShortageClosed()));
+                pendingShortage = pendingShortage.add(shortage.subtract(resolved).max(BigDecimal.ZERO));
+                if (issued.signum() > 0) anyIssued = true;
+                if (issued.add(shortage).compareTo(reqQty) < 0) anyUnpicked = true;
+            }
+            if (pendingShortage.signum() > 0) {
+                startType = 3;
+                startRemark = "存在待处理欠料，欠料开工";
+            } else if (reqs.isEmpty() || !anyIssued) {
+                startType = 1;
+                startRemark = "尚未领料，确认后先开工";
+            } else if (anyUnpicked) {
+                startType = 2;
+                startRemark = "部分领料开工";
+            }
+            mapper.updateMaterialStart(taskId, startType, startRemark);
         }
         mapper.updateStatus(taskId, 4, null);
         log.info("[PL_TASK][START] taskId={} taskNo={}", taskId, task.getTaskNo());
@@ -385,6 +412,8 @@ public class PlTaskServiceImpl extends AbstractBaseService<PlTaskMapper, PlTask>
         return task != null && task.getProcessStage() != null
                 && task.getProcessStage() >= 1 && task.getProcessStage() <= 5;
     }
+
+    private BigDecimal nz(BigDecimal value) { return value == null ? BigDecimal.ZERO : value; }
 
     /** 查询并校验任务存在。 */
     private PlTask requireTask(Long taskId) {

@@ -59,10 +59,10 @@ export const FLOWS = {
     enumKey: 'MATERIAL_REQ_STATUS',
     tag: { 1: 'info', 2: 'warning', 3: 'primary', 4: 'success', 5: 'danger' },
     actions: [
-      { key: 'edit', btn: 'primary', only: [MATERIAL_REQ_STATUS.NEW], label: '编辑明细', link: true, when: (row, ctx) => ctx?.planEditable !== false },
+      { key: 'edit', btn: 'primary', only: [MATERIAL_REQ_STATUS.NEW, MATERIAL_REQ_STATUS.OUT], label: '编辑明细', link: true, when: (row, ctx) => ctx?.planEditable !== false },
       { key: 'void', btn: 'danger', only: [MATERIAL_REQ_STATUS.NEW], label: '作废', disableWhen: (row, ctx) => ctx?.planEditable === false },
-      { key: 'confirmOut', btn: 'primary', only: [MATERIAL_REQ_STATUS.WAIT_OUT], label: '去流水页确认出库' },
-      { key: 'pick', btn: 'success', only: [MATERIAL_REQ_STATUS.OUT], label: '组长确认领料' }
+      { key: 'pick', btn: 'success', only: [MATERIAL_REQ_STATUS.NEW, MATERIAL_REQ_STATUS.WAIT_OUT, MATERIAL_REQ_STATUS.OUT], label: '确认领料' },
+      { key: 'continue', btn: 'primary', label: '继续领料', hide: [MATERIAL_REQ_STATUS.VOID] }
     ]
   },
 
@@ -74,10 +74,8 @@ export const FLOWS = {
     actions: [
       { key: 'viewProcess', btn: 'primary', label: '查看工序' },
       { key: 'material', btn: 'warning', label: '领料' },
-      { key: 'pickup', btn: 'primary', only: [TASK_STATUS.DRAFT],
-        when: (row, ctx) => !isMaterialGatedTask(ctx) || Number(row.materialPicked) === 1, label: '领取' },
-      { key: 'start', btn: 'primary', only: [TASK_STATUS.DRAFT, TASK_STATUS.CLAIMED],
-        when: (row, ctx) => !isMaterialGatedTask(ctx) || Number(row.materialPicked) === 1, label: '开工' },
+      { key: 'pickup', btn: 'primary', only: [TASK_STATUS.DRAFT], label: '领取' },
+      { key: 'start', btn: 'primary', only: [TASK_STATUS.DRAFT, TASK_STATUS.CLAIMED], label: '开工' },
       { key: 'finish', btn: 'success',
         when: (row, ctx) => isMaterialGatedTask(ctx)
           ? Number(row.status) === TASK_STATUS.PRODUCING

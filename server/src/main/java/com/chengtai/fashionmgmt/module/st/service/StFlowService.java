@@ -203,6 +203,10 @@ public class StFlowService extends AbstractBaseService<StFlowMapper, StFlow> {
         String today = LocalDate.now().toString();
         List<String> reqNos = new ArrayList<>();
         for (StFlow row : rows) {
+            // 新口径领料/补发/退料由领料服务按批次回写累计数量；source_item_id 非空时不走旧的整单覆盖逻辑。
+            if (row.getSourceItemId() != null) {
+                continue;
+            }
             if (Objects.equals(row.getSourceType(), BizEnums.StockSourceType.REQUISITION.getCode())
                     && StringUtils.hasText(row.getSourceNo())
                     && !reqNos.contains(row.getSourceNo())) {

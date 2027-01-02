@@ -44,4 +44,16 @@ public class DvRepair extends LogicEntity implements com.chengtai.fashionmgmt.co
     private BigDecimal completeCost;
     private String completeRemark;
     private String remark;
+    /** 业务类型：1报修 2保养 */
+    private Integer bizType;
+    /** 保养类型：日常保养/一级保养/二级保养/定期保养 */
+    private String maintainType;
+    /** 保养项目/内容 */
+    private String maintainContent;
+    /** 保养周期 */
+    private String maintainCycle;
+    /** 下次保养日期 */
+    private String nextMaintainDate;
+    /** 保养结果 */
+    private String maintainResult;
 }

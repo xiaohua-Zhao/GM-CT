@@ -7,7 +7,7 @@ import com.chengtai.fashionmgmt.module.dv.entity.DvRepair;
 import java.util.Map;
 
 public interface DvRepairService extends IService<DvRepair> {
-    IPage<DvRepair> pageRecords(long current, long size, String keyword, Integer repairStatus, Long companyId);
+    IPage<DvRepair> pageRecords(long current, long size, String keyword, Integer repairStatus, Long companyId, Integer bizType);
     DvRepair findDetail(Long id);
     DvRepair createRepair(DvRepair req);
     DvRepair claim(Long id);

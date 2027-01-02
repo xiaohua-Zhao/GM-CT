@@ -21,6 +21,8 @@ public class PlMaterialReqGroup {
     private Long prodPlanId; // 生产计划ID
     private Long orderId; // 订单ID
     private Integer status; // 领料状态
+    private Integer orderSource; // 来源 1下发自动生成 2继续领料复制
+    private String sourceReqNo; // 原领料单号
     private String stockOutNo; // 出库单号
     private String issueDate; // 发料日期
     private String remark; // 备注

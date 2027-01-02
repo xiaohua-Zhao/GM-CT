@@ -12,15 +12,20 @@
     <insert id="insertBusiness" useGeneratedKeys="true" keyProperty="item.id">
         INSERT INTO ct_gm.t_pl_material_req
         (company_id, dept_id, req_no, seq_no, prod_plan_id, order_id, order_item_id, style_code, process_stage, req_type, item_type, req_date, applicant_id,
-         warehouse_id, issue_date, status, stock_out_no, material_id, part, color, unit,
-         qty_req, qty_issued, price, amount, remark,
+         warehouse_id, issue_date, status, stock_out_no, order_source, source_req_no,
+         material_id, part, color, unit, qty_req, qty_issued, qty_shortage, qty_shortage_issued,
+         qty_shortage_closed, qty_returned, shortage_status, shortage_remark, price, amount, remark,
          created_at, updated_at, created_by, is_del)
         VALUES (#{item.companyId}, #{item.deptId}, #{item.reqNo}, #{item.seqNo}, #{item.prodPlanId}, #{item.orderId},
                 #{item.orderItemId}, #{item.styleCode}, #{item.processStage},
                 #{item.reqType}, #{item.itemType}, #{item.reqDate}, #{item.applicantId}, #{item.warehouseId},
                 #{item.issueDate},
-                #{item.status}, #{item.stockOutNo}, #{item.materialId}, #{item.part}, #{item.color}, #{item.unit},
-                #{item.qtyReq}, #{item.qtyIssued}, #{item.price}, #{item.amount}, #{item.remark},
+                #{item.status}, #{item.stockOutNo}, COALESCE(#{item.orderSource}, 1), #{item.sourceReqNo},
+                #{item.materialId}, #{item.part}, #{item.color}, #{item.unit},
+                #{item.qtyReq}, COALESCE(#{item.qtyIssued}, 0), COALESCE(#{item.qtyShortage}, 0),
+                COALESCE(#{item.qtyShortageIssued}, 0), COALESCE(#{item.qtyShortageClosed}, 0),
+                COALESCE(#{item.qtyReturned}, 0), COALESCE(#{item.shortageStatus}, 0), #{item.shortageRemark},
+                #{item.price}, #{item.amount}, #{item.remark},
                 NOW(), NOW(), #{createdBy}, 0)
     </insert>
 
@@ -46,12 +51,21 @@
           AND is_del = 0
     </update>
 
-    <!-- 下发生产回写实发数量与金额。 -->
+    <!-- 领料出库/补发欠料/退料后回写领料行进度字段。 -->
     <update id="updateIssueItem">
         UPDATE ct_gm.t_pl_material_req
-        SET qty_issued = #{item.qtyIssued},
-            amount     = #{item.amount},
-            updated_at = NOW()
+        SET qty_issued           = #{item.qtyIssued},
+            qty_shortage         = #{item.qtyShortage},
+            qty_shortage_issued  = #{item.qtyShortageIssued},
+            qty_shortage_closed  = #{item.qtyShortageClosed},
+            qty_returned         = #{item.qtyReturned},
+            shortage_status      = #{item.shortageStatus},
+            shortage_remark      = #{item.shortageRemark},
+            status               = #{item.status},
+            stock_out_no         = #{item.stockOutNo},
+            issue_date           = #{item.issueDate},
+            amount               = #{item.amount},
+            updated_at           = NOW()
         WHERE material_req_id = #{item.id}
           AND is_del = 0
     </update>
@@ -82,6 +96,14 @@
         r.issue_date,
         r.status,
         r.stock_out_no,
+        r.order_source,
+        r.source_req_no,
+        r.qty_shortage,
+        r.qty_shortage_issued,
+        r.qty_shortage_closed,
+        r.qty_returned,
+        r.shortage_status,
+        r.shortage_remark,
         r.material_id,
         r.part,
         r.color,
@@ -242,6 +264,8 @@
         SELECT m.material_id                                           AS material_id,
                m.mat_code                                              AS material_code,
                m.mat_name                                              AS material_name,
+               m.std_price                                             AS price,
+               sm.is_main                                              AS is_main,
                sm.part                                                 AS part,
                oi.color                                                AS color,
                oi.size                                                 AS size,
@@ -266,6 +290,8 @@
         SELECT m.material_id AS material_id,
                m.mat_code AS material_code,
                m.mat_name AS material_name,
+               m.std_price AS price,
+               sm.is_main AS is_main,
                sm.part AS part,
                oi.color AS color,
                oi.size AS size,

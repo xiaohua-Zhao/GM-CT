@@ -38,6 +38,7 @@ public class StFlow extends LogicEntity implements com.chengtai.fashionmgmt.comm
     private String batchNo; // 批次号
     private Integer sourceType; // 来源类型
     private String sourceNo; // 来源单号
+    private Long sourceItemId; // 来源明细行ID（领料明细ID）
     private Long taskId; // 关联工序任务
     private Long supplierId; // 供应商
     private String flowDate; // 业务日期

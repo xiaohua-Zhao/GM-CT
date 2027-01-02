@@ -1154,7 +1154,8 @@ const rowHandlers = {
   settleVoid: row => voidSettle(row),
   settleItems: openSettleItems,
   deviceDispatch: row => deviceDispatchDialogRef.value?.open(row),
-  deviceRepair: row => deviceRepairDialogRef.value?.open(row),
+  deviceRepair: row => deviceRepairDialogRef.value?.open(row, 1),
+  deviceMaintain: row => deviceRepairDialogRef.value?.open(row, 2),
   matterRelations: row => matterRelationDialogRef.value?.open(row),
   remove
 }

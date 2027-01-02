@@ -284,10 +284,10 @@ public final class BizEnums {
 
     /** 领料单状态。 */
     public enum MaterialReqStatus implements CodeEnum {
-        NEW(1, "新建"),
+        NEW(1, "待确认"),
         WAIT_OUT(2, "待出库"),
-        OUT(3, "已出库"),
-        PICKED(4, "已领料"),
+        OUT(3, "部分领料/欠料"),
+        PICKED(4, "已领清"),
         VOID(5, "已作废");
 
         private final int value;

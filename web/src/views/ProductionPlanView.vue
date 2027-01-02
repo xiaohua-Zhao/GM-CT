@@ -383,10 +383,12 @@
           <el-tag v-else type="info" style="margin-left:auto">新建中</el-tag>
         </div>
         <el-alert v-if="!planEditable" type="info" :closable="false" show-icon style="margin-bottom:10px"
-          title="该计划已下发生产：出库单已生成，请到「出入库流水」页面确认出库；确认后回到这里做组长确认领料。" />
+          title="该计划已完工/取消/驳回，领料单和欠料只能查看，不能修改或领料。" />
         <div class="req-meta">
           <span>领料单号：<b>{{ isDraft ? (reqDraft.reqNo || '保存后自动生成') : (reqActive?.reqNo || '—') }}</b></span>
           <span v-if="!isDraft" style="margin-left:18px;color:#909399">申请日期：{{ reqActive?.reqDate || '—' }}　申请人：{{ staffName(reqActive?.applicantId) }}</span>
+          <span v-if="!isDraft && reqActive?.orderSource === 2" style="margin-left:18px;color:#b45309">继续领料（来源：{{ reqActive.sourceReqNo || '—' }}）</span>
+          <span v-if="!isDraft && reqActive?.orderSource !== 2 && reqActive" style="margin-left:18px;color:#909399">工序物料自动生成</span>
           <el-form inline>
             <el-form-item v-if="!isDraft" label="领料类型" style="margin:0 0 0 18px">
               <el-select v-model="reqDraft.reqType" disabled style="width:140px">
@@ -430,21 +432,35 @@
             </template>
           </el-table-column>
           <el-table-column prop="unit" label="单位" width="70" />
-          <el-table-column label="申请数量" width="110">
+          <el-table-column label="需求数量" width="105">
             <template #default="{ row }">
               <el-input v-if="isDraft" v-model="row.qtyReq" @input="onDecimalInput(row,'qtyReq')" />
               <span v-else>{{ num(row.qtyReq) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="单价" width="100">
+          <el-table-column label="单价" width="95">
             <template #default="{ row }">
               <el-input v-if="isDraft" v-model="row.price" @input="onDecimalInput(row,'price')" />
               <span v-else>{{ num(row.price) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="金额" width="110"><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column>
-          <el-table-column v-if="!isDraft" label="实发数量" width="100"><template #default="{ row }">{{ num(row.qtyIssued) }}</template></el-table-column>
-          <el-table-column label="发料仓库" width="170">
+          <el-table-column label="金额" width="105"><template #default="{ row }">{{ money(row.amount) }}</template></el-table-column>
+          <el-table-column v-if="!isDraft" label="累计已领" width="95"><template #default="{ row }">{{ num(row.qtyIssued) }}</template></el-table-column>
+          <el-table-column v-if="!isDraft" label="累计退料" width="95"><template #default="{ row }">{{ num(row.qtyReturned) }}</template></el-table-column>
+          <el-table-column v-if="!isDraft" label="欠料待处理" width="105">
+            <template #default="{ row }">
+              <span :style="{ color: pendingShortageOf(row) > 0 ? '#f56c6c' : '#909399' }">{{ numText(pendingShortageOf(row)) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="!isDraft" label="欠料状态" width="105">
+            <template #default="{ row }">
+              <el-tag v-if="pendingShortageOf(row) > 0" type="danger" size="small">欠料中</el-tag>
+              <el-tag v-else-if="Number(row.shortageStatus) === 4" type="info" size="small">已核销</el-tag>
+              <el-tag v-else-if="Number(row.shortageStatus) === 3" type="success" size="small">已结清</el-tag>
+              <span v-else style="color:#909399">—</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="发料仓库" width="160">
             <template #default="{ row }">
               <el-select v-if="isDraft" v-model="row.warehouseId" filterable placeholder="必选" style="width:100%">
                 <el-option v-for="w in warehouseOptions" :key="w.id" :label="[w.whCode, w.whName].filter(Boolean).join(' ')" :value="w.id" />
@@ -452,10 +468,24 @@
               <span v-else>{{ warehouseName(row.warehouseId) }}</span>
             </template>
           </el-table-column>
+          <el-table-column v-if="isDraft" label="操作" width="80" fixed="right">
+            <template #default="{ $index }">
+              <el-button link type="danger" @click="removeReqRow($index)">删除</el-button>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="!isDraft" label="操作" width="220" fixed="right">
+            <template #default="{ row }">
+              <template v-if="planEditable">
+                <el-button v-if="pendingShortageOf(row) > 0" link type="primary" @click="issueShortageReq(row)">补发欠料</el-button>
+                <el-button v-if="pendingShortageOf(row) > 0" link type="warning" @click="closeShortageReq(row)">核销欠料</el-button>
+                <el-button v-if="returnableOf(row) > 0" link type="success" @click="returnReqRow(row)">退料</el-button>
+              </template>
+              <span v-if="!planEditable || (pendingShortageOf(row) <= 0 && returnableOf(row) <= 0)" style="color:#909399">—</span>
+            </template>
+          </el-table-column>
         </el-table>
         <div v-if="reqActive?.stockOutNo" class="req-tip">
-          对应出库单号：{{ reqActive.stockOutNo }}　状态：{{ reqStatusText(reqActive.status) }}　发料日期：{{ reqActive.issueDate || '—' }}
-          <span v-if="reqActive.status === MATERIAL_REQ_STATUS.WAIT_OUT" style="color:#b45309">　（待出库：请到「出入库流水」页面点「确认出库」，库存不足会被整单拦下）</span>
+          最近出库单号：{{ reqActive.stockOutNo }}　状态：{{ reqStatusText(reqActive.status) }}　发料日期：{{ reqActive.issueDate || '—' }}
         </div>
       </div>
       <template #footer>
@@ -534,6 +564,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { getPlanPage, getEligibleOrders, getEligibleOrderDetail, getPlanDeptOptions, createPlan, updatePlan, deletePlan, releasePlan,
   getPlanProcesses, savePlanProcesses,
   getMaterialReqs, getMaterialReqTemplate, saveMaterialReq, confirmPickMaterialReq, voidMaterialReq,
+  continueMaterialReq, issueMaterialShortage, closeMaterialShortage, returnMaterialReq,
   getPlanProgressBatch } from '../api/productionPlans'
 import { listStyleMaterials, listStyleProcesses } from '../api/styles'
 import { loadLookupData } from '../api/lookups'
@@ -714,8 +745,11 @@ const reqSearchNo = ref('')
 const reqTypeOptions = computed(() => dictOptions('REQ_TYPE'))
 const reqStatusOptions = computed(() => enumOptions('MATERIAL_REQ_STATUS'))
 const isDraft = computed(() => reqActive.value === null)
-// 仅初始状态的计划可新增/修改/作废领料单；已下发的只能查看与确认领料。
-const planEditable = computed(() => currentPlanRow.value?.status === PLAN_STATUS.DRAFT)
+// 领料单维护：计划下发后组长/生产主管仍可调整，只有已完工/取消/驳回计划只读。
+const planEditable = computed(() => {
+  const status = Number(currentPlanRow.value?.status)
+  return ![PLAN_STATUS.DONE, PLAN_STATUS.CANCELED, PLAN_STATUS.REJECTED].includes(status)
+})
 
 // 动作实现表：key 与 config/flowRules.js 中 PLAN / MATERIAL_REQ 的 actions[].key 对应。
 const handlers = { view: openView, viewProcess: openViewProcess, edit: openEdit, req: openRequisition, release: releaseProduction, remove: removePlan }
@@ -735,15 +769,16 @@ const reqCtx = computed(() => ({ planEditable: planEditable.value }))
 // 领料单动作权限口径：保存/确认领料走编辑权限，作废接口以 /void 结尾按审批权限校验。
 const REQ_ACTION_PERMISSIONS = {
   edit: PERMISSION_ACTION.EDIT,
-  void: PERMISSION_ACTION.APPROVE,
-  pick: PERMISSION_ACTION.EDIT
+  void: PERMISSION_ACTION.EDIT,
+  pick: PERMISSION_ACTION.EDIT,
+  continue: PERMISSION_ACTION.EDIT
 }
 const reqActions = computed(() => (reqActive.value
   ? actionsOf('MATERIAL_REQ', reqActive.value, reqCtx.value)
     .filter(action => !REQ_ACTION_PERMISSIONS[action.key] || hasPermission('/production', REQ_ACTION_PERMISSIONS[action.key]))
   : []))
 const canSaveReq = computed(() => hasPermission('/production', PERMISSION_ACTION.EDIT))
-const reqHandlers = { edit: editReqActive, void: voidReq, confirmOut: hintConfirmOut, pick: confirmPickReq }
+const reqHandlers = { edit: editReqActive, void: voidReq, confirmOut: hintConfirmOut, pick: confirmPickReq, continue: continueReq }
 const materialMap = computed(() => { const m = {}; materialOptions.value.forEach(x => { m[x.id] = x }); return m })
 // 物料弹框：从物料列表里勾选一行，写回当前编辑行。
 const materialPickerVisible = ref(false)
@@ -1513,13 +1548,14 @@ async function removePlan(row) {
   catch (error) { if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.message || error.message || '删除失败') }
 }
 async function releaseProduction(row) {  try {
-    await ElMessageBox.confirm(`将按领料单生成出库单（此时不校验库存、不扣库存），并只生成「${optionText(processStageOptions.value, row.prodProcess)}」工序的任务，确认继续？`, '下发生产确认', { type: 'warning' })
+    await ElMessageBox.confirm(`下发后只生成工序任务，并按工序上填写的物料信息自动生成领料单，不生成出库单、不扣库存。确认下发「${optionText(processStageOptions.value, row.prodProcess)}」工序任务？`, '下发生产确认', { type: 'warning' })
   } catch { return }
   saving.value = true
   try {
     const r = await releasePlan(row.id)
     if (r.data?.code !== 0) throw new Error(r.data?.message || '下发生产失败')
-    ElMessage.success('下发成功，已生成出库记录与工序任务'); await load()
+    ElMessage.success('下发成功，已生成工序任务和领料单，请组长调整领料单后再确认领料')
+    await load()
   } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '下发生产失败') }
   finally { saving.value = false }
 }
@@ -1528,9 +1564,13 @@ function openRequisition(row) { currentPlanRow.value = row; reqVisible.value = t
 async function loadRequisitions() {
   reqLoading.value = true
   try {
+    const keepReqNo = activeReqNo.value
     const r = await getMaterialReqs(currentPlanRow.value.id)
     reqList.value = r.data?.data || []
-    if (reqList.value.length) { selectReq(reqList.value[0]) } else { startDraft() }
+    if (reqList.value.length) {
+      const target = reqList.value.find(x => x.reqNo === keepReqNo) || reqList.value[reqList.value.length - 1]
+      selectReq(target)
+    } else { startDraft() }
   } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '加载领料单失败') }
   finally { reqLoading.value = false }
 }
@@ -1569,7 +1609,7 @@ function startDraft() {
 }
 // 新增领料单：已展示的明细一律保留，新行插到列表第一行。
 function newRequisition() {
-  if (!planEditable.value) { ElMessage.warning('计划已下发生产，不能再新增领料单'); return }
+  if (!planEditable.value) { ElMessage.warning('当前生产计划已完工、取消或驳回，不能再新增领料单'); return }
   if (reqActive.value) adoptActiveAsDraft()
   // 整张草稿都还是空行时不再叠加，避免连点堆出一排空白行。
   if (reqDraft.items.length && reqDraft.items.every(isBlankReqRow)) {
@@ -1598,12 +1638,15 @@ function buildDraftRowFromSaved(it) {
   const code = it.materialCode || material?.matCode || ''
   const name = it.materialName || material?.matName || ''
   return {
+    id: it.id || null,
     materialId: it.materialId, materialCode: code, materialName: name,
     orderItemId: it.orderItemId || null, styleCode: it.styleCode || '', processStage: it.processStage || currentPlanRow.value?.prodProcess || null,
     materialText: [code, name].filter(Boolean).join(' '),
     itemType: it.itemType || it.reqType || 1,
     part: it.part || '整件', color: it.color || '', unit: it.unit || '',
     qtyReq: Number(it.qtyReq || 0), price: Number(it.price || 0),
+    qtyIssued: Number(it.qtyIssued || 0), qtyReturned: Number(it.qtyReturned || 0),
+    qtyShortage: Number(it.qtyShortage || 0), qtyShortageIssued: Number(it.qtyShortageIssued || 0), qtyShortageClosed: Number(it.qtyShortageClosed || 0),
     warehouseId: it.warehouseId, remark: it.remark || ''
   }
 }
@@ -1683,6 +1726,7 @@ async function saveReqDraft() {
       reqType: Number(reqDraft.items[0]?.itemType || reqDraft.reqType || 1),
       remark: reqDraft.remark,
       items: reqDraft.items.map(it => ({
+        id: it.id || null,
         materialId: it.materialId, itemType: it.itemType, part: it.part, color: it.color, unit: it.unit,
         orderItemId: it.orderItemId || null, styleCode: it.styleCode || '', processStage: it.processStage || currentPlanRow.value?.prodProcess || null,
         qtyReq: Number(it.qtyReq || 0), price: Number(it.price || 0),
@@ -1691,22 +1735,122 @@ async function saveReqDraft() {
     }
     const r = await saveMaterialReq(currentPlanRow.value.id, payload)
     if (r.data?.code !== 0) throw new Error(r.data?.message || '保存领料单失败')
-    ElMessage.success('领料单已保存'); await loadRequisitions()
+    const savedReqNo = r.data?.data?.reqNo
+    ElMessage.success('领料单已保存')
+    await loadRequisitions()
+    const target = reqList.value.find(x => x.reqNo === savedReqNo)
+    if (target) selectReq(target)
   } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '保存领料单失败') }
   finally { reqSaving.value = false }
 }
-// 待出库：提示到出入库流水页确认出库。
+// 待出库：兼容旧流程。
 function hintConfirmOut(req) {
-  ElMessage.info(`出库单 ${req.stockOutNo} 已生成，请到「出入库流水」页面找到该单号并点「确认出库」；库存不足会被整单拦下。`)
+  ElMessage.info(`出库单 ${req.stockOutNo} 已生成，请到「出入库流水」页面确认出库。`)
 }
-// 组长确认领料：已出库 → 已领料。
+function pendingShortageOf(row) {
+  return Math.max(0, num(row.qtyShortage) - num(row.qtyShortageIssued) - num(row.qtyShortageClosed))
+}
+function returnableOf(row) {
+  return Math.max(0, num(row.qtyIssued) - num(row.qtyReturned))
+}
+// 组长/生产主管确认领料：按领料单生成领料出库单并扣库存；库存不足可选择修改领料单或登记欠料。
 async function confirmPickReq(req) {
   try {
-    await ElMessageBox.confirm(`确认领料单 ${req.reqNo} 的材料已到车间吗？`, '组长确认领料', { type: 'warning' })
-    const r = await confirmPickMaterialReq(currentPlanRow.value.id, req.reqNo)
-    if (r.data?.code !== 0) throw new Error(r.data?.message || '确认领料失败')
-    ElMessage.success('已确认领料'); await loadRequisitions()
-  } catch (error) { if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.message || error.message || '确认领料失败') }
+    await ElMessageBox.confirm(`确认领料单 ${req.reqNo}？将按当前数量生成领料出库单并扣减库存。`, '确认领料', { type: 'warning' })
+  } catch { return }
+  try {
+    let r = await confirmPickMaterialReq(currentPlanRow.value.id, req.reqNo, false)
+    if (r.data?.code !== 0) {
+      const msg = r.data?.message || '确认领料失败'
+      if (String(msg).includes('库存不足')) {
+        try {
+          await ElMessageBox.confirm(msg + ' 是否按可用库存生成出库单，并把不足部分登记为欠料？', '库存不足',
+            { type: 'warning', confirmButtonText: '按可用库存领料并登记欠料', cancelButtonText: '去修改领料单' })
+        } catch {
+          editReqActive()
+          return
+        }
+        r = await confirmPickMaterialReq(currentPlanRow.value.id, req.reqNo, true)
+        if (r.data?.code !== 0) throw new Error(r.data?.message || '确认领料失败')
+        ElMessage.success('已按可用库存领料，差额已登记欠料')
+        await loadRequisitions()
+        return
+      }
+      throw new Error(msg)
+    }
+    ElMessage.success('已确认领料并生成领料出库单')
+    await loadRequisitions()
+  } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '确认领料失败') }
+}
+// 继续领料：复制当前领料单物料生成新单，需求数量由操作人填写。
+async function continueReq(req) {
+  try {
+    await ElMessageBox.confirm(`根据领料单 ${req.reqNo} 复制生成一张新领料单，物料明细沿用，数量由你填写。确认继续？`, '继续领料', { type: 'warning' })
+  } catch { return }
+  try {
+    const r = await continueMaterialReq(currentPlanRow.value.id, req.reqNo)
+    if (r.data?.code !== 0) throw new Error(r.data?.message || '继续领料失败')
+    const created = r.data?.data
+    await loadRequisitions()
+    const target = created?.reqNo ? reqList.value.find(x => x.reqNo === created.reqNo) : null
+    if (target) {
+      selectReq(target)
+      editReqActive()
+      ElMessage.success(`已生成新领料单 ${target.reqNo}，请填写数量并保存`)
+    } else {
+      ElMessage.success('已生成新领料单')
+    }
+  } catch (error) { ElMessage.error(error?.response?.data?.message || error.message || '继续领料失败') }
+}
+async function issueShortageReq(row) {
+  const pending = pendingShortageOf(row)
+  if (pending <= 0) return ElMessage.info('该行没有待处理欠料')
+  try {
+    const { value } = await ElMessageBox.prompt(`待处理欠料 ${numText(pending)}，请输入本次补发数量`, '补发欠料', {
+      inputValue: String(pending),
+      inputValidator: v => {
+        const n = Number(v)
+        if (!Number.isFinite(n) || n <= 0) return '请输入大于 0 的数量'
+        if (n > pending) return `补发数量不能超过待处理欠料 ${numText(pending)}`
+        return true
+      }
+    })
+    const r = await issueMaterialShortage(currentPlanRow.value.id, row.id, Number(value))
+    if (r.data?.code !== 0) throw new Error(r.data?.message || '补发欠料失败')
+    ElMessage.success('欠料已补发出库')
+    await loadRequisitions()
+  } catch (error) { if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.message || error.message || '补发欠料失败') }
+}
+async function closeShortageReq(row) {
+  if (pendingShortageOf(row) <= 0) return ElMessage.info('该行没有待处理欠料')
+  try {
+    const { value } = await ElMessageBox.prompt(`确认核销该行待处理欠料 ${numText(pendingShortageOf(row))}？请输入核销原因`, '核销欠料', {
+      inputPlaceholder: '如：不再需要补料 / 现场已处理', inputValidator: v => String(v || '').trim() ? true : '请填写核销原因'
+    })
+    const r = await closeMaterialShortage(currentPlanRow.value.id, row.id, value)
+    if (r.data?.code !== 0) throw new Error(r.data?.message || '核销欠料失败')
+    ElMessage.success('欠料已核销')
+    await loadRequisitions()
+  } catch (error) { if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.message || error.message || '核销欠料失败') }
+}
+async function returnReqRow(row) {
+  const canReturn = returnableOf(row)
+  if (canReturn <= 0) return ElMessage.info('该行没有可退数量')
+  try {
+    const { value } = await ElMessageBox.prompt(`当前可退数量 ${numText(canReturn)}，请输入本次退料数量`, '生产退料', {
+      inputValue: String(canReturn),
+      inputValidator: v => {
+        const n = Number(v)
+        if (!Number.isFinite(n) || n <= 0) return '请输入大于 0 的数量'
+        if (n > canReturn) return `退料数量不能超过可退数量 ${numText(canReturn)}`
+        return true
+      }
+    })
+    const r = await returnMaterialReq(currentPlanRow.value.id, row.id, Number(value), '生产退料')
+    if (r.data?.code !== 0) throw new Error(r.data?.message || '退料失败')
+    ElMessage.success('退料成功，库存已回加')
+    await loadRequisitions()
+  } catch (error) { if (error !== 'cancel' && error !== 'close') ElMessage.error(error?.response?.data?.message || error.message || '退料失败') }
 }
 async function voidReq(req) {
   try {

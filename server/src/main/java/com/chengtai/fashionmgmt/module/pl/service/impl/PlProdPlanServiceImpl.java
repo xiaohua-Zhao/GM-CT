@@ -303,91 +303,23 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         if (!Integer.valueOf(BizEnums.ProdPlanStatus.DRAFT.getCode()).equals(plan.getStatus())) {
             throw new BusinessValidationException("该计划已下发，不可重复下发");
         }
-        // 1. 必须存在未作废的领料单（已取消审核环节），按 req_no 聚合成多张单。
-        // 1. 领料单是下发的前置硬条件：作废的单先剔除，剩下的按 req_no 聚合成多张单，
-        //    后面"一单一出库单号"就是按这个分组来的。
+        Long userId = currentUserId();
+        String now = LocalDateTime.now().format(DT);
+
+        // 1. 下发生产按工序上填写的物料信息自动生成领料单，不再要求提前存在领料单；
+        //    已提前维护了有效领料单的，保留现有领料单，仅补生成缺失的领料单。
         List<PlMaterialReq> reqRows = materialReqMapper.listByPlan(prodPlanId);
         reqRows.removeIf(row -> Integer.valueOf(BizEnums.MaterialReqStatus.VOID.getCode()).equals(row.getStatus()));
         if (reqRows.isEmpty()) {
-            throw new BusinessValidationException("请先新增领料单再下发生产");
-        }
-        Map<String, List<PlMaterialReq>> reqGroups = new LinkedHashMap<>();
-        for (PlMaterialReq row : reqRows) {
-            reqGroups.computeIfAbsent(row.getReqNo(), key -> new ArrayList<>()).add(row);
-        }
-        Long userId = currentUserId();
-        String now = LocalDateTime.now().format(DT);
-        String today = LocalDate.now().toString();
-
-        // 2. 每张领料单必须已选发料仓库，否则出库时无法定位库存行。
-        for (Map.Entry<String, List<PlMaterialReq>> group : reqGroups.entrySet()) {
-            if (materialReqMapper.countMissingWarehouse(group.getKey()) > 0) {
-                throw new BusinessValidationException("领料单 " + group.getKey() + " 存在未选择发料仓库的明细");
-            }
-        }
-        // 3. 下发不做库存校验：库存是否足够推迟到出入库流水"确认出库"时整单校验，避免卡住排产。
-
-        // 4. 逐张领料单（req_no）生成一个出库单号，写入"待确认"出库流水；此阶段不扣库存、不回写实发。
-        for (Map.Entry<String, List<PlMaterialReq>> group : reqGroups.entrySet()) {
-            String reqNo = group.getKey();
-            String outboundNo = codeGeneratorService.generate("STOCK_FLOW").getPreviewCode();
-            // 同一张领料单里相同仓库+物料+颜色+单位的行合并成一行出库流水，避免重复出库计划。
-            Map<String, List<PlMaterialReq>> mergedRows = new LinkedHashMap<>();
-            for (PlMaterialReq row : group.getValue()) {
-                String mergeKey = row.getWarehouseId() + "|" + row.getMaterialId() + "|"
-                        + (row.getColor() == null ? "" : row.getColor().trim()) + "|"
-                        + (row.getUnit() == null ? "" : row.getUnit().trim());
-                mergedRows.computeIfAbsent(mergeKey, key -> new ArrayList<>()).add(row);
-            }
-            int seqNo = 1;
-            for (List<PlMaterialReq> lines : mergedRows.values()) {
-                PlMaterialReq row = lines.get(0);
-                BigDecimal qty = BigDecimal.ZERO;
-                BigDecimal totalAmount = BigDecimal.ZERO;
-                for (PlMaterialReq line : lines) {
-                    BigDecimal lineQty = zero(line.getQtyReq());
-                    qty = qty.add(lineQty);
-                    totalAmount = totalAmount.add(lineQty.multiply(zero(line.getPrice())));
-                }
-                // 合并后单价按加权平均保留 4 位，金额按合并数量 × 单价保留 2 位。
-                BigDecimal price = qty.signum() > 0
-                        ? totalAmount.divide(qty, 4, RoundingMode.HALF_UP)
-                        : zero(row.getPrice());
-                BigDecimal amount = qty.multiply(price).setScale(2, RoundingMode.HALF_UP);
-                // 4.1 写入出库流水（方向出库、业务类型领料、来源领料单），记账状态=待确认。
-                StFlow flow = new StFlow();
-                flow.setCompanyId(plan.getCompanyId());
-                flow.setDeptId(plan.getDeptId());
-                flow.setFlowNo(outboundNo);
-                flow.setSeqNo(seqNo++);
-                flow.setDirection(BizEnums.StockDirection.OUT.getCode());
-                flow.setBizType(BizEnums.StockBizType.PURCHASE_OR_PICK.getCode());
-                flow.setWarehouseId(row.getWarehouseId());
-                flow.setItemType(BizEnums.StockItemType.MATERIAL.getCode());
-                flow.setItemId(row.getMaterialId());
-                flow.setItemCode(row.getMaterialCode());
-                flow.setItemName(materialLabel(row));
-                // 材料无颜色/尺码时写空串，避免 NOT NULL 列插入失败。
-                flow.setColor(row.getColor() == null ? "" : row.getColor());
-                flow.setSize("");
-                flow.setUnit(row.getUnit());
-                flow.setQty(qty);
-                flow.setPrice(price);
-                flow.setAmount(amount);
-                flow.setSourceType(BizEnums.StockSourceType.REQUISITION.getCode());
-                flow.setSourceNo(reqNo);
-                flow.setFlowDate(today);
-                flow.setOperatorId(userId);
-                flow.setStatus(BizEnums.StockFlowStatus.WAIT_CONFIRM.getCode());
-                flow.setRemark("生产计划 " + plan.getProdPlanNo() + " 领料单 " + reqNo + " 出库待确认"
-                        + (lines.size() > 1 ? "（相同物料已合并 " + lines.size() + " 行）" : ""));
-                flowMapper.insert(flow);
-            }
-            // 4.2 领料单整体回写出库单号并置为待出库，库存等确认出库时才扣。
-            materialReqMapper.markWaitOut(prodPlanId, reqNo, outboundNo);
+            materialReqService.generateFromProcess(prodPlanId);
+            reqRows = materialReqMapper.listByPlan(prodPlanId);
+            reqRows.removeIf(row -> Integer.valueOf(BizEnums.MaterialReqStatus.VOID.getCode()).equals(row.getStatus()));
         }
 
-        // 5. 先生成生产计划下达口径（下达人/下达时间），任务下发人/时间直接复用计划字段。
+        // 2. 下发生产不再生成任何出库单，不校验仓库、不校验库存、不扣库存；
+        //    领料单由组长/生产主管确认时再生成领料出库单，库存不足可改单或登记欠料。
+
+        // 3. 先生成生产计划下达口径（下达人/下达时间），任务下发人/时间直接复用计划字段。
         plan.setReleaseBy(userId);
         plan.setReleaseTime(now);
         plan.setStatus(BizEnums.ProdPlanStatus.RELEASED.getCode());
@@ -404,8 +336,9 @@ public class PlProdPlanServiceImpl extends AbstractBaseService<PlProdPlanMapper,
         // 7. 下发计划只推进到待生产；生产中由领料确认触发。
         markOrderWaitProducing(plan.getId(), plan.getOrderId(), userId, "生产计划已下发：" + plan.getProdPlanNo());
 
+        long reqCount = reqRows.stream().map(PlMaterialReq::getReqNo).filter(java.util.Objects::nonNull).distinct().count();
         log.info("[PL_PROD_PLAN][RELEASE] planId={} planNo={} reqCount={} lines={}",
-                prodPlanId, plan.getProdPlanNo(), reqGroups.size(), reqRows.size());
+                prodPlanId, plan.getProdPlanNo(), reqCount, reqRows.size());
         return findById(prodPlanId);
     }
 

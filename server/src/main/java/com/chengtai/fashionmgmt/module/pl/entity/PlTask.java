@@ -41,6 +41,8 @@ public class PlTask extends BaseEntity implements com.chengtai.fashionmgmt.commo
     private String claimedAt; // 任务领取时间
     private String actualStartAt; // 实际开始时间
     private String actualFinishAt; // 实际完成时间
+    private Integer materialStartType; // 开工材料状态 0正常 1未领料开工 2部分领料开工 3欠料开工
+    private String materialStartRemark; // 开工材料说明
     private BigDecimal qtyPlan; // 计划数量
     private BigDecimal qtyDone; // 完成数量
     private String startDatePlan; // 计划开始日期

@@ -737,7 +737,7 @@ export const workspaceDefinitions = {
       { key: 'devices', label: '设备台账', icon: 'SetUp' },
       { key: 'device-logs', label: '保养维修', icon: 'Tickets' },
       { key: 'device-dispatches', label: '调度记录', icon: 'Connection' },
-      { key: 'device-repairs', label: '报修记录', icon: 'Tools' }
+      { key: 'device-repairs', label: '设备维保', icon: 'Tools' }
     ]
   },
   basic: {

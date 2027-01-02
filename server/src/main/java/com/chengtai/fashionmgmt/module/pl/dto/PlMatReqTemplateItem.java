@@ -14,6 +14,8 @@ public class PlMatReqTemplateItem {
     private Long materialId;     // 材料ID
     private String materialCode; // 材料编码
     private String materialName; // 材料名称
+    private Integer isMain;      // 是否主料 1是 0否
+    private BigDecimal price;    // 标准单价
     private String part;         // 使用部位
     private String color;        // 颜色（来自订单明细）
     private String size;         // 尺码（来自订单明细）

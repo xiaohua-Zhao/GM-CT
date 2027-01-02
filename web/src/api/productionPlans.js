@@ -25,9 +25,21 @@ export const getMaterialReqs = prodPlanId => http.get('/pl/plans/' + prodPlanId 
 export const getMaterialReqTemplate = prodPlanId => http.get('/pl/plans/' + prodPlanId + '/material-req/template')
 // 保存领料单（新增生成单号，覆盖复用原单号）。
 export const saveMaterialReq = (prodPlanId, data) => http.post('/pl/plans/' + prodPlanId + '/material-req', data)
-// 组长确认领料（已出库 → 已领料）。
-export const confirmPickMaterialReq = (prodPlanId, reqNo) =>
-  http.post('/pl/plans/' + prodPlanId + '/material-reqs/confirm-pick', null, { params: { reqNo } })
+// 组长/生产主管确认领料：生成领料出库单并扣库存；allowShortage=true 时库存不足部分登记欠料。
+export const confirmPickMaterialReq = (prodPlanId, reqNo, allowShortage = false) =>
+  http.post('/pl/plans/' + prodPlanId + '/material-reqs/confirm-pick', null, { params: { reqNo, allowShortage } })
+// 继续领料：复制原领料单物料生成新领料单，数量自己填写。
+export const continueMaterialReq = (prodPlanId, reqNo) =>
+  http.post('/pl/plans/' + prodPlanId + '/material-reqs/continue', null, { params: { reqNo } })
+// 补发欠料：按领料明细行补发出库并核销欠料。
+export const issueMaterialShortage = (prodPlanId, materialReqId, qty) =>
+  http.post('/pl/plans/' + prodPlanId + '/material-shortages/' + materialReqId + '/issue', null, { params: { qty } })
+// 核销/关闭欠料。
+export const closeMaterialShortage = (prodPlanId, materialReqId, remark) =>
+  http.post('/pl/plans/' + prodPlanId + '/material-shortages/' + materialReqId + '/close', null, { params: { remark } })
+// 生产退料：按领料明细行退料入库。
+export const returnMaterialReq = (prodPlanId, materialReqId, qty, remark) =>
+  http.post('/pl/plans/' + prodPlanId + '/material-reqs/' + materialReqId + '/return', null, { params: { qty, remark } })
 // 工序组长批量确认领料：每张都必须已出库，任一张不合格整批回滚。
 export const confirmPickBatch = (prodPlanId, reqNos) =>
   http.post('/pl/plans/' + prodPlanId + '/material-reqs/batch-confirm', reqNos)

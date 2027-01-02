@@ -118,7 +118,7 @@ const MINIAPP_PAGES = [
   { key: 'device', name: '设备台账', description: '设备列表与设备详情', routePath: '/equipment?tab=devices', extras: [] },
   { key: 'deviceLogs', name: '设备保养维修', description: '保养维修记录查询', routePath: '/equipment?tab=device-logs', extras: [] },
   { key: 'deviceDispatches', name: '设备调度记录', description: '设备调度、拉货送达与维修处理', routePath: '/equipment?tab=device-dispatches', extras: [] },
-  { key: 'deviceRepairs', name: '设备报修记录', description: '设备报修与维修处理', routePath: '/equipment?tab=device-repairs', extras: [] },
+  { key: 'deviceRepairs', name: '设备维保记录', description: '设备报修与保养处理', routePath: '/equipment?tab=device-repairs', extras: [] },
   { key: 'orders', name: '订单管理', description: '订单列表与订单详情', routePath: '/orders', extras: [] },
   { key: 'samples', name: '样衣管理', description: '样衣列表、寄送与客户确认状态', routePath: '/samples', extras: [] },
   { key: 'purchases', name: '采购管理', description: '采购订单列表与详情', routePath: '/purchases', extras: [] },

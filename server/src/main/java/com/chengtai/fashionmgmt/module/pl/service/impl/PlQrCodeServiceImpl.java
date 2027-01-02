@@ -71,7 +71,7 @@ import java.util.Objects;
 public class PlQrCodeServiceImpl implements PlQrCodeService {
 
     private static final String CONFIG_QR_BASE = "QR_BASE_URL";
-    private static final String DEFAULT_QR_BASE = "http://182.92.103.13";
+    private static final String DEFAULT_QR_BASE = "https://www.17335796788.top";
     private static final DateTimeFormatter DATE_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     public static final int STATUS_NOT_STARTED = 1;

@@ -96,6 +96,16 @@
           AND is_del = 0
     </update>
 
+    <!-- 开工时记录材料状态（正常/未领料/部分领料/欠料）与说明。 -->
+    <update id="updateMaterialStart">
+        UPDATE ct_gm.t_pl_task
+        SET material_start_type = #{type},
+            material_start_remark = #{remark},
+            updated_at = NOW()
+        WHERE task_id = #{taskId}
+          AND is_del = 0
+    </update>
+
     <!-- 领取操作：记录领取人和领取时间。 -->
     <update id="markClaimed">
         UPDATE ct_gm.t_pl_task
@@ -223,6 +233,8 @@
         t.claimed_at,
         t.actual_start_at,
         t.actual_finish_at,
+        t.material_start_type,
+        t.material_start_remark,
         t.qty_plan,
         t.qty_done,
         (SELECT CASE WHEN COUNT(*) > 0

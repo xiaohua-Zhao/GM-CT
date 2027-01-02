@@ -1819,7 +1819,8 @@ export const operationsConfigs = [
     ],
     "rowActions": [
       { "key": "deviceDispatch", "text": "调度", "btn": "primary", "permission": "add", "resource": "/equipment?tab=device-dispatches" },
-      { "key": "deviceRepair", "text": "报修", "btn": "warning", "permission": "add", "resource": "/equipment?tab=device-repairs" }
+      { "key": "deviceRepair", "text": "报修", "btn": "warning", "permission": "add", "resource": "/equipment?tab=device-repairs" },
+      { "key": "deviceMaintain", "text": "保养", "btn": "success", "permission": "add", "resource": "/equipment?tab=device-repairs" }
     ],
     "columns": [
       {

@@ -103,7 +103,12 @@ public interface PlTaskMapper extends BaseMapper<PlTask> {
                      @Param("status") Integer status,
                      @Param("finishTime") String finishTime);
 
-    /** 组长领取任务：写入领取人和领取时间。 */
+    /** 开工记录材料状态：0正常 1未领料 2部分领料 3欠料。 */
+    int updateMaterialStart(@Param("taskId") Long taskId,
+                            @Param("type") Integer type,
+                            @Param("remark") String remark);
+
+    /** 领取操作：写入领取人和领取时间。 */
     int markClaimed(@Param("taskId") Long taskId,
                     @Param("claimedBy") Long claimedBy,
                     @Param("claimedAt") String claimedAt);
